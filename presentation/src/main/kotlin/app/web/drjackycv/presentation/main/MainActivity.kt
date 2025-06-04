@@ -27,6 +27,11 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.devbrackets.rive.components.ExampleAnimation
+import com.devbrackets.rive.components.ExampleAnimationType
+import androidx.compose.runtime.remember
+import com.devbrackets.rive.sample.SimpleExample
+import com.devbrackets.rive.ui.theme.RiveSampleTheme
 
 
 @ExperimentalCoilApi
@@ -48,6 +53,14 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
+            // === rivekit 示例组件插入开始 ===
+//            ExampleAnimation(type = remember { mutableStateOf(ExampleAnimationType.Success) })
+            RiveSampleTheme {
+                SimpleExample()
+            }
+            // === rivekit 示例组件插入结束 ===
+
+            /*
             val darkMode by dataStoreManager.isDarkMode.collectAsStateWithLifecycle(initialValue = isSystemInDarkTheme())
 
             MyApp(
@@ -66,6 +79,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     )
                 })
+            */
         }
         setupUI()
 

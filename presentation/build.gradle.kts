@@ -142,6 +142,8 @@ dependencies {
     implementation(project(":domain"))
 
     implementation(libs.material3.android)
+
+    implementation(project(":rivekit"))
 }
 
 kapt {

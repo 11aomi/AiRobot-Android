@@ -17,7 +17,7 @@ import com.devbrackets.rive.R
  * where you want to emit intermediate states beyond just the starting/ending [ExampleAnimationType]
  */
 @Composable
-internal fun ExampleAnimation(
+public fun ExampleAnimation(
     type: State<ExampleAnimationType>,
     modifier: Modifier = Modifier,
     onStateChanged: (ExampleAnimationState) -> Unit = {},
@@ -116,7 +116,7 @@ private const val ART_BOARD = "robot_artboard"
 private const val STATE_MACHINE = "robot_login_machine"
 
 @Immutable
-enum class ExampleAnimationState(val stateName: String) {
+public enum class ExampleAnimationState(val stateName: String) {
     Idle("idle"),
     Handsup("hands_up"),
     Picking("picking"),
@@ -126,7 +126,7 @@ enum class ExampleAnimationState(val stateName: String) {
 }
 
 @Immutable
-sealed interface ExampleAnimationType {
+public sealed interface ExampleAnimationType {
     @Immutable
     data object Idle: ExampleAnimationType
 
