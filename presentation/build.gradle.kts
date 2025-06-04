@@ -26,8 +26,11 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
-        targetCompatibility = JavaVersion.VERSION_17
         sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
     }
     sourceSets {
         map { it.java.srcDir("src/${it.name}/kotlin") }
@@ -78,7 +81,7 @@ dependencies {
     //android
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
-    implementation(libs.material)
+//    implementation(libs.material)
     implementation(libs.navigation.fragment.ktx)
     implementation(libs.navigation.ui.ktx)
     implementation(libs.paging.runtime.ktx)
@@ -100,12 +103,12 @@ dependencies {
     implementation(libs.compose.foundation.layout)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.text)
-    implementation(libs.compose.material)
+//    implementation(libs.compose.material)
     implementation(libs.compose.runtime)
     implementation(libs.compose.runtime.livedata)
     implementation(libs.compose.paging)
     implementation(libs.compose.navigation)
-    implementation(libs.compose.material.icons.extended)
+//    implementation(libs.compose.material.icons.extended)
     implementation(libs.composeAnimationGraphics)
     implementation(libs.composeConstraintLayout)
     implementation(libs.accompanistPlaceholder)
@@ -115,7 +118,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.customview) //No more need for these two dependencies on Dolphin IDE: https://issuetracker.google.com/issues/227767363
     debugImplementation(libs.customview.poolingcontainer) //And this
-    implementation(libs.material.compose.theme.adapter)
+//    implementation(libs.material.compose.theme.adapter)
     implementation(libs.activity.compose)
     //reactive
     implementation(libs.rx.java.android)
@@ -137,6 +140,8 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
 
     implementation(project(":domain"))
+
+    implementation(libs.material3.android)
 }
 
 kapt {

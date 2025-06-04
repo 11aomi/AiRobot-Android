@@ -2,10 +2,10 @@ package app.web.drjackycv.presentation.base.view
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.OutlinedButton
-import androidx.compose.material.Text
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,7 +41,7 @@ fun ErrorListView(
         Text(
             text = message ?: stringResource(id = R.string.error_unknown),
             maxLines = 2,
-            style = MaterialTheme.typography.body1,
+            style = MaterialTheme.typography.bodyLarge,
             color = Color.Red,
             modifier = Modifier
                 .constrainAs(text) {
@@ -87,7 +87,7 @@ fun ErrorItemView(
         Text(
             text = message ?: stringResource(id = R.string.error_unknown),
             maxLines = 2,
-            style = MaterialTheme.typography.body1,
+            style = MaterialTheme.typography.bodyLarge,
             color = Color.Red,
             modifier = Modifier
                 .constrainAs(text) {

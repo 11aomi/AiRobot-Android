@@ -1,20 +1,20 @@
 package app.web.drjackycv.presentation.base.theme
 
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.darkColors
-import androidx.compose.material.lightColors
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 
-private val DarkColorPalette = darkColors(
+private val DarkColorScheme = darkColorScheme(
     primary = purple200,
-    primaryVariant = purple700,
-    secondary = teal200
+    secondary = teal200,
+    tertiary = purple700
 )
 
-private val LightColorPalette = lightColors(
+private val LightColorScheme = lightColorScheme(
     primary = purple500,
-    primaryVariant = purple700,
-    secondary = teal200
+    secondary = teal200,
+    tertiary = purple700
 
     /* Other default colors to override
     background = Color.White,
@@ -31,14 +31,14 @@ fun BaseTheme(
     darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) {
-        DarkColorPalette
+    val colorScheme = if (darkTheme) {
+        DarkColorScheme
     } else {
-        LightColorPalette
+        LightColorScheme
     }
 
     MaterialTheme(
-        colors = colors,
+        colorScheme = colorScheme,
         typography = typography,
         shapes = shapes,
         content = content

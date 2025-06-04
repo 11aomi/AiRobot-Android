@@ -52,8 +52,11 @@ android {
         }
     }
     compileOptions {
-        targetCompatibility = JavaVersion.VERSION_17
         sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
     }
     packagingOptions {
         resources {
@@ -97,7 +100,7 @@ dependencies {
     implementation(libs.logging.interceptor)
     //other
     implementation(libs.timber)
-    implementation(libs.material)
+//    implementation(libs.material)
     debugImplementation(libs.leak.canary)
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.no.op)
@@ -109,6 +112,8 @@ dependencies {
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
+    // implementation(project(":rivekit"))
+    implementation(libs.material3.android)
 }
 
 kapt {
