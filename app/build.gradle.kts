@@ -106,9 +106,16 @@ dependencies {
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
 
+    // Voice recognition dependencies
+    implementation("com.google.android.gms:play-services-speech:17.0.0")
+  
+
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
+
+
+    
 }
 
 kapt {

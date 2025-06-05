@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+  <!-- Add voice-related permissions -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+ 
+
     <application
         android:name=".application.MVVMTemplateApplication"
         android:allowBackup="false"
@@ -22,6 +26,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+               <!-- Add voice assistant service -->
+        <service
+            android:name=".voice.VoiceAssistantService"
+            android:enabled="true"
+            android:exported="false" />
 
     </application>
 

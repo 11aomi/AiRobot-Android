@@ -7,6 +7,9 @@ plugins {
     kotlin("kapt")
     id("androidx.navigation.safeargs.kotlin")
     id("com.google.dagger.hilt.android")
+
+    id("dagger.hilt.android.plugin")
+
     alias(libs.plugins.compose.compiler)
 }
 
@@ -14,6 +17,7 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
+        dataBinding = true
     }
     compileSdk = libs.versions.androidCompileSdkVersion.get().toInt()
 
