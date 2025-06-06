@@ -59,6 +59,7 @@ class VoiceAssistantRepositoryImpl @Inject constructor(
         textToSpeech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 textToSpeech?.language = Locale.CHINESE
+                Log.d(TAG, "TTS初始化成功")
             }
         }
     }

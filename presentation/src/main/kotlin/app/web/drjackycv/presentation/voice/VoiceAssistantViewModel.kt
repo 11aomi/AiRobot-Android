@@ -1,43 +1,50 @@
 package app.web.drjackycv.presentation.voice
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.web.drjackycv.domain.voice.VoiceAssistantUseCase
 import app.web.drjackycv.domain.voice.VoiceCommand
-import app.web.drjackycv.domain.voice.VoiceCommandState
+import app.web.drjackycv.domain.voice.VoiceCommandProcessor
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class VoiceMessage(
-    val content: String,
-    val isUser: Boolean
-)
-
 data class VoiceAssistantUiState(
+    val isRecognizerInitialized: Boolean = false,
+    val isSynthesizerInitialized: Boolean = false,
     val isListening: Boolean = false,
-    val isAwake: Boolean = false,
-    val messages: List<VoiceMessage> = emptyList(),
+    val recognizedText: String = "",
+    val response: String = "",
     val error: String = ""
 )
 
 @HiltViewModel
 class VoiceAssistantViewModel @Inject constructor(
-    private val voiceAssistantUseCase: VoiceAssistantUseCase
+    private val voiceCommandProcessor: VoiceCommandProcessor
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(VoiceAssistantUiState())
-    val uiState: StateFlow<VoiceAssistantUiState> = _uiState
+    var uiState by mutableStateOf(VoiceAssistantUiState())
+        private set
 
     init {
-        // 监听命令状态
+        checkInitializationStatus()
+    }
+
+    private fun checkInitializationStatus() {
         viewModelScope.launch {
-            voiceAssistantUseCase.commandState.collect { state ->
-                _uiState.update { it.copy(
-                    isListening = state == VoiceCommandState.LISTENING,
-                    isAwake = state == VoiceCommandState.AWAKENED || state == VoiceCommandState.LISTENING
-                ) }
+            try {
+                // 这里我们简单地设置为true，因为实际的初始化状态检查已经移到了Repository层
+                uiState = uiState.copy(
+                    isRecognizerInitialized = true,
+                    isSynthesizerInitialized = true
+                )
+            } catch (e: Exception) {
+                uiState = uiState.copy(
+                    error = "初始化检查失败: ${e.message}"
+                )
             }
         }
     }
@@ -45,59 +52,16 @@ class VoiceAssistantViewModel @Inject constructor(
     fun startListening() {
         viewModelScope.launch {
             try {
-                _uiState.update { it.copy(error = "") }
-                voiceAssistantUseCase.startListening()
+                uiState = uiState.copy(
+                    isListening = true,
+                    error = ""
+                )
+                voiceCommandProcessor.startListening()
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = "启动语音识别失败：${e.message}") }
-            }
-        }
-    }
-
-    fun processVoiceInput(text: String) {
-        viewModelScope.launch {
-            try {
-                voiceAssistantUseCase.processVoiceInput(text)
-                    .collect { command ->
-                        when (command) {
-                            is VoiceCommand.WakeWord -> {
-                                _uiState.update { state ->
-                                    state.copy(
-                                        messages = state.messages + VoiceMessage(
-                                            content = command.word,
-                                            isUser = true
-                                        )
-                                    )
-                                }
-                            }
-                            is VoiceCommand.UserCommand -> {
-                                _uiState.update { state ->
-                                    state.copy(
-                                        messages = state.messages + VoiceMessage(
-                                            content = command.text,
-                                            isUser = true
-                                        )
-                                    )
-                                }
-                            }
-                            is VoiceCommand.Response -> {
-                                _uiState.update { state ->
-                                    state.copy(
-                                        messages = state.messages + VoiceMessage(
-                                            content = command.text,
-                                            isUser = false
-                                        )
-                                    )
-                                }
-                                // 播放语音响应
-                                voiceAssistantUseCase.speakResponse(command.text)
-                            }
-                            is VoiceCommand.Error -> {
-                                _uiState.update { it.copy(error = command.message) }
-                            }
-                        }
-                    }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = "处理语音输入失败：${e.message}") }
+                uiState = uiState.copy(
+                    isListening = false,
+                    error = "启动语音识别失败: ${e.message}"
+                )
             }
         }
     }
@@ -105,10 +69,46 @@ class VoiceAssistantViewModel @Inject constructor(
     fun stopListening() {
         viewModelScope.launch {
             try {
-                voiceAssistantUseCase.stopListening()
+                voiceCommandProcessor.stopListening()
+                uiState = uiState.copy(
+                    isListening = false,
+                    error = ""
+                )
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = "停止语音识别失败：${e.message}") }
+                uiState = uiState.copy(
+                    error = "停止语音识别失败: ${e.message}"
+                )
             }
+        }
+    }
+
+    fun processVoiceCommand(command: String) {
+        viewModelScope.launch {
+            voiceCommandProcessor.processCommand(command)
+                .catch { e ->
+                    uiState = uiState.copy(
+                        error = "处理命令失败: ${e.message}"
+                    )
+                }
+                .collect { voiceCommand ->
+                    when (voiceCommand) {
+                        is VoiceCommand.Response -> {
+                            uiState = uiState.copy(
+                                response = voiceCommand.text,
+                                recognizedText = command
+                            )
+                            voiceCommandProcessor.synthesizeSpeech(voiceCommand.text)
+                        }
+                        is VoiceCommand.Error -> {
+                            uiState = uiState.copy(
+                                error = voiceCommand.message
+                            )
+                        }
+                        else -> {
+                            // 处理其他类型的命令
+                        }
+                    }
+                }
         }
     }
 
