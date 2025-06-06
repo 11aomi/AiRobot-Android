@@ -1,11 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-permission android:name="android.permission.INTERNET" />
-
-  <!-- Add voice-related permissions -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
- 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".application.MVVMTemplateApplication"
@@ -17,6 +23,11 @@
         android:theme="@style/AppTheme"
         tools:targetApi="n">
 
+        <!-- 配置讯飞SDK的APP_ID -->
+        <meta-data
+            android:name="IFLYTEK_APPID"
+            android:value="your_app_id_here" />
+
         <activity
             android:name="app.web.drjackycv.presentation.main.MainActivity"
             android:exported="true">
@@ -26,12 +37,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-               <!-- Add voice assistant service -->
-        <service
-            android:name=".voice.VoiceAssistantService"
-            android:enabled="true"
-            android:exported="false" />
 
     </application>
 

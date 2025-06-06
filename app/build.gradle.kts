@@ -11,19 +11,22 @@ plugins {
 
 android {
     buildFeatures {
+        buildConfig = true
+        compose = true
         viewBinding = true
+        dataBinding = true
     }
 
-    compileSdk = libs.versions.androidCompileSdkVersion.get().toInt()
+    compileSdk = 34
 
     defaultConfig {
         multiDexEnabled = true
         applicationId = "app.web.drjackycv.mvvmtemplate"
-        minSdk = libs.versions.minSdkVersion.get().toInt()
-        targetSdk = libs.versions.targetSdkVersion.get().toInt()
+        minSdk = 24
+        targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
-        testInstrumentationRunner = libs.versions.testInstrumentationRunner.get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions.annotationProcessorOptions.arguments += mapOf(
             "room.schemaLocation" to "$projectDir/schemas"
         )
@@ -57,7 +60,18 @@ android {
     }
     packagingOptions {
         resources {
-            excludes += setOf("META-INF/ui-tooling_release.kotlin_module")
+            excludes += listOf(
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.kotlin_module",
+                "META-INF/versions/9/previous-compilation-data.bin"
+            )
+            pickFirsts += listOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties"
+            )
         }
     }
     //testOptions.unitTests.returnDefaultValues = true
@@ -65,11 +79,23 @@ android {
     lint {
 //        abortOnError = false
     }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.3"
+    }
 }
 
 tasks.withType<KotlinCompile> {
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+        jvmTarget = "17"
+    }
+}
+
+configurations.all {
+    resolutionStrategy {
+        // 强制使用特定版本的JNA
+        force("net.java.dev.jna:jna:5.13.0")
+        // 排除可能冲突的模块
+        exclude(group = "net.java.dev.jna", module = "jna-platform")
     }
 }
 
@@ -106,16 +132,65 @@ dependencies {
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
 
-    // Voice recognition dependencies
-    implementation("com.google.android.gms:play-services-speech:17.0.0")
-  
-
+    // 移除 Google Speech 依赖
+    // implementation("com.google.android.gms:play-services-speech:17.0.0")
+    
+    // 添加 Vosk 依赖
+    implementation("com.alphacephei:vosk-android:0.3.47") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
+    // 只使用AAR格式的JNA
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
 
+    // Kotlin
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.10")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
 
-    
+    // AndroidX
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.7.0")
+
+    // Material
+    implementation("com.google.android.material:material:1.10.0")
+
+    // Compose
+    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.runtime:runtime")
+    implementation("androidx.compose.runtime:runtime-livedata")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Navigation
+    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
+
+    // Hilt
+    implementation("com.google.dagger:hilt-android:2.51")
+    kapt("com.google.dagger:hilt-android-compiler:2.51")
+    kapt("androidx.hilt:hilt-compiler:1.2.0")
+
+    // Testing
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 kapt {

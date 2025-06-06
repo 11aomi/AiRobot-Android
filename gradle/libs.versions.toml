@@ -1,8 +1,8 @@
 [versions]
 r8Version = "8.1.56"
 gradleVersion = "8.5.0"
-androidCompileSdkVersion = "34"
-targetSdkVersion = "34"
+androidCompileSdkVersion = "35"
+targetSdkVersion = "35"
 minSdkVersion = "21"
 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 javapoetVersion = "1.13.0"

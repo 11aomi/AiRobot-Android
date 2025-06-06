@@ -7,12 +7,14 @@ import androidx.compose.ui.Modifier
 
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
 import app.web.drjackycv.presentation.products.choose.navigation.ChooseDestination
 import app.web.drjackycv.presentation.products.choose.navigation.chooseGraph
 import app.web.drjackycv.presentation.products.productdetail.navigation.ProductDestination
 import app.web.drjackycv.presentation.products.productdetail.navigation.productGraph
 import app.web.drjackycv.presentation.products.productlist.navigation.ProductsListDestination
 import app.web.drjackycv.presentation.products.productlist.navigation.productsListGraph
+import app.web.drjackycv.presentation.voice.VoiceAssistantScreen
 import coil.annotation.ExperimentalCoilApi
 
 
@@ -41,6 +43,9 @@ fun MyNavHost(
                     ProductsListDestination.createNavigationRoute(it)
                 )
             },
+            navigateToVoice = {
+                navController.navigate("voice_route")
+            }
         )
         productsListGraph(
             navigateToProduct = {
@@ -53,5 +58,11 @@ fun MyNavHost(
             onBackClick = onBackClick
         )
         productGraph(themeFAB = themeFAB, onBackClick = onBackClick)
+        
+        composable("voice_route") {
+            VoiceAssistantScreen(
+                onBackClick = onBackClick
+            )
+        }
     }
 }
