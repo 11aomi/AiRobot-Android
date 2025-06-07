@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,7 +31,7 @@ fun VoiceAssistantScreen(
     viewModel: VoiceAssistantViewModel = hiltViewModel(),
     onBackClick: () -> Unit
 ) {
-    val viewModelState = viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current as ComponentActivity
     
     var shouldStartRecordingAfterPermission by remember { mutableStateOf(false) }
@@ -38,12 +40,7 @@ fun VoiceAssistantScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         Timber.d("权限请求结果: $isGranted")
-        val shouldShowRationale = !isGranted && 
-            ActivityCompat.shouldShowRequestPermissionRationale(
-                context,
-                Manifest.permission.RECORD_AUDIO
-            )
-        viewModel.updatePermissionState(isGranted, shouldShowRationale)
+        viewModel.updatePermissionState(isGranted)
         
         if (isGranted && shouldStartRecordingAfterPermission) {
             shouldStartRecordingAfterPermission = false
@@ -80,181 +77,86 @@ fun VoiceAssistantScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // 系统状态卡片
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                ) {
-                    Text(
-                        text = "系统状态",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("语音识别:")
-                        StatusIndicator(isActive = viewModelState.value.isRecognizerInitialized)
-                    }
-                    
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("语音合成:")
-                        StatusIndicator(isActive = viewModelState.value.isSynthesizerInitialized)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("唤醒状态:")
-                        StatusIndicator(isActive = viewModelState.value.isWakeWordDetected)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("录音权限:")
-                        StatusIndicator(isActive = viewModelState.value.hasRecordPermission)
-                    }
-                }
-            }
-
-            // 语音识别结果显示
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxSize()
-                ) {
-                    Text(
-                        text = when {
-                            viewModelState.value.isListening && !viewModelState.value.isWakeWordDetected -> "等待唤醒词小宝"
-                            viewModelState.value.isListening && viewModelState.value.isWakeWordDetected -> "已唤醒，请说..."
-                            else -> "点击下方按钮开始录音"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    
-                    if (viewModelState.value.recognizedText.isNotEmpty()) {
-                        Text(
-                            text = "识别结果:",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-                        )
-                        Text(
-                            text = viewModelState.value.recognizedText,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                    
-                    if (viewModelState.value.response.isNotEmpty()) {
-                        Text(
-                            text = "助手回应:",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)
-                        )
-                        Text(
-                            text = viewModelState.value.response,
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-
-                    if (viewModelState.value.error.isNotEmpty()) {
-                        Text(
-                            text = viewModelState.value.error,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 16.dp),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-
-            // 录音按钮
-            Button(
-                onClick = {
-                    if (viewModelState.value.isListening) {
-                        viewModel.stopListening()
+            SystemStatusCard(uiState = uiState)
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 主要状态显示区域
+            MainStatusArea(uiState = uiState)
+            
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            // 控制按钮
+            VoiceControlButton(
+                uiState = uiState,
+                onStartListening = {
+                    if (uiState.hasRecordPermission) {
+                        viewModel.startListening()
                     } else {
-                        // 检查权限
-                        when {
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED -> {
-                                // 已有权限，直接开始录音
-                                viewModel.startListening()
-                            }
-                            ActivityCompat.shouldShowRequestPermissionRationale(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) -> {
-                                // 用户之前拒绝过，显示解释
-                                viewModel.updatePermissionState(false, true)
-                            }
-                            else -> {
-                                // 请求权限
-                                shouldStartRecordingAfterPermission = true
-                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }
+                        shouldStartRecordingAfterPermission = true
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (viewModelState.value.isListening)
-                        MaterialTheme.colorScheme.error
-                    else
-                        MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Text(
-                    text = if (viewModelState.value.isListening) "结束录音" else "开始录音",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                onStopListening = {
+                    viewModel.stopListening()
+                }
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 测试按钮（开发阶段使用）
+            if (uiState.isInitialized) {
+                TestButtons(viewModel = viewModel)
             }
-
-            if (viewModelState.value.error.isNotEmpty()) {
-                Text(
-                    text = viewModelState.value.error,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp)
+            
+            // 错误显示
+            if (uiState.errorMessage.isNotEmpty()) {
+                ErrorMessage(
+                    message = uiState.errorMessage,
+                    onDismiss = { viewModel.clearError() }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SystemStatusCard(uiState: VoiceAssistantUiState) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                text = "系统状态",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            StatusRow("系统初始化", uiState.isInitialized)
+            StatusRow("录音权限", uiState.hasRecordPermission)
+            StatusRow("正在监听", uiState.isListening)
+            StatusRow("已唤醒", uiState.isWakeWordDetected)
+            StatusRow("处理中", uiState.isProcessing)
+            StatusRow("正在播放", uiState.isSpeaking)
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(label: String, isActive: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = "$label:")
+        StatusIndicator(isActive = isActive)
     }
 }
 
@@ -264,8 +166,149 @@ private fun StatusIndicator(isActive: Boolean) {
         modifier = Modifier
             .size(12.dp)
             .background(
-                color = if (isActive) Color.Green else Color.Red,
+                color = if (isActive) Color.Green else Color.Gray,
                 shape = CircleShape
             )
     )
+}
+
+@Composable
+private fun MainStatusArea(uiState: VoiceAssistantUiState) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(120.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = when {
+                uiState.isSpeaking -> MaterialTheme.colorScheme.primaryContainer
+                uiState.isProcessing -> MaterialTheme.colorScheme.secondaryContainer
+                uiState.isWakeWordDetected -> MaterialTheme.colorScheme.tertiaryContainer
+                uiState.isListening -> MaterialTheme.colorScheme.surfaceVariant
+                else -> MaterialTheme.colorScheme.surface
+            }
+        )
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = uiState.statusMessage,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+                color = when {
+                    uiState.isSpeaking -> MaterialTheme.colorScheme.onPrimaryContainer
+                    uiState.isProcessing -> MaterialTheme.colorScheme.onSecondaryContainer
+                    uiState.isWakeWordDetected -> MaterialTheme.colorScheme.onTertiaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceControlButton(
+    uiState: VoiceAssistantUiState,
+    onStartListening: () -> Unit,
+    onStopListening: () -> Unit
+) {
+    val isListening = uiState.isListening
+    val canStart = uiState.isInitialized && !isListening
+    
+    FloatingActionButton(
+        onClick = {
+            if (isListening) {
+                onStopListening()
+            } else {
+                onStartListening()
+            }
+        },
+        modifier = Modifier.size(80.dp),
+        containerColor = when {
+            !uiState.isInitialized -> MaterialTheme.colorScheme.outline
+            isListening -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.primary
+        }
+    ) {
+        Icon(
+            imageVector = if (isListening) Icons.Default.MicOff else Icons.Default.Mic,
+            contentDescription = if (isListening) "停止录音" else "开始录音",
+            modifier = Modifier.size(32.dp),
+            tint = if (!uiState.isInitialized) {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+        )
+    }
+}
+
+@Composable
+private fun TestButtons(viewModel: VoiceAssistantViewModel) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "测试命令",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(
+                onClick = { viewModel.testTextCommand("现在几点") }
+            ) {
+                Text("时间")
+            }
+            
+            OutlinedButton(
+                onClick = { viewModel.testTextCommand("今天天气怎么样") }
+            ) {
+                Text("天气")
+            }
+            
+            OutlinedButton(
+                onClick = { viewModel.testTextCommand("你好") }
+            ) {
+                Text("问候")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorMessage(
+    message: String,
+    onDismiss: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            
+            TextButton(onClick = onDismiss) {
+                Text("确定")
+            }
+        }
+    }
 }

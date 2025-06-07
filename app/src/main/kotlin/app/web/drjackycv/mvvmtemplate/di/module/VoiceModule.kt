@@ -1,13 +1,9 @@
 package app.web.drjackycv.mvvmtemplate.di.module
 
-import app.web.drjackycv.data.voice.VoiceCommandProcessorImpl
-import app.web.drjackycv.data.voice.VoiceAssistantRepositoryImpl
-import app.web.drjackycv.domain.voice.VoiceCommandProcessor
-import app.web.drjackycv.domain.voice.VoiceAssistantRepository
-import app.web.drjackycv.domain.voice.VoiceAssistantUseCase
+import app.web.drjackycv.data.voice.*
+import app.web.drjackycv.domain.voice.*
 import dagger.Binds
 import dagger.Module
-import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -18,23 +14,31 @@ abstract class VoiceModule {
     
     @Binds
     @Singleton
-    abstract fun bindVoiceCommandProcessor(
-        voiceCommandProcessorImpl: VoiceCommandProcessorImpl
-    ): VoiceCommandProcessor
+    abstract fun bindVoiceManager(
+        voiceManagerImpl: VoiceManagerImpl
+    ): VoiceManager
 
     @Binds
     @Singleton
-    abstract fun bindVoiceAssistantRepository(
-        voiceAssistantRepositoryImpl: VoiceAssistantRepositoryImpl
-    ): VoiceAssistantRepository
+    abstract fun bindSpeechRecognizer(
+        voskSpeechRecognizer: VoskSpeechRecognizer
+    ): SpeechRecognizer
 
-    companion object {
-        @Provides
-        @Singleton
-        fun provideVoiceAssistantUseCase(
-            voiceCommandProcessor: VoiceCommandProcessor
-        ): VoiceAssistantUseCase {
-            return VoiceAssistantUseCase(voiceCommandProcessor)
-        }
-    }
+    @Binds
+    @Singleton
+    abstract fun bindTextToSpeechManager(
+        androidTextToSpeech: AndroidTextToSpeech
+    ): TextToSpeechManager
+
+    @Binds
+    @Singleton
+    abstract fun bindWakeWordDetector(
+        smartWakeWordDetector: SmartWakeWordDetector
+    ): WakeWordDetector
+
+    @Binds
+    @Singleton
+    abstract fun bindCommandProcessor(
+        simpleCommandProcessor: SimpleCommandProcessor
+    ): CommandProcessor
 } 
