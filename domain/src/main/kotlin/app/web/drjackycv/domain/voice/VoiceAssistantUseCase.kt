@@ -15,18 +15,21 @@ class VoiceAssistantUseCase @Inject constructor(
     fun startListening() {
         _commandState.value = VoiceCommandState.LISTENING
         voiceCommandProcessor.startListening()
+        voiceCommandProcessor.startSilenceDetection()
     }
 
     fun stopListening() {
         _commandState.value = VoiceCommandState.IDLE
         voiceCommandProcessor.stopListening()
+        voiceCommandProcessor.stopSilenceDetection()
+        voiceCommandProcessor.resetWakeWordState()
     }
 
     fun processVoiceInput(text: String): Flow<VoiceCommand> {
         return when {
-            voiceCommandProcessor.isWakeWord(text) -> {
+            voiceCommandProcessor.isWakeWordDetected(text) -> {
                 _commandState.value = VoiceCommandState.AWAKENED
-                voiceCommandProcessor.processCommand("你好")
+                voiceCommandProcessor.processCommand(text)
             }
             _commandState.value == VoiceCommandState.AWAKENED ||
             _commandState.value == VoiceCommandState.LISTENING -> {
@@ -34,7 +37,7 @@ class VoiceAssistantUseCase @Inject constructor(
                 voiceCommandProcessor.processCommand(text)
             }
             else -> {
-                voiceCommandProcessor.processCommand("未唤醒")
+                voiceCommandProcessor.processCommand(text)
             }
         }
     }

@@ -3,109 +3,142 @@ package app.web.drjackycv.data.voice
 import android.content.Context
 import app.web.drjackycv.domain.voice.VoiceCommand
 import app.web.drjackycv.domain.voice.VoiceCommandProcessor
+import app.web.drjackycv.domain.voice.VoiceAssistantRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
+import javax.inject.Singleton
 
 import app.web.drjackycv.data.voice.Constants
 
+@Singleton
 class VoiceCommandProcessorImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val voiceAssistantRepository: VoiceAssistantRepositoryImpl
+    private val voiceAssistantRepository: VoiceAssistantRepository
 ) : VoiceCommandProcessor {
 
-    private val wakeWord = Constants.WAKE_WORD_VARIANTS
-    private var isAwake = false
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
-    override fun processCommand(command: String): Flow<VoiceCommand> = flow {
-        try {
-            if (isWakeWord(command)) {
-                isAwake = true
-                emit(VoiceCommand.Response("你好，我是小宝，有什么可以帮你的吗？"))
-                return@flow
-            }
-
-            if (!isAwake) {
-                return@flow
-            }
-
-            val response = when {
-                command.contains("你好") || command.contains("在吗") -> {
-                    "你好，我是小宝，有什么可以帮你的吗？"
-                }
-
-                command.contains("天气") -> {
-                    "抱歉，我还不能查询天气信息"
-                }
-
-                command.contains("时间") -> {
-                    "现在是${SimpleDateFormat("HH:mm", Locale.getDefault()).format(System.currentTimeMillis())}"
-                }
-
-                command.contains("日期") -> {
-                    "今天是${
-                        SimpleDateFormat(
-                            "yyyy年MM月dd日",
-                            Locale.getDefault()
-                        ).format(System.currentTimeMillis())
-                    }"
-                }
-
-                command.contains("再见") || command.contains("拜拜") -> {
-                    isAwake = false
-                    "再见，有需要随时叫我"
-                }
-
-                command.isEmpty() -> {
-                    return@flow
-                }
-
-                else -> {
-                    "抱歉，我还不能理解这个指令"
+    private var isWakeWordActive = false
+    private var lastActivityTime = System.currentTimeMillis()
+    private var silenceDetectionJob: Job? = null
+    private val SILENCE_THRESHOLD = 5000L // 5秒无声音阈值
+    
+    init {
+        initSilenceDetection()
+    }
+    
+    private fun initSilenceDetection() {
+        silenceDetectionJob?.cancel()
+        silenceDetectionJob = CoroutineScope(Dispatchers.Default).launch {
+            while (isActive) {
+                delay(1000) // 每秒检查一次
+                val currentTime = System.currentTimeMillis()
+                if (isWakeWordActive && 
+                    currentTime - lastActivityTime > SILENCE_THRESHOLD) {
+                    // 超过5秒无活动，重置为未唤醒状态
+                    isWakeWordActive = false
+                    // 在协程中不能直接emit到flow
+                    break
                 }
             }
-            emit(VoiceCommand.Response(response))
-        } catch (e: Exception) {
-            emit(VoiceCommand.Error("处理命令时出错：${e.message}"))
         }
-    }
-
-    override fun isWakeWord(text: String): Boolean {
-        //return text.trim().equals(wakeWord, ignoreCase = true)
-        return wakeWord.any { it.equals(text.trim(), ignoreCase = true) }
-    }
-
-    override suspend fun synthesizeSpeech(text: String) {
-        voiceAssistantRepository.synthesizeSpeech(text)
     }
 
     override fun startListening() {
-        scope.launch {
-            try {
-                voiceAssistantRepository.startVoiceRecognition()
-            } catch (e: Exception) {
-                // 处理错误
-            }
-        }
+        voiceAssistantRepository.startVoiceRecognition()
+        startSilenceDetection()
     }
 
     override fun stopListening() {
         voiceAssistantRepository.stopVoiceRecognition()
-        isAwake = false
+        stopSilenceDetection()
+        resetWakeWordState()
     }
 
-    fun release() {
-        scope.cancel()
-        voiceAssistantRepository.release()
-        isAwake = false
+    override fun getRecognitionResults(): Flow<String> {
+        return voiceAssistantRepository.startVoiceRecognition()
+    }
+
+    override fun processCommand(text: String): Flow<VoiceCommand> = flow {
+        // 更新最后活动时间
+        lastActivityTime = System.currentTimeMillis()
+        
+        // 检查是否包含唤醒词
+        if (!isWakeWordActive && isWakeWordDetected(text)) {
+            isWakeWordActive = true
+            emit(VoiceCommand.WakeWordDetected(text))
+            emit(VoiceCommand.Response("我在，请说"))
+            return@flow
+        }
+        
+        // 如果已经唤醒，处理命令
+        if (isWakeWordActive) {
+            // 这里应该实现实际的命令处理逻辑
+            when {
+                text.contains("你好") -> emit(VoiceCommand.Response("你好，我是${Constants.WAKE_WORD}，有什么可以帮助你的吗？"))
+                text.contains("时间") -> {
+                    val currentTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    emit(VoiceCommand.Response("现在时间是 $currentTime"))
+                }
+                text.contains("天气") -> emit(VoiceCommand.Response("今天天气晴朗，温度25度"))
+                text.contains("谢谢") -> emit(VoiceCommand.Response("不客气，随时为您服务"))
+                else -> emit(VoiceCommand.Response("抱歉，我不太明白你的意思"))
+            }
+        }
+    }.catch { e ->
+        emit(VoiceCommand.Error(e.message ?: "Unknown error"))
+    }
+
+    override suspend fun synthesizeSpeech(text: String) {
+        // 更新最后活动时间
+        lastActivityTime = System.currentTimeMillis()
+        voiceAssistantRepository.synthesizeSpeech(text)
+    }
+
+    override fun isWakeWordDetected(text: String): Boolean {
+        // 检查完整的唤醒词
+        if (Constants.WAKE_WORD_VARIANTS.any { variant ->
+            text.lowercase().contains(variant.lowercase())
+        }) {
+            return true
+        }
+        
+        // 检查部分唤醒词 - 可能需要更严格的匹配
+        val words = text.lowercase().split(" ")
+        return Constants.PARTIAL_WAKE_WORDS.any { partial ->
+            words.any { word -> word == partial.lowercase() }
+        }
+    }
+
+    override fun resetWakeWordState() {
+        isWakeWordActive = false
+    }
+
+    override fun startSilenceDetection() {
+        silenceDetectionJob?.cancel()
+        silenceDetectionJob = CoroutineScope(Dispatchers.Default).launch {
+            while (isActive) {
+                delay(1000) // 每秒检查一次
+                val currentTime = System.currentTimeMillis()
+                if (isWakeWordActive && 
+                    currentTime - lastActivityTime > SILENCE_THRESHOLD) {
+                    // 超过5秒无活动，重置为未唤醒状态
+                    isWakeWordActive = false
+                    break
+                }
+            }
+        }
+    }
+
+    override fun stopSilenceDetection() {
+        silenceDetectionJob?.cancel()
+        silenceDetectionJob = null
     }
 }

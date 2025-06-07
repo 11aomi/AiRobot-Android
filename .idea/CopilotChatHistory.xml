@@ -4,6 +4,12 @@
     <option name="conversations">
       <list>
         <Conversation>
+          <option name="createTime" value="1749270402216" />
+          <option name="id" value="019748a414a877f8860c3553ba05c27e" />
+          <option name="title" value="新对话 2025年6月07日 12:26:42" />
+          <option name="updateTime" value="1749270402216" />
+        </Conversation>
+        <Conversation>
           <option name="createTime" value="1749190749513" />
           <option name="id" value="019743e4c1527556ba735a4f7a6aeb03" />
           <option name="title" value="&#10;```&#10;&#10;```" />

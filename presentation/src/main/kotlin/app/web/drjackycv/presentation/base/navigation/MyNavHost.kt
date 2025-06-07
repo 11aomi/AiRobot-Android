@@ -26,7 +26,7 @@ fun MyNavHost(
     navController: NavHostController,
     themeFAB: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    onNavigateToDestination: (MyNavigationDestination, String) -> Unit = { _, _ -> },
+    onNavigateToDestination: (MyNavigationDestination, String?) -> Unit = { _, _ -> },
     onBackClick: () -> Unit = {},
     startDestination: String = ChooseDestination.route
 ) {
@@ -40,7 +40,7 @@ fun MyNavHost(
             navigateToProductsList = {
                 onNavigateToDestination(
                     ProductsListDestination,
-                    ProductsListDestination.createNavigationRoute(it)
+                    ProductsListDestination.createNavigationRoute(it).toString()
                 )
             },
             navigateToVoice = {

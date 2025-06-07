@@ -89,7 +89,7 @@ dependencies {
     implementation(libs.java.inject)
     
     // Permissions
-    implementation("com.google.accompanist:accompanist-permissions:0.34.0")
+    implementation("com.google.accompanist:accompanist-permissions:0.32.0")
 
     //other
     implementation(libs.timber)
