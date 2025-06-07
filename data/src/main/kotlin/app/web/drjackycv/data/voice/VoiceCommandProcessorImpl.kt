@@ -15,12 +15,14 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import javax.inject.Inject
 
+import app.web.drjackycv.data.voice.Constants
+
 class VoiceCommandProcessorImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val voiceAssistantRepository: VoiceAssistantRepositoryImpl
 ) : VoiceCommandProcessor {
 
-    private val wakeWord = "小豆"
+    private val wakeWord = Constants.WAKE_WORD_VARIANTS
     private var isAwake = false
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -28,7 +30,7 @@ class VoiceCommandProcessorImpl @Inject constructor(
         try {
             if (isWakeWord(command)) {
                 isAwake = true
-                emit(VoiceCommand.Response("你好，我是小豆，有什么可以帮你的吗？"))
+                emit(VoiceCommand.Response("你好，我是小宝，有什么可以帮你的吗？"))
                 return@flow
             }
 
@@ -38,7 +40,7 @@ class VoiceCommandProcessorImpl @Inject constructor(
 
             val response = when {
                 command.contains("你好") || command.contains("在吗") -> {
-                    "你好，我是小豆，有什么可以帮你的吗？"
+                    "你好，我是小宝，有什么可以帮你的吗？"
                 }
 
                 command.contains("天气") -> {
@@ -78,7 +80,8 @@ class VoiceCommandProcessorImpl @Inject constructor(
     }
 
     override fun isWakeWord(text: String): Boolean {
-        return text.trim().equals(wakeWord, ignoreCase = true)
+        //return text.trim().equals(wakeWord, ignoreCase = true)
+        return wakeWord.any { it.equals(text.trim(), ignoreCase = true) }
     }
 
     override suspend fun synthesizeSpeech(text: String) {

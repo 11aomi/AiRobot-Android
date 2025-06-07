@@ -162,6 +162,7 @@ class VoiceAssistantRepositoryImpl @Inject constructor(
                         if (it.isNotEmpty()) {
                             CoroutineScope(Dispatchers.IO).launch {
                                 recognitionChannel.send(it)
+                                Log.d(TAG, "检测到唤醒词: $it")
                             }
                         }
                     }
