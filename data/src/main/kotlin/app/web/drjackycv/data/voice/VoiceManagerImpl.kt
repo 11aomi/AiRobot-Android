@@ -31,7 +31,16 @@ class VoiceManagerImpl @Inject constructor(
 
     companion object {
         private const val TAG = "VoiceManager"
+        
+        // 静音超时相关配置
         private const val SILENCE_TIMEOUT = 8000L // 8秒无活动自动重置
+        
+        // TTS相关配置
+        private const val TTS_END_DELAY = 500L // TTS播放结束后的延迟
+        private const val TTS_STATE_RESTORE_DELAY = 200L // TTS状态恢复前的延迟
+        
+        // 语音识别相关配置
+        private const val RECOGNITION_RESTART_DELAY = 300L // 重启语音识别前的延迟
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -190,6 +199,7 @@ class VoiceManagerImpl @Inject constructor(
     private suspend fun processVoiceCommand(text: String) {
         // 保存当前状态，以便在错误时恢复
         val previousState = _state.value
+        var wasListening = false
         
         try {
             Timber.d("开始处理语音命令: $text")
@@ -197,6 +207,12 @@ class VoiceManagerImpl @Inject constructor(
             
             // 暂停静默检测
             silenceJob?.cancel()
+            
+            // 如果正在进行语音识别，暂停它
+            if (speechRecognizer.isListening()) {
+                wasListening = true
+                speechRecognizer.stopListening()
+            }
             
             // 在IO线程处理命令
             val response = withContext(Dispatchers.IO) {
@@ -216,6 +232,10 @@ class VoiceManagerImpl @Inject constructor(
             } else {
                 // 处理完成，回到唤醒状态
                 _state.value = VoiceState.WakeWordDetected
+                // 如果之前在监听，恢复语音识别
+                if (wasListening && !speechRecognizer.isListening()) {
+                    speechRecognizer.startListening()
+                }
                 // 重新启动静默检测
                 if (!isTtsSpeaking) {
                     startSilenceDetection()
@@ -234,6 +254,10 @@ class VoiceManagerImpl @Inject constructor(
                 delay(2000)
                 if (_state.value is VoiceState.Error) {
                     _state.value = previousState
+                    // 如果之前在监听，恢复语音识别
+                    if (wasListening && !speechRecognizer.isListening()) {
+                        speechRecognizer.startListening()
+                    }
                     // 重新启动静默检测
                     if (!isTtsSpeaking) {
                         startSilenceDetection()
@@ -249,7 +273,10 @@ class VoiceManagerImpl @Inject constructor(
             return
         }
 
+        // 保存当前状态
+        val previousState = _state.value
         var needRestartRecognition = false
+        
         try {
             Timber.d("开始语音播报: $text")
             
@@ -264,9 +291,11 @@ class VoiceManagerImpl @Inject constructor(
                 }
             }
             
-            // 暂停语音识别
-            speechRecognizer.stopListening()
-            needRestartRecognition = true
+            // 如果当前正在进行语音识别，暂停它
+            if (previousState == VoiceState.Listening || previousState == VoiceState.WakeWordDetected) {
+                speechRecognizer.stopListening()
+                needRestartRecognition = true
+            }
             
             // 设置TTS播放标志，阻止处理识别结果
             isTtsSpeaking = true
@@ -278,51 +307,111 @@ class VoiceManagerImpl @Inject constructor(
             }
             
             Timber.d("语音播报完成")
-            // 播放完成，回到唤醒状态
-            _state.value = VoiceState.WakeWordDetected
+            
+            // 添加延迟，确保TTS完全结束
+            kotlinx.coroutines.delay(TTS_END_DELAY)
+            Timber.d("TTS播放完成延迟结束")
             
         } catch (e: Exception) {
             Timber.e(e, "语音合成异常: ${e.message}")
             _state.value = VoiceState.Error(VoiceError.SynthesisFailed)
+            return
         } finally {
             // 清除TTS播放标志
             isTtsSpeaking = false
-            Timber.d("TTS播放结束，恢复识别结果处理")
+            Timber.d("TTS播放结束，准备恢复识别结果处理")
             
+            // 添加状态恢复前的延迟
+            kotlinx.coroutines.delay(TTS_STATE_RESTORE_DELAY)
+            Timber.d("TTS状态恢复延迟结束")
+        }
+
+        // 在finally块之外处理状态恢复，避免在异常情况下错误恢复状态
+        try {
+            // 默认恢复到唤醒状态，除非之前是在Listening状态
+            val stateToRestore = if (previousState == VoiceState.Listening) {
+                VoiceState.Listening
+            } else {
+                VoiceState.WakeWordDetected
+            }
+            
+            _state.value = stateToRestore
+            Timber.d("恢复到状态: $stateToRestore")
+
             // 如果之前暂停了语音识别，现在恢复
             if (needRestartRecognition) {
                 try {
+                    // 添加短暂延迟，确保TTS完全结束后再启动语音识别
+                    kotlinx.coroutines.delay(RECOGNITION_RESTART_DELAY)
+                    Timber.d("准备重新启动语音识别")
+                    
                     speechRecognizer.startListening()
-                    // 重新启动静音检测
-                    startSilenceDetection()
+                    Timber.d("语音识别已重新启动")
                 } catch (e: Exception) {
-                    Timber.e(e, "恢复语音识别失败")
+                    Timber.e(e, "恢复语音识别失败: ${e.message}")
                     _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                    return
                 }
             }
+
+            // 重新启动静音检测
+            Timber.d("准备重新启动静音检测")
+            startSilenceDetection()
+            Timber.d("静音检测已重新启动")
+            
+        } catch (e: Exception) {
+            Timber.e(e, "恢复状态失败: ${e.message}")
+            _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
         }
     }
 
     private fun startSilenceDetection() {
+        // 如果TTS正在播放，不启动静音检测
+        if (isTtsSpeaking) {
+            Timber.d("TTS正在播放，不启动静音检测")
+            return
+        }
+
+        // 取消之前的静音检测任务
         silenceJob?.cancel()
+
+        // 更新最后活动时间
+        lastActivityTime = System.currentTimeMillis()
+        
         silenceJob = voiceScope.launch {
-            while (isActive) {
-                delay(1000) // 每秒检查一次
+            try {
+                Timber.d("启动静音检测，超时时间: ${SILENCE_TIMEOUT}ms")
+                delay(SILENCE_TIMEOUT)
                 
-                // 如果TTS正在播放，跳过静默检测
-                if (isTtsSpeaking) {
-                    Timber.d("TTS正在播放，跳过静默检测")
-                    continue
+                // 检查当前状态
+                when (_state.value) {
+                    VoiceState.WakeWordDetected -> {
+                        Timber.d("唤醒状态下检测到静音超时，重置到监听状态")
+                        isWakeWordDetectedFlag = false
+                        _state.value = VoiceState.Listening
+                        // 确保语音识别在运行
+                        if (!speechRecognizer.isListening()) {
+                            speechRecognizer.startListening()
+                        }
+                    }
+                    VoiceState.Listening -> {
+                        Timber.d("监听状态下检测到静音超时，保持当前状态")
+                        // 确保语音识别在运行
+                        if (!speechRecognizer.isListening()) {
+                            speechRecognizer.startListening()
+                        }
+                    }
+                    VoiceState.Speaking -> {
+                        Timber.d("语音播报状态下不处理静音超时")
+                    }
+                    else -> {
+                        Timber.d("其他状态(${_state.value})下不处理静音超时")
+                    }
                 }
-                
-                val currentTime = System.currentTimeMillis()
-                val silenceDuration = currentTime - lastActivityTime
-                
-                if (isWakeWordDetectedFlag && silenceDuration > SILENCE_TIMEOUT) {
-                    Timber.d("检测到长时间静音(${silenceDuration}ms)，重置唤醒状态")
-                    isWakeWordDetectedFlag = false
-                    _state.value = VoiceState.Listening
-                }
+            } catch (e: CancellationException) {
+                Timber.d("静音检测被取消")
+            } catch (e: Exception) {
+                Timber.e(e, "静音检测异常: ${e.message}")
             }
         }
     }
@@ -353,20 +442,50 @@ class VoiceManagerImpl @Inject constructor(
     }
 
     override suspend fun processTextCommand(text: String): Result<VoiceResponse> {
+        // 记录当前语音识别状态
+        val wasListening = _state.value == VoiceState.Listening || _state.value == VoiceState.WakeWordDetected
+        
         return try {
             Timber.d("处理文本命令: $text")
+            
             val response = commandProcessor.processText(text)
             
             // 如果需要语音播报，调用speakResponse
             if (response.shouldSpeak && response.text.isNotEmpty()) {
+                // 暂时保存当前状态
+                val previousState = _state.value
+                
+                // 执行语音播报
                 speakResponse(response.text)
+                
+                // 如果之前在监听状态，恢复到之前的状态
+                if (wasListening) {
+                    _state.value = previousState
+                    if (!speechRecognizer.isListening()) {
+                        speechRecognizer.startListening()
+                        startSilenceDetection()
+                    }
+                }
             }
             
             Result.success(response)
         } catch (e: Exception) {
             Timber.e(e, "处理文本命令失败")
+            
             // 播放错误提示
             speakResponse("抱歉，我没有理解您的意思")
+            
+            // 如果之前在监听状态，恢复语音识别
+            if (wasListening && !speechRecognizer.isListening()) {
+                try {
+                    _state.value = VoiceState.Listening
+                    speechRecognizer.startListening()
+                    startSilenceDetection()
+                } catch (ex: Exception) {
+                    Timber.e(ex, "恢复语音识别失败")
+                }
+            }
+            
             Result.failure(e)
         }
     }
