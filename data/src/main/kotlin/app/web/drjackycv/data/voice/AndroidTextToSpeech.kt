@@ -20,10 +20,39 @@ class AndroidTextToSpeech @Inject constructor(
     private var textToSpeech: TextToSpeech? = null
     private var isInitializedFlag = false
     private var isSpeakingFlag = false
+    private var completionCallback: ((Result<Unit>) -> Unit)? = null
 
     companion object {
         private const val TAG = "AndroidTTS"
         private const val UTTERANCE_ID = "voice_assistant_utterance"
+    }
+
+    private val utteranceListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {
+            Timber.d("开始朗读: $utteranceId")
+            isSpeakingFlag = true
+        }
+
+        override fun onDone(utteranceId: String?) {
+            Timber.d("朗读完成: $utteranceId")
+            isSpeakingFlag = false
+            completionCallback?.invoke(Result.success(Unit))
+            completionCallback = null
+        }
+
+        override fun onError(utteranceId: String?) {
+            Timber.e("朗读错误: $utteranceId")
+            isSpeakingFlag = false
+            completionCallback?.invoke(Result.failure(Exception("TTS朗读失败")))
+            completionCallback = null
+        }
+
+        override fun onError(utteranceId: String?, errorCode: Int) {
+            Timber.e("朗读错误: $utteranceId, 错误码: $errorCode")
+            isSpeakingFlag = false
+            completionCallback?.invoke(Result.failure(Exception("TTS朗读失败，错误码: $errorCode")))
+            completionCallback = null
+        }
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -52,7 +81,7 @@ class AndroidTextToSpeech @Inject constructor(
                                 textToSpeech?.setPitch(1.0f)
 
                                 // 设置监听器
-                                setupUtteranceListener()
+                                textToSpeech?.setOnUtteranceProgressListener(utteranceListener)
 
                                 isInitializedFlag = true
                                 Timber.d("TTS初始化成功")
@@ -82,29 +111,6 @@ class AndroidTextToSpeech @Inject constructor(
         }
     }
 
-    private fun setupUtteranceListener() {
-        textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                Timber.d("开始朗读: $utteranceId")
-                isSpeakingFlag = true
-            }
-
-            override fun onDone(utteranceId: String?) {
-                Timber.d("朗读完成: $utteranceId")
-                isSpeakingFlag = false
-            }
-
-            override fun onError(utteranceId: String?) {
-                Timber.e("朗读错误: $utteranceId")
-                isSpeakingFlag = false
-            }
-
-            override fun onError(utteranceId: String?, errorCode: Int) {
-                Timber.e("朗读错误: $utteranceId, 错误码: $errorCode")
-                isSpeakingFlag = false
-            }
-        })
-    }
 
     override suspend fun speak(text: String): Result<Unit> {
         return suspendCancellableCoroutine { continuation ->
@@ -121,37 +127,14 @@ class AndroidTextToSpeech @Inject constructor(
 
                 Timber.d("开始朗读: $text")
 
-                // 设置完成监听器
+                // 设置完成回调
+                completionCallback = { result ->
+                    continuation.resume(result)
+                }
+
+                // 使用全局utteranceId
                 val utteranceId = "${UTTERANCE_ID}_${System.currentTimeMillis()}"
-                textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {
-                        if (id == utteranceId) {
-                            isSpeakingFlag = true
-                        }
-                    }
-
-                    override fun onDone(id: String?) {
-                        if (id == utteranceId) {
-                            isSpeakingFlag = false
-                            continuation.resume(Result.success(Unit))
-                        }
-                    }
-
-                    override fun onError(id: String?) {
-                        if (id == utteranceId) {
-                            isSpeakingFlag = false
-                            continuation.resume(Result.failure(Exception("TTS朗读失败")))
-                        }
-                    }
-
-                    override fun onError(id: String?, errorCode: Int) {
-                        if (id == utteranceId) {
-                            isSpeakingFlag = false
-                            continuation.resume(Result.failure(Exception("TTS朗读失败，错误码: $errorCode")))
-                        }
-                    }
-                })
-
+                
                 // 开始朗读
                 val result = textToSpeech?.speak(
                     text,
@@ -161,15 +144,18 @@ class AndroidTextToSpeech @Inject constructor(
                 )
 
                 if (result != TextToSpeech.SUCCESS) {
+                    completionCallback = null
                     continuation.resume(Result.failure(Exception("TTS朗读启动失败")))
                 }
 
                 continuation.invokeOnCancellation {
                     stop()
+                    completionCallback = null
                 }
 
             } catch (e: Exception) {
                 Timber.e(e, "TTS朗读异常")
+                completionCallback = null
                 continuation.resume(Result.failure(e))
             }
         }
