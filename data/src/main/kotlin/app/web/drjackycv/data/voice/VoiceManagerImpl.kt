@@ -31,7 +31,7 @@ class VoiceManagerImpl @Inject constructor(
 
     companion object {
         private const val TAG = "VoiceManager"
-        private const val SILENCE_TIMEOUT = 5000L // 5秒无活动自动重置
+        private const val SILENCE_TIMEOUT = 8000L // 8秒无活动自动重置
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -293,6 +293,8 @@ class VoiceManagerImpl @Inject constructor(
             if (needRestartRecognition) {
                 try {
                     speechRecognizer.startListening()
+                    // 重新启动静音检测
+                    startSilenceDetection()
                 } catch (e: Exception) {
                     Timber.e(e, "恢复语音识别失败")
                     _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
@@ -354,9 +356,17 @@ class VoiceManagerImpl @Inject constructor(
         return try {
             Timber.d("处理文本命令: $text")
             val response = commandProcessor.processText(text)
+            
+            // 如果需要语音播报，调用speakResponse
+            if (response.shouldSpeak && response.text.isNotEmpty()) {
+                speakResponse(response.text)
+            }
+            
             Result.success(response)
         } catch (e: Exception) {
             Timber.e(e, "处理文本命令失败")
+            // 播放错误提示
+            speakResponse("抱歉，我没有理解您的意思")
             Result.failure(e)
         }
     }
