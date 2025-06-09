@@ -13,6 +13,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 
@@ -29,9 +30,22 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import com.devbrackets.rive.components.ExampleAnimation
 import com.devbrackets.rive.components.ExampleAnimationType
+import com.devbrackets.rive.components.AnimationTrigger
 import androidx.compose.runtime.remember
 import com.devbrackets.rive.sample.SimpleExample
 import com.devbrackets.rive.ui.theme.RiveSampleTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.compose.rememberNavController
+import app.web.drjackycv.presentation.mainpage.MainPageNavHost
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import app.web.drjackycv.presentation.base.theme.BaseTheme
 
 
 @ExperimentalCoilApi
@@ -53,33 +67,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            // === rivekit 示例组件插入开始 ===
-//            ExampleAnimation(type = remember { mutableStateOf(ExampleAnimationType.Success) })
-            RiveSampleTheme {
-                SimpleExample()
+            val navController = rememberNavController()
+            val darkMode by dataStoreManager.isDarkMode.collectAsState(initial = false)
+            BaseTheme(darkTheme = darkMode) {
+                Surface {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainPageNavHost(navController = navController)
+                    }
+                }
             }
-            // === rivekit 示例组件插入结束 ===
-
-            /*
-            val darkMode by dataStoreManager.isDarkMode.collectAsStateWithLifecycle(initialValue = isSystemInDarkTheme())
-
-            MyApp(
-                darkMode = darkMode,
-                themeFAB = {
-                    FloatingActionButton(
-                        onClick = {
-                            setNightMode(darkMode.not())
-                        },
-                        content = {
-                            Icon(
-                                painter = painterResource(id = whichThemeIcon(darkMode.not())),
-                                contentDescription = "Theme",
-                                tint = Color.Black
-                            )
-                        }
-                    )
-                })
-            */
         }
         setupUI()
 

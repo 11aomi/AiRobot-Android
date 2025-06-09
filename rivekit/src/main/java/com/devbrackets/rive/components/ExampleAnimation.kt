@@ -150,3 +150,8 @@ private value class AnimationInput private constructor(val name: String) {
         val Level = AnimationInput("Level")
     }
 }
+
+data class AnimationTrigger(
+    val type: ExampleAnimationType,
+    val trigger: Long = System.currentTimeMillis()
+)

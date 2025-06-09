@@ -13,12 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.devbrackets.rive.components.AnimationTrigger
 import com.devbrackets.rive.components.ExampleAnimation
 import com.devbrackets.rive.components.ExampleAnimationType
 
 @Composable
-fun SimpleExample() {
-    val animationType = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Success) }
+fun SimpleExample(animationType: MutableState<ExampleAnimationType>) {
+//    val animationType = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Success) }
 
     Box(
         modifier = Modifier
