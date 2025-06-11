@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import app.web.drjackycv.presentation.mainpage.MainPageScreen
 import app.web.drjackycv.presentation.sidebar.SidebarScreen
 import app.web.drjackycv.presentation.chassis.ChassisDataView
+import app.web.drjackycv.presentation.chassis.ChassisControlRoute
 import app.web.drjackycv.presentation.chat.ChatDialog
 import com.devbrackets.rive.sample.SimpleExample
 import com.devbrackets.rive.components.ExampleAnimationType
@@ -31,6 +32,7 @@ sealed class MainPageRoute(val route: String) {
     object Tasks : MainPageRoute("tasks")
     object SettingsPage : MainPageRoute("settings_page")
     object TaskStatusPage : MainPageRoute("task_status_page")
+    object ChassisControl : MainPageRoute("chassis_control")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +49,7 @@ fun MainPageNavHost(navController: NavHostController) {
                                 SidebarDestination.Home -> navController.navigate(MainPageRoute.Home.route)
                                 SidebarDestination.Settings -> navController.navigate(MainPageRoute.Settings.route)
                                 SidebarDestination.Tasks -> navController.navigate(MainPageRoute.Tasks.route)
+                                SidebarDestination.ChassisControl -> navController.navigate(MainPageRoute.ChassisControl.route)
                             }
                         }
                     )
@@ -92,37 +95,11 @@ fun MainPageNavHost(navController: NavHostController) {
                 TaskStatusScreen()
             }
         }
-        composable(MainPageRoute.SettingsPage.route) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("设置页面") },
-                        navigationIcon = {
-                            IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-                            }
-                        }
-                    )
-                }
-            ) {
-                SettingsScreen()
-            }
-        }
-        composable(MainPageRoute.TaskStatusPage.route) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("任务状态切换") },
-                        navigationIcon = {
-                            IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
-                            }
-                        }
-                    )
-                }
-            ) {
-                TaskStatusScreen()
-            }
+
+        composable(MainPageRoute.ChassisControl.route) {
+            ChassisControlRoute(
+                onBackClick = { navController.popBackStack(MainPageRoute.Home.route, false) }
+            )
         }
     }
 } 

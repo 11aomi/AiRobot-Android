@@ -11,16 +11,24 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun ChassisDataView(modifier: Modifier = Modifier) {
+fun ChassisDataView(
+    modifier: Modifier = Modifier,
+    viewModel: ChassisViewModel = hiltViewModel()
+) {
+    val controlState by viewModel.controlState.collectAsStateWithLifecycle()
+    
     Text(
-        "底盘：速度: 1.2 m/s  电量: 85%  状态: 正常",
+        "底盘：速度: ${String.format("%.1f", controlState.speed)} cm/s  角度: ${controlState.angle}°  状态: ${if (controlState.isConnected) "已连接" else "断开"}",
         style = MaterialTheme.typography.bodySmall.copy(
             color = Color(0xFF888888),
             fontSize = 12.sp

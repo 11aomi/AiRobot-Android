@@ -1,14 +1,14 @@
 package app.web.drjackycv.presentation.sidebar
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.web.drjackycv.presentation.base.theme.PrimaryButtonColor
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.res.painterResource
+import app.web.drjackycv.presentation.R
 
 @Composable
 fun SidebarScreen(
@@ -22,27 +22,42 @@ fun SidebarScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Button(
-            onClick = { onNavigate(SidebarDestination.Home) },
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryButtonColor)
+        IconButton(
+            onClick = { onNavigate(SidebarDestination.Settings) }
         ) {
-            Text("主页")
+            Image(
+                painter = painterResource(id = R.mipmap.ic_panel_setting),
+                contentDescription = "设置",
+                modifier = Modifier.size(32.dp)
+            )
         }
-        Button(
-            onClick = { onNavigate(SidebarDestination.Settings) },
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryButtonColor)
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        IconButton(
+            onClick = { onNavigate(SidebarDestination.Tasks) }
         ) {
-            Text("设置")
+            Image(
+                painter = painterResource(id = R.mipmap.ic_panel_open_anim1),
+                contentDescription = "模式",
+                modifier = Modifier.size(32.dp)
+            )
         }
-        Button(
-            onClick = { onNavigate(SidebarDestination.Tasks) },
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryButtonColor)
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        IconButton(
+            onClick = { onNavigate(SidebarDestination.ChassisControl) }
         ) {
-            Text("模式")
+            Image(
+                painter = painterResource(id = R.mipmap.ic_panel_control),
+                contentDescription = "小车控制",
+                modifier = Modifier.size(32.dp)
+            )
         }
     }
 }
 
 enum class SidebarDestination {
-    Home, Settings, Tasks
+    Home, Settings, Tasks, ChassisControl
 } 
