@@ -22,6 +22,8 @@ import com.devbrackets.rive.sample.SimpleExample
 import com.devbrackets.rive.components.ExampleAnimationType
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import com.devbrackets.rive.ui.theme.RiveSampleTheme
 import app.web.drjackycv.presentation.sidebar.SettingsScreen
 import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
@@ -70,7 +72,11 @@ fun MainPageNavHost(navController: NavHostController) {
                         title = { Text("设置") },
                         navigationIcon = {
                             IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
                             }
                         }
                     )
@@ -86,7 +92,11 @@ fun MainPageNavHost(navController: NavHostController) {
                         title = { Text("模式") },
                         navigationIcon = {
                             IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
-                                Icon(Icons.Filled.ArrowBack, contentDescription = "返回")
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
                             }
                         }
                     )
