@@ -21,6 +21,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.web.drjackycv.presentation.R
 
 
@@ -156,10 +158,11 @@ private val Icons.Filled.BluetoothConnected: ImageVector
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier) {
-    var isDarkMode by remember { mutableStateOf(false) }
-    var isNotificationsEnabled by remember { mutableStateOf(true) }
-    var isBluetoothConnected by remember { mutableStateOf(true) }
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     Column(
         modifier = modifier
@@ -189,11 +192,13 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                         .clip(CircleShape)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    "用户名：小明",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
+                
+                // 用户名编辑区域
+                UserNameSection(
+                    userName = uiState.userName,
+                    onUserNameChange = viewModel::setUserName
                 )
+                
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     "AI机器人助手，随时为你服务。",
@@ -211,25 +216,41 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = if (isBluetoothConnected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled,
-                        contentDescription = "蓝牙状态",
-                        tint = if (isBluetoothConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
+                    if (uiState.isBluetoothConnecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (uiState.isBluetoothConnected) Icons.Default.BluetoothConnected else Icons.Default.BluetoothDisabled,
+                            contentDescription = "蓝牙状态",
+                            tint = if (uiState.isBluetoothConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        if (isBluetoothConnected) "已连接" else "未连接",
-                        color = if (isBluetoothConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        when {
+                            uiState.isBluetoothConnecting -> "正在连接..."
+                            uiState.isBluetoothConnected -> "已连接"
+                            else -> "未连接"
+                        },
+                        color = when {
+                            uiState.isBluetoothConnecting -> MaterialTheme.colorScheme.primary
+                            uiState.isBluetoothConnected -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.error
+                        }
                     )
                 }
                 Button(
-                    onClick = { isBluetoothConnected = !isBluetoothConnected },
+                    onClick = viewModel::connectBluetooth,
+                    enabled = !uiState.isBluetoothConnecting,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isBluetoothConnected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        containerColor = if (uiState.isBluetoothConnected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 ) {
-                    Text(if (isBluetoothConnected) "断开连接" else "连接")
-                }
+                    Text(if (uiState.isBluetoothConnected) "断开连接" else "连接")
+                        }
             }
         }
 
@@ -242,8 +263,8 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             ) {
                 Text("接收通知")
                 Switch(
-                    checked = isNotificationsEnabled,
-                    onCheckedChange = { isNotificationsEnabled = it }
+                    checked = uiState.isNotificationsEnabled,
+                    onCheckedChange = viewModel::setNotificationsEnabled
                 )
             }
         }
@@ -257,8 +278,36 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
             ) {
                 Text("深色模式")
                 Switch(
-                    checked = isDarkMode,
-                    onCheckedChange = { isDarkMode = it }
+                    checked = uiState.isDarkMode,
+                    onCheckedChange = viewModel::setDarkMode
+                )
+            }
+        }
+
+        // 机器人设置
+        SettingsSection(title = "机器人设置") {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "语音音量",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "${uiState.robotVoiceVolume}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = uiState.robotVoiceVolume.toFloat(),
+                    onValueChange = { viewModel.setRobotVoiceVolume(it.toInt()) },
+                    valueRange = 0f..100f,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
         }
@@ -280,6 +329,69 @@ fun SettingsScreen(modifier: Modifier = Modifier) {
                 leadingContent = { Icon(Icons.Default.Description, contentDescription = null) },
                 modifier = Modifier.clickable { /* TODO: 打开用户协议 */ }
             )
+        }
+    }
+}
+
+@Composable
+private fun UserNameSection(
+    userName: String,
+    onUserNameChange: (String) -> Unit
+) {
+    var isEditing by remember { mutableStateOf(false) }
+    var tempName by remember { mutableStateOf(userName) }
+
+    // 当userName改变时更新tempName
+    LaunchedEffect(userName) {
+        tempName = userName
+    }
+
+    if (isEditing) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = tempName,
+                onValueChange = { tempName = it },
+                label = { Text("用户名") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            TextButton(
+                onClick = {
+                    onUserNameChange(tempName)
+                    isEditing = false
+                }
+            ) {
+                Text("确认")
+            }
+            TextButton(
+                onClick = {
+                    tempName = userName
+                    isEditing = false
+                }
+            ) {
+                Text("取消")
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "用户名：$userName",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium
+            )
+            TextButton(
+                onClick = { isEditing = true }
+            ) {
+                Text("编辑")
+            }
         }
     }
 }

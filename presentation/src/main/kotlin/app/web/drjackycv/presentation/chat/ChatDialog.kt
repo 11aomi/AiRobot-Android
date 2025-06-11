@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 // 导出聊天初始文本内容
-const val INITIAL_CHAT_TEXT = "Hi，我是通宝，你可以问我任何问题哦！"
+const val INITIAL_CHAT_TEXT = "你好，我是通宝，有什么可以帮你"
 
 // 科幻色彩定义
 val SciFiCyan = Color(0xff04a3a3)

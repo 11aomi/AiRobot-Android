@@ -4,6 +4,7 @@ plugins {
     id("kotlin-parcelize")
     kotlin("kapt")
     id("com.google.dagger.hilt.android")
+    kotlin("plugin.serialization") version "1.9.22"
 }
 
 android {
@@ -83,6 +84,11 @@ dependencies {
     //other
     implementation(libs.timber)
     implementation(libs.material)
+    //datastore
+    implementation(libs.dataStore.preferences)
+    implementation(libs.coroutines.android)
+    //serialization
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
