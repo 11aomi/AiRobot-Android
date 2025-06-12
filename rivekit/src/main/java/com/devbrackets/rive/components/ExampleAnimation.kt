@@ -30,7 +30,7 @@ public fun ExampleAnimation(
                 // NOTE: this resource was pulled from the rive-android sample app on April 3, 2024
                 // All ownership and rights belong to Rive
                 // https://github.com/rive-app/rive-android/blob/master/app/src/main/res/raw/skills.riv
-                resId = R.raw.robot_login,
+                resId = R.raw.remix_of_login_machine,
                 artboardName = ART_BOARD,
                 stateMachineName = STATE_MACHINE,
                 autoplay = false // applyState handles playing
@@ -97,31 +97,40 @@ private suspend fun RiveStateController.applyState(state: ExampleAnimationType) 
         is ExampleAnimationType.Idle -> {
             setState(STATE_MACHINE, AnimationInput.Level.name, 0f)
         }
-        is ExampleAnimationType.Handsup -> {
-            fireState(STATE_MACHINE, "handsup")
+        is ExampleAnimationType.HandsUp -> {
+            setState(STATE_MACHINE, "isHandsUp", true)
         }
-        is ExampleAnimationType.Picking -> {
-            setState(STATE_MACHINE, AnimationInput.Level.name, 2f)
+        is ExampleAnimationType.HandsDown -> {
+            setState(STATE_MACHINE, "isHandsUp", false)
         }
         is ExampleAnimationType.Fail -> {
-            fireState(STATE_MACHINE, "fail")
+            fireState(STATE_MACHINE, "trigFail")
         }
         is ExampleAnimationType.Success -> {
-            fireState(STATE_MACHINE, "success")
+            fireState(STATE_MACHINE, "trigSuccess")
         }
+
+//        is ExampleAnimationType.Picking -> {
+//            setState(STATE_MACHINE, AnimationInput.Level.name, 2f)
+//        }
+//        is ExampleAnimationType.Press -> {
+//            fireState(STATE_MACHINE, "On_Press")
+//        }
     }
 }
 
-private const val ART_BOARD = "robot_artboard"
-private const val STATE_MACHINE = "robot_login_machine"
+private const val ART_BOARD = "Teddy"
+private const val STATE_MACHINE = "Login Machine"
 
 @Immutable
 public enum class ExampleAnimationState(val stateName: String) {
     Idle("idle"),
-    Handsup("hands_up"),
+    HandsUp("Hands_up"),
+    HandsDown("Hands_down"),
     Picking("picking"),
     Fail("fail"),
     Success("success"),
+    Press("On_Press"),
     UNKNOWN("")
 }
 
@@ -131,16 +140,22 @@ public sealed interface ExampleAnimationType {
     data object Idle: ExampleAnimationType
 
     @Immutable
-    data object Handsup: ExampleAnimationType
+    data object HandsUp: ExampleAnimationType
 
     @Immutable
-    data object Picking: ExampleAnimationType
+    data object HandsDown: ExampleAnimationType
+
+//    @Immutable
+//    data object Picking: ExampleAnimationType
 
     @Immutable
     data object Fail: ExampleAnimationType
 
     @Immutable
     data object Success: ExampleAnimationType
+
+//    @Immutable
+//    data object Press: ExampleAnimationType
 }
 
 @JvmInline

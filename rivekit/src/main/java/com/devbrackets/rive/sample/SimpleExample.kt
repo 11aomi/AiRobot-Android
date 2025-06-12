@@ -59,10 +59,10 @@ fun SimpleExample(animationType: MutableState<ExampleAnimationType>) {
  */
 private fun ExampleAnimationType.next(): ExampleAnimationType {
     return when (this) {
-        is ExampleAnimationType.Idle -> ExampleAnimationType.Handsup
-        is ExampleAnimationType.Handsup -> ExampleAnimationType.Fail
-        is ExampleAnimationType.Picking -> ExampleAnimationType.Fail
-        is ExampleAnimationType.Fail -> ExampleAnimationType.Success
-        is ExampleAnimationType.Success -> ExampleAnimationType.Idle
+        is ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
+        is ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
+        is ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
+        is ExampleAnimationType.Success -> ExampleAnimationType.Fail
+        is ExampleAnimationType.Fail -> ExampleAnimationType.Idle
     }
 }
