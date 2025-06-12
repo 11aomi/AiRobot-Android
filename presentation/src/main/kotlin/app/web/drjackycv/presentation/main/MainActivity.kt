@@ -112,6 +112,20 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 确保从后台返回时保持全屏模式
+        enableFullScreen()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            // 当窗口获得焦点时重新启用全屏模式
+            enableFullScreen()
+        }
+    }
+
     override fun onStop() {
         uiStateJob?.cancel()
         super.onStop()
