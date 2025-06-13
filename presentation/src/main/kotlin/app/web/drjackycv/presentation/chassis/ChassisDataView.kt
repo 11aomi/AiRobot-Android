@@ -1,5 +1,6 @@
 package app.web.drjackycv.presentation.chassis
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,11 +31,10 @@ fun ChassisDataView(
     Text(
         "底盘：速度: ${String.format("%.1f", controlState.speed)} cm/s  角度: ${controlState.angle}°  状态: ${if (controlState.isConnected) "已连接" else "断开"}",
         style = MaterialTheme.typography.bodySmall.copy(
-            color = Color(0xFF888888),
+            color = Color(0x8F888888),
             fontSize = 12.sp
         ),
         modifier = modifier
-            .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
     )
 } 
