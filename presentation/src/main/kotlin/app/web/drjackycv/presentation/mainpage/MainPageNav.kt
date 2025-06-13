@@ -27,6 +27,13 @@ import androidx.compose.ui.res.painterResource
 import com.devbrackets.rive.ui.theme.RiveSampleTheme
 import app.web.drjackycv.presentation.sidebar.SettingsScreen
 import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
+import com.devbrackets.rive.sample.AdvancedClickableExample
+import com.devbrackets.rive.sample.ClickModeComparisonExample
+import com.devbrackets.rive.sample.ClickableExample
+import com.devbrackets.rive.sample.FixedComparisonExample
+import com.devbrackets.rive.sample.ImprovedClickTest
+import com.devbrackets.rive.sample.ImprovedComparisonTest
+import com.devbrackets.rive.sample.ImprovedDebouncedTest
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -60,7 +67,15 @@ fun MainPageNavHost(navController: NavHostController) {
                 chatContent = { ChatDialog() },
                 riveContent = {
                     RiveSampleTheme {
-                        SimpleExample(animationType)
+//                        SimpleExample(animationType)
+//                        ClickableExample()
+//                        AdvancedClickableExample()
+//                        ClickModeComparisonExample()
+//                        FixedComparisonExample()
+//                        ImprovedClickTest()
+//                        ImprovedComparisonTest()
+                        ImprovedDebouncedTest()
+
                     }
                 }
             )

@@ -27,8 +27,9 @@ fun MainPageScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.6f) // 占据60%的高度，为底部组件预留空间
-                        .align(Alignment.TopCenter)
+                        .fillMaxHeight(0.7f) // 占据60%的高度，为底部组件预留空间
+                        .align(Alignment.Center)
+                        .offset(y = (-20).dp)
                 ) {
                     riveContent()
                 }
@@ -40,8 +41,8 @@ fun MainPageScreen(
 //                        .fillMaxHeight(0.3f)
                         .height(50.dp) // 固定高度避免挤压其他组件
                         .align(Alignment.BottomCenter)
-                        .offset(y = (-80).dp) // 在chassisContent上方16dp处
-                        .padding(horizontal = 5.dp)
+                        .offset(y = (-50).dp) // 在chassisContent上方16dp处
+//                        .padding(horizontal = 5.dp)
                 ) {
                     ChatDialog()
                 }
@@ -52,7 +53,7 @@ fun MainPageScreen(
                         .fillMaxWidth()
                         .fillMaxHeight(0.1f)
 //                        .height(30.dp) // 固定高度避免挤压其他组件
-                        .align(Alignment.BottomCenter)
+                        .align(Alignment.BottomEnd)
                         .padding(0.dp) // 预留空隙
                 ) {
                     chassisContent()

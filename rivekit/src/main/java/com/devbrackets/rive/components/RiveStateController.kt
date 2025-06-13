@@ -205,7 +205,9 @@ class RiveStateController {
         }
 
         override fun notifyStop(animation: PlayableInstance) {}
-        override fun notifyEvent(event: RiveEvent) {}
+        override fun notifyEvent(event: RiveEvent) {
+            Log.i(TAG, ">>>>>>>>>>>>>>>>>>>>>>>>>> notifyEvent($event)")
+        }
     }
 
     companion object  {

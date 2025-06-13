@@ -128,8 +128,8 @@ public enum class ExampleAnimationState(val stateName: String) {
     HandsUp("Hands_up"),
     HandsDown("Hands_down"),
     Picking("picking"),
-    Fail("fail"),
-    Success("success"),
+    Fail("Fail"),
+    Success("Success"),
     Press("On_Press"),
     UNKNOWN("")
 }
