@@ -183,7 +183,7 @@ fun ImprovedDebouncedClickableRiveAnimation(
 
     // 延迟标记Rive已准备好
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(500)
+//        kotlinx.coroutines.delay(10)
         if (isActive) {
             isRiveReady = true
         }
@@ -273,8 +273,8 @@ private suspend fun RiveStateController.applyImprovedState(state: ExampleAnimati
 
         // 简化的状态机检查 - 减少等待时间
         var attempts = 0
-        while (!isLoadedAndPlaying() && attempts < 10 && coroutineContext.isActive) { // 最多等待1秒
-            kotlinx.coroutines.delay(100)
+        while (!isLoadedAndPlaying() && attempts < 10 && coroutineContext.isActive) { // 最多等待50ms
+            kotlinx.coroutines.delay(5)
             attempts++
         }
         
@@ -291,7 +291,7 @@ private suspend fun RiveStateController.applyImprovedState(state: ExampleAnimati
         
         // 短暂等待确保播放开始
         if (coroutineContext.isActive) {
-            kotlinx.coroutines.delay(50)
+//            kotlinx.coroutines.delay(10)
         }
 
         if (!coroutineContext.isActive) {

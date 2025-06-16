@@ -1,6 +1,9 @@
 package app.web.drjackycv.presentation.mainpage
 
+import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,22 +21,14 @@ import app.web.drjackycv.presentation.sidebar.SidebarScreen
 import app.web.drjackycv.presentation.chassis.ChassisDataView
 import app.web.drjackycv.presentation.chassis.ChassisControlRoute
 import app.web.drjackycv.presentation.chat.ChatDialog
-import com.devbrackets.rive.sample.SimpleExample
-import com.devbrackets.rive.components.ExampleAnimationType
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import com.devbrackets.rive.ui.theme.RiveSampleTheme
 import app.web.drjackycv.presentation.sidebar.SettingsScreen
 import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
-import com.devbrackets.rive.sample.AdvancedClickableExample
-import com.devbrackets.rive.sample.ClickModeComparisonExample
-import com.devbrackets.rive.sample.ClickableExample
-import com.devbrackets.rive.sample.FixedComparisonExample
-import com.devbrackets.rive.sample.ImprovedClickTest
-import com.devbrackets.rive.sample.ImprovedComparisonTest
 import com.devbrackets.rive.sample.ImprovedDebouncedTest
+import com.devbrackets.rive.ui.theme.RiveSampleTheme
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -47,15 +42,26 @@ sealed class MainPageRoute(val route: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainPageNavHost(navController: NavHostController) {
+    val riveContent = remember {
+        @Composable {
+            RiveSampleTheme {
+                ImprovedDebouncedTest()
+            }
+        }
+    }
+    
     NavHost(navController = navController, startDestination = MainPageRoute.Home.route) {
         composable(MainPageRoute.Home.route) {
-            val animationType = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
             MainPageScreen(
                 sidebarContent = {
                     SidebarScreen(
                         onNavigate = { dest ->
                             when (dest) {
-                                SidebarDestination.Home -> navController.navigate(MainPageRoute.Home.route)
+                                SidebarDestination.Home -> {
+                                    navController.navigate(MainPageRoute.Home.route) {
+                                        popUpTo(MainPageRoute.Home.route) { inclusive = true }
+                                    }
+                                }
                                 SidebarDestination.Settings -> navController.navigate(MainPageRoute.Settings.route)
                                 SidebarDestination.Tasks -> navController.navigate(MainPageRoute.Tasks.route)
                                 SidebarDestination.ChassisControl -> navController.navigate(MainPageRoute.ChassisControl.route)
@@ -65,19 +71,7 @@ fun MainPageNavHost(navController: NavHostController) {
                 },
                 chassisContent = { ChassisDataView() },
                 chatContent = { ChatDialog() },
-                riveContent = {
-                    RiveSampleTheme {
-//                        SimpleExample(animationType)
-//                        ClickableExample()
-//                        AdvancedClickableExample()
-//                        ClickModeComparisonExample()
-//                        FixedComparisonExample()
-//                        ImprovedClickTest()
-//                        ImprovedComparisonTest()
-                        ImprovedDebouncedTest()
-
-                    }
-                }
+                riveContent = riveContent
             )
         }
         composable(MainPageRoute.Settings.route) {
@@ -86,7 +80,11 @@ fun MainPageNavHost(navController: NavHostController) {
                     TopAppBar(
                         title = { Text("设置") },
                         navigationIcon = {
-                            IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
                                 Icon(
                                     painter = painterResource(id = android.R.drawable.ic_menu_revert),
                                     contentDescription = "返回",
@@ -106,7 +104,11 @@ fun MainPageNavHost(navController: NavHostController) {
                     TopAppBar(
                         title = { Text("模式") },
                         navigationIcon = {
-                            IconButton(onClick = { navController.popBackStack(MainPageRoute.Home.route, false) }) {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
                                 Icon(
                                     painter = painterResource(id = android.R.drawable.ic_menu_revert),
                                     contentDescription = "返回",
@@ -123,7 +125,11 @@ fun MainPageNavHost(navController: NavHostController) {
 
         composable(MainPageRoute.ChassisControl.route) {
             ChassisControlRoute(
-                onBackClick = { navController.popBackStack(MainPageRoute.Home.route, false) }
+                onBackClick = { 
+                    navController.navigate(MainPageRoute.Home.route) {
+                        popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                    }
+                }
             )
         }
     }
