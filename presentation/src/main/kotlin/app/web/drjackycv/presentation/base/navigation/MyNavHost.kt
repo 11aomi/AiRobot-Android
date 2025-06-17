@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import app.web.drjackycv.presentation.ble.navigation.BleDestination
+import app.web.drjackycv.presentation.ble.navigation.bleGraph
 import app.web.drjackycv.presentation.products.choose.navigation.ChooseDestination
 import app.web.drjackycv.presentation.products.choose.navigation.chooseGraph
 import app.web.drjackycv.presentation.products.productdetail.navigation.ProductDestination
@@ -41,6 +43,12 @@ fun MyNavHost(
                     ProductsListDestination.createNavigationRoute(it)
                 )
             },
+            navigateToBle = {
+                onNavigateToDestination(
+                    BleDestination,
+                    BleDestination.route
+                )
+            }
         )
         productsListGraph(
             navigateToProduct = {
@@ -53,5 +61,6 @@ fun MyNavHost(
             onBackClick = onBackClick
         )
         productGraph(themeFAB = themeFAB, onBackClick = onBackClick)
+        bleGraph(themeFAB = themeFAB, onBackClick = onBackClick)
     }
 }
