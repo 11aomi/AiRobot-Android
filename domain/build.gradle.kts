@@ -2,8 +2,9 @@ plugins {
     id("com.android.library")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
+    id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get()
 }
 
 android {
@@ -55,12 +56,12 @@ dependencies {
     implementation(libs.multidex)
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
 //    implementation(libs.dagger.hilt.core)
-    kapt(libs.dagger.hilt.compiler)
-//    kapt(libs.dagger.hilt.android.compiler)
-//    kapt(libs.hilt.androidx.compiler)
+    ksp(libs.dagger.hilt.compiler)
+//    ksp(libs.dagger.hilt.android.compiler)
+//    ksp(libs.hilt.androidx.compiler)
     implementation(libs.java.inject)
     //reactive
     implementation(libs.rx.kotlin)
@@ -72,8 +73,10 @@ dependencies {
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.inline)
     testImplementation(libs.mockito.kotlin)
+    // Serialization
+    implementation(libs.kotlin.serialization)
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
 }
