@@ -2,6 +2,7 @@ package app.web.drjackycv.presentation.mainpage
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -16,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import app.web.drjackycv.presentation.mainpage.MainPageScreen
 import app.web.drjackycv.presentation.sidebar.SidebarScreen
 import app.web.drjackycv.presentation.chassis.ChassisDataView
 import app.web.drjackycv.presentation.chassis.ChassisControlRoute
@@ -29,6 +29,7 @@ import app.web.drjackycv.presentation.sidebar.SettingsScreen
 import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
 import com.devbrackets.rive.sample.ImprovedDebouncedTest
 import com.devbrackets.rive.ui.theme.RiveSampleTheme
+import app.web.drjackycv.presentation.interaction.InteractionTestScreen
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -37,6 +38,7 @@ sealed class MainPageRoute(val route: String) {
     object SettingsPage : MainPageRoute("settings_page")
     object TaskStatusPage : MainPageRoute("task_status_page")
     object ChassisControl : MainPageRoute("chassis_control")
+    object InteractionTest : MainPageRoute("interaction_test")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,7 +54,7 @@ fun MainPageNavHost(navController: NavHostController) {
     
     NavHost(navController = navController, startDestination = MainPageRoute.Home.route) {
         composable(MainPageRoute.Home.route) {
-            MainPageScreen(
+            EnhancedMainPageScreen(
                 sidebarContent = {
                     SidebarScreen(
                         onNavigate = { dest ->
@@ -65,6 +67,7 @@ fun MainPageNavHost(navController: NavHostController) {
                                 SidebarDestination.Settings -> navController.navigate(MainPageRoute.Settings.route)
                                 SidebarDestination.Tasks -> navController.navigate(MainPageRoute.Tasks.route)
                                 SidebarDestination.ChassisControl -> navController.navigate(MainPageRoute.ChassisControl.route)
+                                SidebarDestination.InteractionTest -> navController.navigate(MainPageRoute.InteractionTest.route)
                             }
                         }
                     )
@@ -131,6 +134,33 @@ fun MainPageNavHost(navController: NavHostController) {
                     }
                 }
             )
+        }
+        
+        composable(MainPageRoute.InteractionTest.route) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("交互测试", color = Color.White) },
+                        navigationIcon = {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { paddingValues ->
+                InteractionTestScreen(
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
         }
     }
 } 
