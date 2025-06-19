@@ -97,8 +97,8 @@ fun MainPageNavHost(navController: NavHostController) {
                         }
                     )
                 }
-            ) {
-                SettingsScreen()
+            ) { paddingValues ->
+                SettingsScreen(modifier = Modifier.padding(paddingValues))
             }
         }
         composable(MainPageRoute.Tasks.route) {
@@ -121,8 +121,8 @@ fun MainPageNavHost(navController: NavHostController) {
                         }
                     )
                 }
-            ) {
-                TaskStatusScreen()
+            ) { paddingValues ->
+                TaskStatusScreen(modifier = Modifier.padding(paddingValues))
             }
         }
 
