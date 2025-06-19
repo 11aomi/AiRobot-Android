@@ -42,9 +42,10 @@ fun Issue324() {
             targetState = screen.intValue,
             modifier = Modifier.fillMaxSize(),
             label = "Issue324Content"
-        ) { _ ->
+        ) { targetScreen ->
             IssueScreen(
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                screenId = targetScreen
             )
         }
 
@@ -63,7 +64,8 @@ fun Issue324() {
 
 @Composable
 private fun IssueScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    screenId: Int = 0
 ) {
     val type = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
 

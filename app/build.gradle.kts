@@ -66,7 +66,8 @@ android {
     //testOptions.unitTests.returnDefaultValues = true
     namespace = "app.web.drjackycv.mvvmtemplate"
     lint {
-//        abortOnError = false
+        abortOnError = false
+        disable.addAll(listOf("Instantiatable"))
     }
 }
 

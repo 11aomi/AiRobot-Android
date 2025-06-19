@@ -70,7 +70,6 @@ dependencies {
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
-    testImplementation(libs.mockito.inline)
     testImplementation(libs.mockito.kotlin)
 }
 
