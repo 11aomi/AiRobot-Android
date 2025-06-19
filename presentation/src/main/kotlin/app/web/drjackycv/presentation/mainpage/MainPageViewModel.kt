@@ -1,0 +1,514 @@
+package app.web.drjackycv.presentation.mainpage
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import app.web.drjackycv.presentation.chat.ChatMessage
+import app.web.drjackycv.presentation.chat.MessageType
+import app.web.drjackycv.presentation.chassis.ChassisControlState
+import app.web.drjackycv.presentation.animation.AnimationControllerState
+import app.web.drjackycv.presentation.animation.ReactionTrigger
+import app.web.drjackycv.presentation.animation.AnimationQueueItem
+import app.web.drjackycv.presentation.animation.AnimationPriority
+import app.web.drjackycv.presentation.animation.RiveAnimationType
+import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
+
+// 全局交互类型
+enum class InteractionType {
+    VOICE,          // 语音交互
+    TOUCH,          // 触摸交互
+    GESTURE,        // 手势交互
+    FACE_DETECTION, // 人脸识别
+    ENVIRONMENT,    // 环境变化
+    SYSTEM         // 系统事件
+}
+
+// 机器人整体状态
+data class RobotGlobalState(
+    val isActive: Boolean = true,
+    val currentMode: RobotMode = RobotMode.NORMAL,
+    val batteryLevel: Int = 100,
+    val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
+    val lastInteractionTime: Long = 0L,
+    val errorMessage: String? = null
+)
+
+enum class RobotMode {
+    SLEEP,      // 睡眠模式
+    NORMAL,     // 正常模式
+    ROAM,       // 漫游模式
+    GUARD       // 守护模式
+}
+
+enum class ConnectionStatus {
+    CONNECTED,      // 已连接
+    DISCONNECTED,   // 断开连接
+    CONNECTING,     // 连接中
+    ERROR          // 连接错误
+}
+
+// 主页面状态
+data class MainPageState(
+    val robotState: RobotGlobalState = RobotGlobalState(),
+    val recentInteractions: List<InteractionEvent> = emptyList(),
+    val isProcessingCommand: Boolean = false,
+    val currentTask: String? = null,
+    val debugInfo: String = ""
+)
+
+// 交互事件
+data class InteractionEvent(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val type: InteractionType,
+    val description: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val triggerSource: String = "user"
+)
+
+@HiltViewModel
+class MainPageViewModel @Inject constructor (
+    private val robotCoordinator: RobotCoordinator,
+    private val viewModelBridge: ViewModelBridge,
+    private val settingsUseCase: SettingsUseCase
+) : ViewModel() {
+    
+    private val _mainPageState = MutableStateFlow(MainPageState())
+    val mainPageState: StateFlow<MainPageState> = _mainPageState.asStateFlow()
+    
+    // 整合协调器状态、子ViewModel状态和设置状态
+    val combinedState = combine(
+        robotCoordinator.state,
+        viewModelBridge.isInitialized,
+        settingsUseCase.isBluetoothConnected(),
+        _mainPageState
+    ) { coordinatorState, bridgeInitialized, bluetoothConnected, mainState ->
+        val bridgeInfo = if (bridgeInitialized) {
+            viewModelBridge.getCombinedStateInfo()
+        } else {
+            "Bridge未初始化"
+        }
+        
+        // 根据蓝牙状态映射连接状态
+        val connectionStatus = mapBluetoothToConnectionStatus(bluetoothConnected, coordinatorState.connectionStatus)
+        
+        mainState.copy(
+            robotState = RobotGlobalState(
+                isActive = coordinatorState.isActive,
+                currentMode = coordinatorState.currentMode,
+                batteryLevel = coordinatorState.batteryLevel,
+                connectionStatus = connectionStatus,
+                lastInteractionTime = coordinatorState.lastInteractionTime,
+                errorMessage = coordinatorState.errorMessage
+            ),
+            recentInteractions = coordinatorState.recentInteractions,
+            isProcessingCommand = coordinatorState.isProcessingCommand,
+            currentTask = coordinatorState.currentTask,
+            debugInfo = "模式: ${coordinatorState.currentMode}, " +
+                    "任务: ${coordinatorState.currentTask ?: "无"}, " +
+                    "交互: ${coordinatorState.recentInteractions.size}次, " +
+                    "蓝牙: ${if (bluetoothConnected) "已连接" else "未连接"}, " +
+                    bridgeInfo
+        )
+    }
+    
+    init {
+        // 监听协调器状态变化
+        viewModelScope.launch {
+            robotCoordinator.state.collect { state ->
+                // 可以在这里处理状态变化逻辑
+                _mainPageState.value = _mainPageState.value.copy(
+                    robotState = RobotGlobalState(
+                        isActive = state.isActive,
+                        currentMode = state.currentMode,
+                        batteryLevel = state.batteryLevel,
+                        connectionStatus = state.connectionStatus,
+                        lastInteractionTime = state.lastInteractionTime,
+                        errorMessage = state.errorMessage
+                    ),
+                    recentInteractions = state.recentInteractions,
+                    isProcessingCommand = state.isProcessingCommand,
+                    currentTask = state.currentTask
+                )
+            }
+        }
+        
+        // 监听蓝牙连接状态变化
+        viewModelScope.launch {
+            settingsUseCase.isBluetoothConnected().collect { bluetoothConnected ->
+                
+                val newConnectionStatus = mapBluetoothToConnectionStatus(
+                    bluetoothConnected, 
+                    _mainPageState.value.robotState.connectionStatus
+                )
+                
+                // 更新协调器的连接状态
+                robotCoordinator.updateConnectionStatus(newConnectionStatus)
+                
+                // 记录连接状态变化事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "蓝牙状态变化: ${if (bluetoothConnected) "已连接" else "断开连接"}",
+                        triggerSource = "settings"
+                    )
+                )
+
+                // 如果蓝牙连接成功，发送欢迎消息
+                Log.d("MainPageViewModel", "蓝牙状态变化: $bluetoothConnected ,  main page state: ${_mainPageState.value.robotState.connectionStatus}, connection status: ${ConnectionStatus.CONNECTED}" )
+                if (bluetoothConnected && _mainPageState.value.robotState.connectionStatus != ConnectionStatus.CONNECTING) {
+                    sendChatMessage("蓝牙连接成功，机器人已就绪！", false)
+                    triggerAnimation(RiveAnimationType.Success)
+                }
+            }
+        }
+    }
+    
+    /**
+     * 将蓝牙连接状态映射到机器人连接状态
+     */
+    private fun mapBluetoothToConnectionStatus(
+        bluetoothConnected: Boolean, 
+        currentStatus: ConnectionStatus
+    ): ConnectionStatus {
+        return when {
+            bluetoothConnected -> ConnectionStatus.CONNECTED
+            currentStatus == ConnectionStatus.CONNECTING -> ConnectionStatus.CONNECTING
+            currentStatus == ConnectionStatus.ERROR -> ConnectionStatus.ERROR
+            else -> ConnectionStatus.DISCONNECTED
+        }
+    }
+    
+    // 处理语音交互
+    fun handleVoiceInteraction(voiceInput: String) {
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.VOICE,
+                description = "语音输入: $voiceInput"
+            )
+        )
+        
+        // 通过Bridge执行完整的语音交互流程
+        viewModelBridge.executeVoiceInteraction(voiceInput)
+        
+        // 同时更新协调器状态
+        robotCoordinator.executeCommand(
+            RobotCommand.SendChatMessage(voiceInput, true)
+        )
+    }
+    
+    // 处理触摸交互
+    fun handleTouchInteraction(touchPoint: String) {
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.TOUCH,
+                description = "触摸: $touchPoint"
+            )
+        )
+
+        Log.d("MainPageViewModel", "触摸交互: $touchPoint")
+        
+        // 根据触摸位置执行不同操作
+        when (touchPoint.lowercase()) {
+            "head" -> {
+                viewModelBridge.triggerGreeting()
+                robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("greeting"))
+            }
+            "chest" -> {
+                viewModelBridge.triggerSuccess()
+                robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("success"))
+            }
+            else -> {
+                viewModelBridge.triggerHandsUp()
+                robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
+            }
+        }
+    }
+    
+    // 处理人脸识别
+    fun handleFaceDetection(faceInfo: String) {
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.FACE_DETECTION,
+                description = "检测到人脸: $faceInfo"
+            )
+        )
+        
+        // 通过Bridge触发人脸检测反应动画
+        viewModelBridge.triggerReaction(ReactionTrigger.FaceDetected)
+        
+        // 发送问候消息
+        viewModelBridge.addMessage(
+            ChatMessage(
+                content = "检测到有人，你好！",
+                isFromUser = false,
+                type = MessageType.REACTION
+            )
+        )
+        
+        robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("face_detected"))
+    }
+    
+    // 处理环境变化
+    fun handleEnvironmentChange(environmentInfo: String) {
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.ENVIRONMENT,
+                description = "环境变化: $environmentInfo"
+            )
+        )
+        
+        // 通过Bridge触发环境反应动画
+        viewModelBridge.triggerReaction(ReactionTrigger.EnvironmentChange)
+        
+        robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("environment"))
+    }
+    
+    // 切换机器人模式
+    fun switchRobotMode(mode: RobotMode) {
+        robotCoordinator.executeCommand(RobotCommand.SwitchMode(mode))
+        
+        val modeMessage = when (mode) {
+            RobotMode.SLEEP -> "进入睡眠模式"
+            RobotMode.NORMAL -> "切换到正常模式"
+            RobotMode.ROAM -> "开始漫游模式"
+            RobotMode.GUARD -> "进入守护模式"
+        }
+        
+        robotCoordinator.executeCommand(
+            RobotCommand.SendChatMessage(modeMessage, false)
+        )
+    }
+    // 完成当前任务
+    fun completeCurrentTask() {
+        viewModelScope.launch {
+            delay(3000) // 等待3秒
+            robotCoordinator.completeCurrentTask()
+        }
+    }
+    
+    // 获取机器人状态摘要
+    fun getRobotStatusSummary(): String {
+        return robotCoordinator.getRobotStatusSummary()
+    }
+    
+    // 清除错误状态
+    fun clearError() {
+        robotCoordinator.clearError()
+    }
+    
+    // 更新连接状态
+    fun updateConnectionStatus(status: ConnectionStatus) {
+        robotCoordinator.updateConnectionStatus(status)
+    }
+    
+    // 更新电池电量
+    fun updateBatteryLevel(level: Int) {
+        robotCoordinator.updateBatteryLevel(level)
+    }
+    
+    // ============ 新增：桥接初始化方法 ============
+    
+    /**
+     * 初始化ViewModel桥接 - 必须在UI层调用
+     */
+    fun initializeViewModelBridge(viewModelStoreOwner: androidx.lifecycle.ViewModelStoreOwner) {
+        viewModelBridge.initializeBridge(viewModelStoreOwner)
+    }
+    
+    // ============ 新增：辅助方法 ============
+    
+    /**
+     * 记录交互事件
+     */
+    private fun recordInteraction(event: InteractionEvent) {
+        robotCoordinator.recordInteraction(event)
+        
+        // 更新本地状态
+        _mainPageState.value = _mainPageState.value.copy(
+            recentInteractions = (_mainPageState.value.recentInteractions + event).takeLast(10)
+        )
+    }
+    
+    // ============ 新增：直接访问子ViewModel的方法 ============
+    
+    /**
+     * 获取聊天消息列表
+     */
+    fun getChatMessages(): List<ChatMessage> {
+        return viewModelBridge.getChatMessages()
+    }
+    
+    /**
+     * 获取底盘控制状态
+     */
+    fun getChassisState(): ChassisControlState? {
+        return viewModelBridge.getChassisControlState()
+    }
+    
+    /**
+     * 获取动画控制器状态
+     */
+    fun getAnimationState(): AnimationControllerState? {
+        return viewModelBridge.getAnimationControllerState()
+    }
+    
+    /**
+     * 直接控制底盘移动
+     */
+    fun controlChassisMovement(x: Float, y: Float) {
+        viewModelBridge.updateJoystickPosition(x, y)
+        viewModelBridge.triggerReaction(ReactionTrigger.ChassisMovement)
+        
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.SYSTEM,
+                description = "底盘控制: x=$x, y=$y"
+            )
+        )
+    }
+    
+    /**
+     * 发送聊天消息
+     */
+    fun sendChatMessage(message: String, isFromUser: Boolean = true) {
+        if (isFromUser) {
+            viewModelBridge.sendUserMessage(message)
+        } else {
+            viewModelBridge.addMessage(
+                ChatMessage(
+                    content = message,
+                    isFromUser = false,
+                    type = MessageType.SYSTEM
+                )
+            )
+        }
+    }
+    
+    /**
+     * 切换聊天监听状态
+     */
+    fun toggleChatListening() {
+        viewModelBridge.toggleListening()
+    }
+    
+    /**
+     * 重置底盘控制
+     */
+    fun resetChassisControl() {
+        viewModelBridge.resetControl()
+    }
+    
+    /**
+     * 切换头灯
+     */
+    fun toggleHeadlight() {
+        viewModelBridge.toggleHeadlight()
+        
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.SYSTEM,
+                description = "切换头灯"
+            )
+        )
+    }
+    
+    /**
+     * 触发特定动画
+     */
+    fun triggerAnimation(animationType: RiveAnimationType, priority: AnimationPriority = AnimationPriority.NORMAL) {
+        Log.d(">>>>>>>>>>>> MainPageViewModel", "触发动画: $animationType, 优先级: $priority")
+        viewModelBridge.queueAnimation(
+            AnimationQueueItem(
+                animationType = animationType,
+                priority = priority
+            )
+        )
+    }
+    
+    /**
+     * 获取桥接初始化状态
+     */
+    fun isBridgeInitialized(): Boolean {
+        return viewModelBridge.isInitialized.value
+    }
+    
+    // ============ 新增：蓝牙相关控制方法 ============
+    
+    /**
+     * 连接蓝牙设备
+     */
+    fun connectBluetooth() {
+        viewModelScope.launch {
+            // 设置连接中状态
+            robotCoordinator.updateConnectionStatus(ConnectionStatus.CONNECTING)
+            
+            recordInteraction(
+                InteractionEvent(
+                    type = InteractionType.SYSTEM,
+                    description = "开始连接蓝牙设备"
+                )
+            )
+            
+            try {
+                // 通过设置用例连接蓝牙
+                settingsUseCase.setBluetoothConnected(true)
+                
+                sendChatMessage("正在连接蓝牙设备...", false)
+                
+                // 模拟连接过程
+                delay(2000)
+                
+                Log.d("MainPageViewModel", "蓝牙连接成功")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "蓝牙连接失败", e)
+                robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
+                sendChatMessage("蓝牙连接失败：${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 断开蓝牙连接
+     */
+    fun disconnectBluetooth() {
+        viewModelScope.launch {
+            try {
+                settingsUseCase.setBluetoothConnected(false)
+                sendChatMessage("蓝牙连接已断开", false)
+                
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "蓝牙连接已断开"
+                    )
+                )
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "断开蓝牙失败", e)
+                robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
+            }
+        }
+    }
+    
+    /**
+     * 切换蓝牙连接状态
+     */
+    fun toggleBluetoothConnection() {
+        val currentlyConnected = _mainPageState.value.robotState.connectionStatus == ConnectionStatus.CONNECTED
+        
+        if (currentlyConnected) {
+            disconnectBluetooth()
+        } else {
+            connectBluetooth()
+        }
+    }
+} 
