@@ -122,7 +122,7 @@ class SettingsViewModel @Inject constructor(
  * 设置页面UI状态
  */
 data class SettingsUiState(
-    val isDarkMode: Boolean = false,
+    val isDarkMode: Boolean = true,
     val isNotificationsEnabled: Boolean = true,
     val isBluetoothConnected: Boolean = false,
     val isBluetoothConnecting: Boolean = false,

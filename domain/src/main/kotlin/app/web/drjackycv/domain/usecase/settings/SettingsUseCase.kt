@@ -21,7 +21,7 @@ class SettingsUseCase @Inject constructor(
     }
     
     fun isDarkMode(): Flow<Boolean> = 
-        localRepository.getBooleanSetting("night_mode", false)
+        localRepository.getBooleanSetting("night_mode", true)
     
     // 通知设置
     suspend fun setNotificationsEnabled(enabled: Boolean) {
@@ -113,7 +113,7 @@ class SettingsUseCase @Inject constructor(
  * 设置状态数据类
  */
 data class SettingsState(
-    val isDarkMode: Boolean = false,
+    val isDarkMode: Boolean = true,
     val isNotificationsEnabled: Boolean = true,
     val isBluetoothConnected: Boolean = false,
     val userName: String = "用户",

@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
         setContent {
             val navController = rememberNavController()
-            val darkMode by dataStoreManager.isDarkMode.collectAsState(initial = false)
+            val darkMode by dataStoreManager.isDarkMode.collectAsState(initial = true)
             BaseTheme(darkTheme = darkMode) {
                 Surface {
                     Box(modifier = Modifier.fillMaxSize()) {

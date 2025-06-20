@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AppSettings(
     // 主题设置
-    val isDarkMode: Boolean = false,
+    val isDarkMode: Boolean = true,
     
     // 通知设置  
     val isNotificationsEnabled: Boolean = true,
