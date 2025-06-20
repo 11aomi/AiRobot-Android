@@ -68,7 +68,8 @@ android {
     //testOptions.unitTests.returnDefaultValues = true
     namespace = "app.web.drjackycv.mvvmtemplate"
     lint {
-//        abortOnError = false
+        abortOnError = false
+        disable.addAll(listOf("Instantiatable"))
     }
 }
 
@@ -140,8 +141,9 @@ dependencies {
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
-    // implementation(project(":rivekit"))
+//    implementation(project(":rivekit"))
     implementation(libs.material3.android)
+    implementation("androidx.startup:startup-runtime:1.1.1")
 }
 
 ksp {

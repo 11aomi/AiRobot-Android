@@ -9,3 +9,4 @@ val purple700 = Color(0xFF3700B3)
 val red200 = Color(0xFFCF666B)
 val teal200 = Color(0xFF03DAC5)
 val transparent = Color.Transparent
+val PrimaryButtonColor = Color(0xFF12AAB5)

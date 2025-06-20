@@ -6,6 +6,7 @@ plugins {
     id("com.google.devtools.ksp")
     // 添加 Kotlin 序列化插件
     id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get()
+    kotlin("plugin.serialization") version "1.9.22"
 }
 
 android {
@@ -85,10 +86,14 @@ dependencies {
     //other
     implementation(libs.timber)
     implementation(libs.material)
+    //datastore
+    implementation(libs.dataStore.preferences)
+    implementation(libs.coroutines.android)
+    //serialization
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
-    testImplementation(libs.mockito.inline)
     testImplementation(libs.mockito.kotlin)
     testImplementation("org.mockito:mockito-core:5.6.0")
     testImplementation("org.mockito:mockito-junit-jupiter:5.6.0")
