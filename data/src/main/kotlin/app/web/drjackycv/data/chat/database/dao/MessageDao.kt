@@ -14,7 +14,7 @@ interface MessageDao {
     suspend fun loadMessages(chatInt: Int): List<MessageEntity>
 
     @Insert
-    suspend fun addMessages(vararg messages: MessageEntity): List<Long>
+    suspend fun addMessages(vararg messages: MessageEntity): Array<Long>
 
     @Update
     suspend fun editMessages(vararg message: MessageEntity):Int

@@ -5,8 +5,7 @@ plugins {
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
     // 添加 Kotlin 序列化插件
-    id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get()
-    kotlin("plugin.serialization") version "1.9.22"
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -137,4 +136,5 @@ dependencies {
 
 ksp {
     arg("correctErrorTypes", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

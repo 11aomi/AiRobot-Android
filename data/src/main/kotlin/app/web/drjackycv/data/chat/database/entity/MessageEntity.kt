@@ -3,6 +3,7 @@ package app.web.drjackycv.data.chat.database.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.web.drjackycv.domain.chat.entity.ApiType
 
@@ -15,7 +16,8 @@ import app.web.drjackycv.domain.chat.entity.ApiType
             childColumns = ["chat_id"],
             onDelete = ForeignKey.CASCADE
         )
-    ]
+    ],
+    indices = [Index(value = ["chat_id"])]
 )
 data class MessageEntity(
     @PrimaryKey(autoGenerate = true)

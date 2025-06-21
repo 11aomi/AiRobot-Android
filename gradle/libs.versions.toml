@@ -81,6 +81,7 @@ splashscreen = "1.0.1"
 autoLicense = "11.2.2"
 datastore = "1.1.1"
 room = "2.6.1"
+kspVersion = "2.1.20-1.0.31"
 
 [libraries]
 kotlin = { module = "org.jetbrains.kotlin:kotlin-stdlib-jdk8", version.ref = "kotlinVersion" }
@@ -94,6 +95,7 @@ dagger-hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref
 dagger-hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltNavigationComposeVersion" }
 fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "fragmentExtVersion" }
 android-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtxVersion" }
+android-core = { module = "androidx.core:core", version.ref = "coreKtxVersion" }
 paging-runtime-ktx = { module = "androidx.paging:paging-runtime-ktx", version.ref = "pagingVersion" }
 paging-rx = { module = "androidx.paging:paging-rxjava3", version.ref = "pagingVersion" }
 java-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInjectVersion" }
@@ -211,3 +213,4 @@ detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detektVersion" }
 # 新增插件
 auto-license = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "autoLicense" }
 kotlin-serialization = { id = "plugin.serialization", version.ref = "kotlinVersion" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "kspVersion" }
