@@ -18,8 +18,6 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
-import app.web.drjackycv.data.voice.NativeLibraryLoader
-
 @HiltAndroidApp
 class MVVMTemplateApplication : MultiDexApplication() {
 
@@ -47,7 +45,7 @@ class MVVMTemplateApplication : MultiDexApplication() {
 
 
     companion object {
-        private const val TAG = "sherpa-onnx"
+        private const val TAG = "MVVMTemplateApplication"
     }
 
     override fun onCreate() {
@@ -59,17 +57,79 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
         
         // 加载Sherpa-ONNX本地库
-        try {
-            System.loadLibrary("onnxruntime")
-            System.loadLibrary("onnxruntime4j_jni")
-            System.loadLibrary("sherpa-onnx-jni")
-            Timber.d("Sherpa-ONNX本地库加载成功")
-        } catch (e: UnsatisfiedLinkError) {
-            Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
-        }
+        loadNativeLibraries()
 
         setupStrictMode()
         initializeComponents()
+    }
+    
+    /**
+     * 加载本地库
+     * 注意：必须按照依赖顺序加载库文件
+     */
+    private fun loadNativeLibraries() {
+        try {
+            // 检查库文件
+            val libDir = applicationInfo.nativeLibraryDir
+            val libFiles = arrayOf(
+                "libonnxruntime.so",
+                "libonnxruntime4j_jni.so",
+                "libsherpa-onnx-jni.so"
+            )
+            
+            // 首先检查库文件是否存在
+            for (file in libFiles) {
+                val libFile = java.io.File(libDir, file)
+                if (libFile.exists()) {
+                    Timber.d("库文件存在: ${libFile.absolutePath}, 大小: ${libFile.length()} 字节")
+                } else {
+                    Timber.w("库文件不存在: ${libFile.absolutePath}，但系统可能会从其他位置加载")
+                }
+            }
+            
+            // 首先加载基础ONNX运行时库
+            try {
+                System.loadLibrary("onnxruntime")
+                Timber.d("onnxruntime库加载成功")
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.e(e, "加载onnxruntime库失败: ${e.message}")
+                throw e
+            }
+            
+            // 然后加载ONNX JNI桥接库
+            try {
+                System.loadLibrary("onnxruntime4j_jni")
+                Timber.d("onnxruntime4j_jni库加载成功")
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.e(e, "加载onnxruntime4j_jni库失败: ${e.message}")
+                throw e
+            }
+            
+            // 最后加载Sherpa-ONNX JNI库
+            try {
+                System.loadLibrary("sherpa-onnx-jni")
+                Timber.d("sherpa-onnx-jni库加载成功")
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.e(e, "加载sherpa-onnx-jni库失败: ${e.message}")
+                throw e
+            }
+            
+            // 验证库是否正确加载
+            try {
+                val clazz = Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
+                Timber.d("成功验证sherpa-onnx-jni库加载，找到类: ${clazz.name}")
+            } catch (e: ClassNotFoundException) {
+                Timber.e(e, "验证库加载失败，找不到类: ${e.message}")
+            }
+            
+            Timber.d("所有本地库加载成功")
+        } catch (e: UnsatisfiedLinkError) {
+            Timber.e(e, "加载本地库失败: ${e.message}")
+            // 我们不在这里抛出异常，而是记录错误并继续，让应用程序尝试启动
+            // 在需要使用库的地方再进行适当的错误处理
+        } catch (e: Exception) {
+            Timber.e(e, "加载本地库时发生异常: ${e.message}")
+        }
     }
 
     private fun setupStrictMode() {

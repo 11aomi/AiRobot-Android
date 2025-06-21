@@ -18,7 +18,10 @@ android {
 
         // 配置支持的CPU架构
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters.add("arm64-v8a")
+            abiFilters.add("armeabi-v7a")
+            abiFilters.add("x86")
+            abiFilters.add("x86_64")
         }
 
     }
@@ -115,10 +118,12 @@ dependencies {
 
     implementation("com.google.android.gms:play-services-location:21.0.1")
     implementation("com.google.android.gms:play-services-maps:18.2.0")
-    // Vosk for speech recognition
-    implementation("com.alphacephei:vosk-android:0.3.47") {
-        exclude(group = "net.java.dev.jna", module = "jna")
-    }
+    
+    // 移除Vosk依赖，改用Sherpa-ONNX
+    // implementation("com.alphacephei:vosk-android:0.3.47") {
+    //     exclude(group = "net.java.dev.jna", module = "jna")
+    // }
+    
     // 只使用AAR格式的JNA
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 
@@ -137,17 +142,6 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.51")
     kapt("com.google.dagger:hilt-android-compiler:2.51")
     kapt("androidx.hilt:hilt-compiler:1.2.0")
-
-    // Vosk语音识别
-    implementation("com.alphacephei:vosk-android:0.3.47") {
-        exclude(group = "net.java.dev.jna", module = "jna")
-    }
-    implementation("net.java.dev.jna:jna:5.13.0@aar")
-
-    // Testing
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
 }
 
 kapt {
