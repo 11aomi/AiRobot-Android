@@ -564,7 +564,7 @@ class VoiceManagerImpl @Inject constructor(
         // 设置超时时间，根据不同状态使用不同的超时时间
         val timeoutMs = when (_state.value) {
             VoiceState.WakeWordDetected -> WAKE_SILENCE_TIMEOUT // 唤醒状态下使用更长的超时时间
-            VoiceState.Processing -> 5000L // 处理状态下使用10秒超时
+            VoiceState.Processing -> 5000L // 处理状态下使用5秒超时
             else -> SILENCE_TIMEOUT
         }
         
