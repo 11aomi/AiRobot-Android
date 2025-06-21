@@ -15,6 +15,12 @@ android {
         targetSdk = 34
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
+
+        // 配置支持的CPU架构
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+
     }
     compileOptions {
         targetCompatibility = JavaVersion.VERSION_17

@@ -1,5 +1,8 @@
 package app.web.drjackycv.data.voice
 
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import app.web.drjackycv.domain.voice.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -24,10 +27,21 @@ class VoiceManagerImpl @Inject constructor(
     private val voiceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var recognitionJob: Job? = null
     private var silenceJob: Job? = null
+    private var audioRecordJob: Job? = null
     
     private var isWakeWordDetectedFlag = false
     private var lastActivityTime = 0L
     private var isTtsSpeaking = false // 标志位：TTS是否正在播放
+
+    // 音频录制相关变量
+    private var audioRecord: AudioRecord? = null
+    private val audioSource = MediaRecorder.AudioSource.MIC
+    private val sampleRateInHz = 16000
+    private val channelConfig = AudioFormat.CHANNEL_IN_MONO
+    private val audioFormat = AudioFormat.ENCODING_PCM_16BIT
+    private val bufferSize = AudioRecord.getMinBufferSize(
+        sampleRateInHz, channelConfig, audioFormat
+    ) * 2 // 2倍缓冲区大小
 
     companion object {
         private const val TAG = "VoiceManager"
@@ -41,6 +55,7 @@ class VoiceManagerImpl @Inject constructor(
         
         // 语音识别相关配置
         private const val RECOGNITION_RESTART_DELAY = 300L // 重启语音识别前的延迟
+        private const val AUDIO_FRAME_INTERVAL_MS = 100 // 音频帧间隔，100ms
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -102,8 +117,14 @@ class VoiceManagerImpl @Inject constructor(
                 return recognitionResult
             }
 
-            // 开始处理识别结果
-            startRecognitionProcessing()
+            // 检查是否使用Sherpa识别器
+            if (speechRecognizer is SherpaRecognizer) {
+                // 启动音频录制和处理
+                startAudioRecording()
+            } else {
+                // 使用传统方式处理识别结果
+                startRecognitionProcessing()
+            }
 
             // 启动静音检测
             startSilenceDetection()
@@ -114,6 +135,62 @@ class VoiceManagerImpl @Inject constructor(
             Timber.e(e, "启动语音监听失败")
             _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
             Result.failure(e)
+        }
+    }
+
+    private fun startAudioRecording() {
+        try {
+            // 初始化AudioRecord
+            audioRecord = AudioRecord(
+                audioSource,
+                sampleRateInHz,
+                channelConfig,
+                audioFormat,
+                bufferSize
+            )
+            
+            if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
+                Timber.e("AudioRecord初始化失败")
+                _state.value = VoiceState.Error(VoiceError.NoMicrophone)
+                return
+            }
+            
+            // 启动录音
+            audioRecord?.startRecording()
+            
+            // 启动处理识别结果的协程
+            startRecognitionProcessing()
+            
+            // 启动音频处理协程
+            audioRecordJob?.cancel()
+            audioRecordJob = voiceScope.launch(Dispatchers.IO) {
+                val frameSize = (AUDIO_FRAME_INTERVAL_MS * sampleRateInHz / 1000).toInt()
+                val buffer = ShortArray(frameSize)
+                
+                try {
+                    while (isActive) {
+                        val readSize = audioRecord?.read(buffer, 0, buffer.size) ?: 0
+                        if (readSize > 0) {
+                            // 将short转换为float，范围从[-32768, 32767]转换为[-1.0, 1.0]
+                            val samples = FloatArray(readSize) { buffer[it] / 32768.0f }
+                            
+                            // 处理音频样本
+                            if (speechRecognizer is SherpaRecognizer) {
+                                speechRecognizer.processAudioSamples(samples)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "音频处理异常")
+                    if (_state.value !is VoiceState.Error) {
+                        _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                    }
+                }
+            }
+            
+        } catch (e: Exception) {
+            Timber.e(e, "启动音频录制失败")
+            _state.value = VoiceState.Error(VoiceError.NoMicrophone)
         }
     }
 
@@ -418,26 +495,53 @@ class VoiceManagerImpl @Inject constructor(
 
     override suspend fun stopListening(): Result<Unit> {
         return try {
+            if (_state.value !is VoiceState.Listening && _state.value !is VoiceState.WakeWordDetected) {
+                Timber.d("未在监听状态，无需停止")
+                return Result.success(Unit)
+            }
+            
             Timber.d("停止语音监听")
             
-            // 取消所有任务
-            recognitionJob?.cancel()
-            silenceJob?.cancel()
+            // 停止音频录制
+            stopAudioRecording()
             
             // 停止语音识别
-            speechRecognizer.stopListening().getOrNull()
+            val result = speechRecognizer.stopListening()
+            
+            // 取消相关任务
+            recognitionJob?.cancel()
+            recognitionJob = null
+            silenceJob?.cancel()
+            silenceJob = null
             
             // 重置状态
             isWakeWordDetectedFlag = false
-            // 不重置isTtsSpeaking，让正在进行的语音合成完成
-            wakeWordDetector.reset()
             _state.value = VoiceState.Idle
             
-            Result.success(Unit)
+            result
             
         } catch (e: Exception) {
             Timber.e(e, "停止语音监听失败")
+            _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
             Result.failure(e)
+        }
+    }
+    
+    private fun stopAudioRecording() {
+        try {
+            audioRecordJob?.cancel()
+            audioRecordJob = null
+            
+            audioRecord?.let {
+                if (it.state == AudioRecord.STATE_INITIALIZED) {
+                    it.stop()
+                    it.release()
+                }
+            }
+            audioRecord = null
+            
+        } catch (e: Exception) {
+            Timber.e(e, "停止音频录制失败")
         }
     }
 
@@ -504,22 +608,15 @@ class VoiceManagerImpl @Inject constructor(
 
     override fun release() {
         try {
-            Timber.d("释放语音管理器资源")
+            voiceScope.launch {
+                stopListening()
+            }
             
-            // 取消所有协程
             voiceScope.cancel()
-            
-            // 释放组件资源
-            speechRecognizer.release()
             textToSpeechManager.release()
-            wakeWordDetector.reset()
+            speechRecognizer.release()
             
-            // 重置状态
-            _state.value = VoiceState.Idle
-            _hasRecordPermission.value = false
-            isWakeWordDetectedFlag = false
-            isTtsSpeaking = false
-            
+            Timber.d("语音管理器资源已释放")
         } catch (e: Exception) {
             Timber.e(e, "释放语音管理器资源失败")
         }

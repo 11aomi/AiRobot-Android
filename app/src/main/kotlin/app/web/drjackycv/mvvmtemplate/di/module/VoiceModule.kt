@@ -21,7 +21,7 @@ abstract class VoiceModule {
     @Binds
     @Singleton
     abstract fun bindSpeechRecognizer(
-        voskSpeechRecognizer: VoskSpeechRecognizer
+        sherpaRecognizer: SherpaRecognizer
     ): SpeechRecognizer
 
     @Binds
