@@ -9,6 +9,11 @@ import app.web.drjackycv.presentation.datastore.DataStoreManager
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 
 
 @HiltAndroidApp
@@ -17,13 +22,29 @@ class MVVMTemplateApplication : MultiDexApplication() {
     @Inject
     lateinit var dataStoreManager: DataStoreManager
 
+    // 应用级协程作用域
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     override fun onCreate() {
+        // 首先设置StrictMode（如果是Debug模式）
+        setupStrictMode()
+        
+        super.onCreate()
+        
+        // 初始化必要的组件
+        initTimber()
+        
+        // 异步初始化非关键组件
+        initializeAsync()
+    }
+
+    private fun setupStrictMode() {
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 ThreadPolicy.Builder()
                     .detectDiskReads()
                     .detectDiskWrites()
-                    .detectNetwork() // or .detectAll() for all detectable problems
+                    .detectNetwork()
                     .penaltyLog()
                     .build()
             )
@@ -32,12 +53,30 @@ class MVVMTemplateApplication : MultiDexApplication() {
                     .detectLeakedSqlLiteObjects()
                     .detectLeakedClosableObjects()
                     .penaltyLog()
-                    //.penaltyDeath() //TODO
                     .build()
             )
         }
-        super.onCreate()
-        Timber.plant(Timber.DebugTree())
     }
 
+    private fun initTimber() {
+        if (BuildConfig.DEBUG) {
+            Timber.plant(Timber.DebugTree())
+        }
+    }
+
+    private fun initializeAsync() {
+        applicationScope.launch {
+            // 在这里可以进行一些异步初始化工作
+            // 例如：预加载一些配置、初始化第三方SDK等
+            // 当前没有需要异步初始化的组件，但保留结构供未来扩展
+            
+            Timber.d("异步初始化完成")
+        }
+    }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        // 取消应用级协程作用域
+        applicationScope.cancel()
+    }
 }

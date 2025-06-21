@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     id("com.google.devtools.ksp")
     // 添加 Kotlin 序列化插件
-    kotlin("plugin.serialization").version(libs.versions.kotlinVersion.get())
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -82,6 +82,7 @@ tasks.withType<KotlinCompile> {
 dependencies {
     implementation(libs.kotlin)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.multidex)
     implementation(libs.fragment.ktx)
     implementation(libs.paging.runtime.ktx)

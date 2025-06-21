@@ -4,7 +4,7 @@ plugins {
     id("kotlin-parcelize")
     id("com.google.dagger.hilt.android")
     id("com.google.devtools.ksp")
-    id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get()
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {

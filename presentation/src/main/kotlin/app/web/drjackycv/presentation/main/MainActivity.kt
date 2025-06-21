@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import app.web.drjackycv.presentation.base.theme.BaseTheme
+import timber.log.Timber
 
 
 @ExperimentalCoilApi
@@ -70,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var dataStoreManager: DataStoreManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val startTime = System.currentTimeMillis()
         super.onCreate(savedInstanceState)
         
         // 启用全屏显示
@@ -93,6 +95,10 @@ class MainActivity : AppCompatActivity() {
                 finish()
             }
         })
+        
+        // 记录启动耗时
+        val endTime = System.currentTimeMillis()
+        Timber.d("Activity创建耗时: ${endTime - startTime}ms")
     }
 
     private fun enableFullScreen() {

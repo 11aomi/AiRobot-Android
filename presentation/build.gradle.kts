@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
     id("com.google.devtools.ksp")
     // 添加 Kotlin 序列化插件
-    id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get()
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.multidex)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.fragment.ktx)
     implementation(libs.recyclerview)
     implementation(libs.dataStore.preferences)
