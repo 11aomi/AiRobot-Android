@@ -73,35 +73,37 @@ class SherpaRecognizer @Inject constructor(
             Timber.d("初始化Sherpa-ONNX语音识别引擎")
             
             try {
-                // 创建特征配置
-                val featConfig = FeatureConfig()
-                featConfig.sampleRate = sampleRateInHz
-                featConfig.featureDim = featureDim
-                featConfig.dither = 0.0f // 不使用抖动
+                // 使用getFeatureConfig获取特征配置
+                val featConfig = com.k2fsa.sherpa.onnx.getFeatureConfig(
+                    sampleRate = sampleRateInHz, 
+                    featureDim = featureDim
+                ).apply {
+                    dither = 0.0f // 不使用抖动
+                }
                 
-                // 创建模型配置
-                val modelConfig = OfflineModelConfig()
-                
-                // 使用Paraformer模型
-                val paraformer = OfflineParaformerModelConfig()
-                paraformer.model = "$MODEL_DIR/model.int8.onnx"
-                
-                modelConfig.paraformer = paraformer
-                modelConfig.tokens = "$MODEL_DIR/tokens.txt"
-                modelConfig.modelType = "paraformer"
-                modelConfig.provider = "cpu" // 使用CPU运行模型
-                modelConfig.numThreads = 2 // 使用2个线程
+                // 创建自定义模型配置
+                val modelConfig = OfflineModelConfig().apply {
+                    // 使用Paraformer模型
+                    paraformer = OfflineParaformerModelConfig().apply {
+                        model = "$MODEL_DIR/model.int8.onnx"
+                    }
+                    tokens = "$MODEL_DIR/tokens.txt"
+                    modelType = "paraformer"
+                    provider = "cpu" // 使用CPU运行模型
+                    numThreads = 2 // 使用2个线程
+                }
                 
                 // 创建识别器配置
-                val config = OfflineRecognizerConfig()
-                config.featConfig = featConfig
-                config.modelConfig = modelConfig
-                config.decodingMethod = "greedy_search" // 使用贪婪搜索解码
+                val config = OfflineRecognizerConfig().apply {
+                    this.featConfig = featConfig
+                    this.modelConfig = modelConfig
+                    this.decodingMethod = "greedy_search" // 使用贪婪搜索解码
+                }
                 
                 // 初始化识别器
                 offlineRecognizer = OfflineRecognizer(
-                    context.assets,
-                    config
+                    assetManager = context.assets,
+                    config = config
                 )
                 
                 // 清空缓冲区
