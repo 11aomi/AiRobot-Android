@@ -91,7 +91,7 @@ fun EnhancedMainPageScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(300.dp)
                         .align(Alignment.BottomCenter)
                         .offset(y = (-50).dp)
                 ) {

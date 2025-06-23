@@ -20,6 +20,7 @@ import app.web.drjackycv.presentation.animation.AnimationQueueItem
 import app.web.drjackycv.presentation.animation.AnimationPriority
 import app.web.drjackycv.presentation.animation.RiveAnimationType
 import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
+import app.web.drjackycv.presentation.chat.ChatViewModel
 
 // 全局交互类型
 enum class InteractionType {
@@ -82,6 +83,9 @@ class MainPageViewModel @Inject constructor (
     
     private val _mainPageState = MutableStateFlow(MainPageState())
     val mainPageState: StateFlow<MainPageState> = _mainPageState.asStateFlow()
+    
+    // 暴露ViewModelBridge的初始化状态
+    val isViewModelBridgeInitialized: StateFlow<Boolean> = viewModelBridge.isInitialized
     
     // 整合协调器状态、子ViewModel状态和设置状态
     val combinedState = combine(
@@ -164,6 +168,7 @@ class MainPageViewModel @Inject constructor (
                 // 如果蓝牙连接成功，发送欢迎消息
                 Log.d("MainPageViewModel", "蓝牙状态变化: $bluetoothConnected ,  main page state: ${_mainPageState.value.robotState.connectionStatus}, connection status: ${ConnectionStatus.CONNECTED}" )
                 if (bluetoothConnected && _mainPageState.value.robotState.connectionStatus != ConnectionStatus.CONNECTING) {
+                    Log.d("MainPageViewModel", ">>><<<>>><<<>>><<< 蓝牙连接成功，发送欢迎消息")
                     sendChatMessage("蓝牙连接成功，机器人已就绪！", false)
                     triggerAnimation(RiveAnimationType.Success)
                 }
@@ -343,7 +348,12 @@ class MainPageViewModel @Inject constructor (
      * 获取聊天消息列表
      */
     fun getChatMessages(): List<ChatMessage> {
-        return viewModelBridge.getChatMessages()
+        val messages = viewModelBridge.getChatMessages()
+        Log.d("MainPageViewModel", "getChatMessages() 被调用，返回消息数: ${messages.size}")
+        messages.forEachIndexed { index, message ->
+            Log.d("MainPageViewModel", "  消息[$index]: ${message.content} (来自用户: ${message.isFromUser})")
+        }
+        return messages
     }
     
     /**
@@ -379,6 +389,8 @@ class MainPageViewModel @Inject constructor (
      * 发送聊天消息
      */
     fun sendChatMessage(message: String, isFromUser: Boolean = true) {
+        Log.d("MainPageViewModel", "sendChatMessage() 被调用 - 消息: '$message', 来自用户: $isFromUser")
+        
         if (isFromUser) {
             viewModelBridge.sendUserMessage(message)
         } else {
@@ -390,6 +402,16 @@ class MainPageViewModel @Inject constructor (
                 )
             )
         }
+        
+        Log.d("MainPageViewModel", "聊天消息已添加到Bridge")
+        
+        // 记录交互事件
+        recordInteraction(
+            InteractionEvent(
+                type = if (isFromUser) InteractionType.VOICE else InteractionType.SYSTEM,
+                description = message
+            )
+        )
     }
     
     /**
@@ -458,14 +480,14 @@ class MainPageViewModel @Inject constructor (
             )
             
             try {
-                // 通过设置用例连接蓝牙
-                settingsUseCase.setBluetoothConnected(true)
-                
                 sendChatMessage("正在连接蓝牙设备...", false)
                 
                 // 模拟连接过程
                 delay(2000)
-                
+
+                // 通过设置用例连接蓝牙
+                settingsUseCase.setBluetoothConnected(true)
+
                 Log.d("MainPageViewModel", "蓝牙连接成功")
                 
             } catch (e: Exception) {
@@ -510,5 +532,13 @@ class MainPageViewModel @Inject constructor (
         } else {
             connectBluetooth()
         }
+    }
+    
+    /**
+     * 获取ChatViewModel实例用于状态监听
+     */
+    fun getChatViewModel(): ChatViewModel {
+        Log.d("MainPageViewModel", "getChatViewModel() 被调用")
+        return viewModelBridge.getChatViewModel()
     }
 } 

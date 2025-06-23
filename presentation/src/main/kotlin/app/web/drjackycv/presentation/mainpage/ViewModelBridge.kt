@@ -19,6 +19,7 @@ import app.web.drjackycv.presentation.animation.ReactionTrigger
 import app.web.drjackycv.presentation.animation.AnimationQueueItem
 import app.web.drjackycv.presentation.animation.AnimationPriority
 import app.web.drjackycv.presentation.animation.RiveAnimationType
+import android.util.Log
 
 /**
  * ViewModel桥接服务 - 通过ViewModelProvider间接访问其他ViewModel
@@ -40,6 +41,7 @@ class ViewModelBridge @Inject constructor() {
      */
     fun initializeBridge(viewModelStoreOwner: ViewModelStoreOwner) {
         try {
+            Log.d("ViewModelBridge", "开始初始化Bridge...")
             val provider = ViewModelProvider(viewModelStoreOwner)
             
             chatViewModel = provider[ChatViewModel::class.java]
@@ -47,7 +49,9 @@ class ViewModelBridge @Inject constructor() {
             animationController = provider[RiveAnimationController::class.java]
             
             _isInitialized.value = true
+            Log.d("ViewModelBridge", "Bridge初始化成功！ChatViewModel: ${chatViewModel != null}")
         } catch (e: Exception) {
+            Log.e("ViewModelBridge", "Bridge初始化失败", e)
             // 处理初始化失败
             _isInitialized.value = false
         }
@@ -56,39 +60,62 @@ class ViewModelBridge @Inject constructor() {
     // ============ ChatViewModel 桥接方法 ============
     
     fun getChatState(): StateFlow<ChatState>? {
+        Log.d("ViewModelBridge", "getChatState() 被调用")
         return chatViewModel?.chatState
     }
     
     fun sendUserMessage(content: String) {
+        Log.d("ViewModelBridge", "sendUserMessage() 被调用: $content")
         chatViewModel?.sendUserMessage(content)
     }
     
     fun sendVoiceMessage(content: String) {
+        Log.d("ViewModelBridge", "sendVoiceMessage() 被调用: $content")
         chatViewModel?.sendVoiceMessage(content)
     }
     
     fun addMessage(message: ChatMessage) {
+        Log.d("ViewModelBridge", "addMessage() 被调用: ${message.content} (来自用户: ${message.isFromUser})")
         chatViewModel?.addMessage(message)
     }
     
     fun toggleListening() {
+        Log.d("ViewModelBridge", "toggleListening() 被调用")
         chatViewModel?.toggleListening()
     }
     
     fun updateCurrentMessage(message: String) {
+        Log.d("ViewModelBridge", "updateCurrentMessage() 被调用: $message")
         chatViewModel?.updateCurrentMessage(message)
     }
     
     fun clearMessages() {
+        Log.d("ViewModelBridge", "clearMessages() 被调用")
         chatViewModel?.clearMessages()
     }
     
     fun getRecentContext(limit: Int = 5): List<ChatMessage> {
-        return chatViewModel?.getRecentContext(limit) ?: emptyList()
+        val context = chatViewModel?.getRecentContext(limit) ?: emptyList()
+        Log.d("ViewModelBridge", "getRecentContext() 被调用，返回 ${context.size} 条消息")
+        return context
     }
     
+    /**
+     * 获取聊天消息列表
+     */
     fun getChatMessages(): List<ChatMessage> {
-        return chatViewModel?.chatState?.value?.messages ?: emptyList()
+        Log.d("ViewModelBridge", "getChatMessages() 被调用")
+        val messages = chatViewModel?.chatState?.value?.messages ?: emptyList()
+        Log.d("ViewModelBridge", "返回消息数: ${messages.size}")
+        return messages
+    }
+    
+    /**
+     * 获取ChatViewModel实例
+     */
+    fun getChatViewModel(): ChatViewModel {
+        Log.d("ViewModelBridge", "getChatViewModel() 被调用")
+        return chatViewModel ?: throw IllegalStateException("ChatViewModel尚未初始化")
     }
     
     // ============ ChassisViewModel 桥接方法 ============
