@@ -18,6 +18,7 @@ import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
 import app.web.drjackycv.presentation.animation.RiveAnimationController
 import app.web.drjackycv.presentation.chat.ChatDialog
 import app.web.drjackycv.presentation.chassis.ChassisDataView
+import kotlinx.coroutines.delay
 
 /**
  * 增强版的主页面，整合了所有新功能
@@ -30,7 +31,8 @@ fun EnhancedMainPageScreen(
     chatContent: @Composable () -> Unit,
     riveContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
-    mainViewModel: MainPageViewModel = hiltViewModel()
+    mainViewModel: MainPageViewModel = hiltViewModel(),
+    animationController: RiveAnimationController? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? androidx.activity.ComponentActivity
@@ -137,6 +139,61 @@ fun EnhancedMainPageScreen(
                             .padding(end = 16.dp),
                         onVoiceInput = mainViewModel::handleVoiceInteraction,
                         onFaceDetection = mainViewModel::handleFaceDetection
+                    )
+                }
+                
+                // 动画测试按钮（调试用）
+                FloatingActionButton(
+                    onClick = { 
+                        // 使用传入的 animationController 或者通过 mainViewModel 触发
+                        if (animationController != null) {
+                            android.util.Log.d("MainPageEnhanced", "🎬 使用传入的 animationController 触发动画测试")
+                            // 直接测试动画控制器
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.HandsUp,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.HandsDown,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Success,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Fail,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Idle,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+
+                        } else {
+                            android.util.Log.d("MainPageEnhanced", "🎬 使用 mainViewModel 触发动画测试")
+                            mainViewModel.testAnimationSequence()
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(16.dp),
+                    containerColor = Color(0xFF04a3a3)
+                ) {
+                    Text(
+                        text = "🎬",
+                        fontSize = 20.sp,
+                        color = Color.White
                     )
                 }
             }

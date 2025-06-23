@@ -49,7 +49,7 @@ class ViewModelBridge @Inject constructor() {
             animationController = provider[RiveAnimationController::class.java]
             
             _isInitialized.value = true
-            Log.d("ViewModelBridge", "Bridge初始化成功！ChatViewModel: ${chatViewModel != null}")
+            Log.d("ViewModelBridge", "Bridge初始化成功！ChatViewModel: ${chatViewModel != null}, animationController: ${animationController != null}")
         } catch (e: Exception) {
             Log.e("ViewModelBridge", "Bridge初始化失败", e)
             // 处理初始化失败
@@ -209,26 +209,26 @@ class ViewModelBridge @Inject constructor() {
         when {
             command.contains("前进") || command.contains("向前") -> {
                 updateJoystickPosition(0f, 1f)
-                triggerReaction(ReactionTrigger.ChassisMovement)
+//                triggerReaction(ReactionTrigger.ChassisMovement)
             }
             command.contains("后退") || command.contains("向后") -> {
                 updateJoystickPosition(0f, -1f)
-                triggerReaction(ReactionTrigger.ChassisMovement)
+//                triggerReaction(ReactionTrigger.ChassisMovement)
             }
             command.contains("左转") -> {
                 updateJoystickPosition(-1f, 0f)
-                triggerReaction(ReactionTrigger.ChassisMovement)
+//                triggerReaction(ReactionTrigger.ChassisMovement)
             }
             command.contains("右转") -> {
                 updateJoystickPosition(1f, 0f)
-                triggerReaction(ReactionTrigger.ChassisMovement)
+//                triggerReaction(ReactionTrigger.ChassisMovement)
             }
             command.contains("停止") -> {
                 resetControl()
             }
             command.contains("开灯") || command.contains("头灯") -> {
                 toggleHeadlight()
-                triggerReaction(ReactionTrigger.Success)
+//                triggerReaction(ReactionTrigger.Success)
             }
             command.contains("你好") || command.contains("hi") -> {
                 triggerGreeting()
@@ -243,7 +243,7 @@ class ViewModelBridge @Inject constructor() {
      * 触发问候动画和消息
      */
     fun triggerGreeting() {
-        triggerReaction(ReactionTrigger.Greeting)
+//        triggerReaction(ReactionTrigger.Greeting) // todo unmute after animation is ready
         addMessage(
             ChatMessage(
                 content = "你好！很高兴见到你！",

@@ -200,6 +200,8 @@ class MainPageViewModel @Inject constructor (
             )
         )
         
+        Log.d("MainPageViewModel", "语音交互: $voiceInput")
+        
         // 通过Bridge执行完整的语音交互流程
         viewModelBridge.executeVoiceInteraction(voiceInput)
         
@@ -207,6 +209,23 @@ class MainPageViewModel @Inject constructor (
         robotCoordinator.executeCommand(
             RobotCommand.SendChatMessage(voiceInput, true)
         )
+        
+        // 根据语音内容触发相应动画
+//        when {
+//            voiceInput.contains("你好") || voiceInput.contains("hello") -> {
+//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//            }
+//            voiceInput.contains("成功") || voiceInput.contains("好的") -> {
+//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//            }
+//            voiceInput.contains("失败") || voiceInput.contains("错误") -> {
+//                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+//            }
+//            else -> {
+//                // 默认监听动画
+//                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+//            }
+//        }
     }
     
     // 处理触摸交互
@@ -220,19 +239,31 @@ class MainPageViewModel @Inject constructor (
 
         Log.d("MainPageViewModel", "触摸交互: $touchPoint")
         
-        // 根据触摸位置执行不同操作
+        // 根据触摸位置执行不同操作，直接触发动画
         when (touchPoint.lowercase()) {
             "head" -> {
                 viewModelBridge.triggerGreeting()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("greeting"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
             }
             "chest" -> {
                 viewModelBridge.triggerSuccess()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("success"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+            }
+            "screen" -> {
+                // 屏幕其他区域的点击 - 添加这个处理
+                Log.d("MainPageViewModel", "屏幕点击 - 触发问候动画")
+                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+                sendChatMessage("你好！点击了屏幕", false)
             }
             else -> {
                 viewModelBridge.triggerHandsUp()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
             }
         }
     }
@@ -446,13 +477,39 @@ class MainPageViewModel @Inject constructor (
      * 触发特定动画
      */
     fun triggerAnimation(animationType: RiveAnimationType, priority: AnimationPriority = AnimationPriority.NORMAL) {
-        Log.d(">>>>>>>>>>>> MainPageViewModel", "触发动画: $animationType, 优先级: $priority")
+        Log.d("MainPageViewModel", "触发动画: $animationType, 优先级: $priority")
         viewModelBridge.queueAnimation(
             AnimationQueueItem(
                 animationType = animationType,
                 priority = priority
             )
         )
+    }
+    
+    /**
+     * 测试动画序列 - 用于验证动画是否工作
+     */
+    fun testAnimationSequence() {
+        Log.d("MainPageViewModel", "开始测试动画序列")
+        
+        viewModelScope.launch {
+            // 依次触发不同动画，每个间隔2秒
+            triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+            delay(2000)
+
+            triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+            
+            Log.d("MainPageViewModel", "动画序列测试完成")
+        }
     }
     
     /**

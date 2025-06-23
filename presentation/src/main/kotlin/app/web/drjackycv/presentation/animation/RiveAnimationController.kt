@@ -116,6 +116,7 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
                     }
                 }
             }
+            Log.d("queueAnimation", "动画队列更新，当前队列长度: ${_controllerState.value.animationQueue.size}")
         }
     }
     
@@ -146,6 +147,7 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     
     // 执行下一个动画
     private suspend fun executeNextAnimation() {
+        Log.d("animation Controller", "current animations waiting: ${getQueueInfo()}")
         val queue = _controllerState.value.animationQueue
         if (queue.isEmpty()) {
             // 队列为空，回到默认状态
@@ -179,9 +181,9 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     // 映射触发器到动画类型
     private fun mapTriggerToAnimation(trigger: ReactionTrigger): RiveAnimationType {
         return when (trigger) {
-            ReactionTrigger.VoiceInteraction -> RiveAnimationType.HandsUp
-            ReactionTrigger.TouchInteraction -> RiveAnimationType.HandsUp
-            ReactionTrigger.FaceDetected -> RiveAnimationType.HandsUp
+            ReactionTrigger.VoiceInteraction -> RiveAnimationType.Success
+            ReactionTrigger.TouchInteraction -> RiveAnimationType.Success
+            ReactionTrigger.FaceDetected -> RiveAnimationType.Success
             ReactionTrigger.Success -> RiveAnimationType.Success
             ReactionTrigger.Error -> RiveAnimationType.Fail
             ReactionTrigger.Greeting -> RiveAnimationType.HandsUp
