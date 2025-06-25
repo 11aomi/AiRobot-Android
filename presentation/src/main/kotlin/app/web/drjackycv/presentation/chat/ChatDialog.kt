@@ -25,6 +25,7 @@ import app.web.drjackycv.presentation.mainpage.MainPageViewModel
 import app.web.drjackycv.presentation.mainpage.ViewModelBridge
 import kotlinx.coroutines.delay
 import android.util.Log
+import app.web.drjackycv.presentation.BuildConfig
 
 // 导出聊天初始文本内容
 const val INITIAL_CHAT_TEXT = "你好，我是通宝，有什么可以帮你"
@@ -75,12 +76,10 @@ fun ChatDialog(
                 modifier = Modifier.weight(1f)
             )
             
-            // 当前消息/最新消息显示区域
-            CurrentMessageSection(
-                currentMessage = chatState.currentMessage,
-                latestMessage = chatState.messages.lastOrNull(),
-                isTyping = chatState.isTyping,
-                isProcessing = chatState.isProcessing
+            // 当前消息/最新消息显示区域（支持流式响应）
+            CurrentMessageSectionWithStreaming(
+                chatState = chatState,
+                modifier = Modifier
             )
         }
     } else {
@@ -95,9 +94,19 @@ fun ChatDialog(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            // 暂时注释掉打字机效果，使用静态文本
+            /*
             TypewriterText(
                 text = INITIAL_CHAT_TEXT,
-                animationDuration = 50
+                animationDuration = 150
+            )
+            */
+            Text(
+                text = INITIAL_CHAT_TEXT,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                color = SciFiCyan,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -195,7 +204,9 @@ private fun ChatMessageItem(
 
 /**
  * 当前消息显示区域（打字机效果）
+ * 暂时注释掉，因为现在使用流式模式
  */
+/*
 @Composable
 private fun CurrentMessageSection(
     currentMessage: String,
@@ -247,6 +258,134 @@ private fun CurrentMessageSection(
         }
     }
 }
+*/
+
+/**
+ * 当前消息显示区域（支持流式响应）
+ */
+@Composable
+private fun CurrentMessageSectionWithStreaming(
+    chatState: ChatState,
+    modifier: Modifier = Modifier
+) {
+    Log.d("CurrentMessageSectionWithStreaming", """
+        当前消息: ${chatState.currentMessage}
+        流式消息: ${chatState.currentStreamingMessage}
+        最新消息: ${chatState.messages.lastOrNull()?.content}
+        是否流式中: ${chatState.isStreaming}
+        是否输入中: ${chatState.isTyping}
+        是否处理中: ${chatState.isProcessing}
+    """.trimIndent())
+    
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .background(
+                color = Color.Transparent,
+                shape = RoundedCornerShape(16.dp)
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            chatState.isProcessing -> {
+                Log.d("CurrentMessageSectionWithStreaming", "显示处理指示器")
+                ProcessingIndicator()
+            }
+            chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty() -> {
+                Log.d("CurrentMessageSectionWithStreaming", "显示流式响应: ${chatState.currentStreamingMessage}")
+                // 显示正在流式接收的消息，使用即时显示而不是打字机效果
+                StreamingMessageDisplay(chatState.currentStreamingMessage)
+            }
+            // 暂时注释掉打字机效果，使用流式模式
+            /*
+            chatState.isTyping && chatState.currentMessage.isNotEmpty() -> {
+                Log.d("CurrentMessageSectionWithStreaming", "显示打字机效果: ${chatState.currentMessage}")
+                TypewriterText(
+                    text = chatState.currentMessage,
+                    animationDuration = 50
+                )
+            }
+            chatState.messages.isNotEmpty() -> {
+                val latestMessage = chatState.messages.lastOrNull()
+                if (latestMessage != null && !latestMessage.isFromUser) {
+                    Log.d("CurrentMessageSectionWithStreaming", "显示最新AI回复: ${latestMessage.content}")
+                    // 显示最新的AI回复消息
+                    TypewriterText(
+                        text = latestMessage.content,
+                        animationDuration = 50
+                    )
+                } else {
+                    Log.d("CurrentMessageSectionWithStreaming", "显示默认初始文本")
+                    TypewriterText(
+                        text = INITIAL_CHAT_TEXT,
+                        animationDuration = 50
+                    )
+                }
+            }
+            */
+            else -> {
+                Log.d("CurrentMessageSectionWithStreaming", "显示默认状态")
+                // 显示静态默认文本，不使用打字机效果
+//                Text(
+//                    text = INITIAL_CHAT_TEXT,
+//                    fontSize = 16.sp,
+//                    textAlign = TextAlign.Center,
+//                    color = SciFiCyan,
+//                    modifier = Modifier.fillMaxWidth()
+//                )
+            }
+        }
+    }
+}
+
+/**
+ * 流式消息显示组件
+ */
+@Composable
+private fun StreamingMessageDisplay(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    // 添加一个闪烁的光标效果
+    val infiniteTransition = rememberInfiniteTransition(label = "cursor")
+    val cursorAlpha by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursorAlpha"
+    )
+    
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = message,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                color = SciFiCyan,
+                modifier = Modifier.weight(1f, false)
+            )
+            
+            // 流式输入光标
+            Text(
+                text = "▊",
+                fontSize = 16.sp,
+                color = SciFiCyan.copy(alpha = cursorAlpha),
+                modifier = Modifier.padding(start = 2.dp)
+            )
+        }
+    }
+}
 
 /**
  * 处理中指示器
@@ -273,31 +412,45 @@ private fun ProcessingIndicator() {
     )
 }
 
-// todo: 优化动画效果
 /**
- * 打字机效果文本组件
+ * 优化的打字机效果文本组件
+ * 使用动画API减少重组，提升性能
+ * 暂时注释掉，因为现在使用流式模式
  */
+/*
 @Composable
 private fun TypewriterText(
     text: String,
     modifier: Modifier = Modifier,
-    animationDuration: Int = 50, // 每个字符的显示间隔(毫秒)
+    animationDuration: Int = 100, // 增加间隔减少重组频率
     onAnimationComplete: () -> Unit = {}
 ) {
     var displayedText by remember(text) { mutableStateOf("") }
-    var currentIndex by remember(text) { mutableIntStateOf(0) }
+    var isAnimating by remember(text) { mutableStateOf(false) }
 
     LaunchedEffect(text) {
-        Log.d("TypewriterText", "开始打字机动画: $text")
+        if (BuildConfig.DEBUG) {
+            Log.d("TypewriterText", "开始打字机动画: ${text.take(20)}...")
+        }
+        
+        isAnimating = true
         displayedText = ""
-        currentIndex = 0
+        
+        // 使用较大的块来减少重组次数
+        val chunkSize = maxOf(1, text.length / 20) // 最多20次更新
+        var currentIndex = 0
         
         while (currentIndex < text.length) {
+            val nextIndex = minOf(currentIndex + chunkSize, text.length)
             delay(animationDuration.toLong())
-            displayedText = text.substring(0, currentIndex + 1)
-            currentIndex++
+            displayedText = text.substring(0, nextIndex)
+            currentIndex = nextIndex
         }
-        Log.d("TypewriterText", "打字机动画完成")
+        
+        isAnimating = false
+        if (BuildConfig.DEBUG) {
+            Log.d("TypewriterText", "打字机动画完成")
+        }
         onAnimationComplete()
     }
 
@@ -313,4 +466,5 @@ private fun TypewriterText(
             color = SciFiCyan // 科幻蓝色
         )
     }
-} 
+}
+*/ 
