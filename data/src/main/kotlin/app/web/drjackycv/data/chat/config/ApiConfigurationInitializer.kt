@@ -187,11 +187,10 @@ class ApiConfigurationInitializer @Inject constructor(
         // return BuildConfig.DEEPSEEK_API_KEY
         
         // 方式3：硬编码（仅用于测试，生产环境禁止）
-        // return "sk-your-deepseek-api-key-here" sk-e2b120a8967d46239add3fc49aa3d9f6
-        return "sk-e2b120a8967d46239add3fc49aa3d9f6"
+        // return "sk-your-deepseek-api-key-here"
         
-//        Log.w("ApiConfigurationInitializer", "DeepSeek API密钥未配置，请在getDeepSeekApiKey()方法中配置")
-//        return null
+        Log.w("ApiConfigurationInitializer", "DeepSeek API密钥未配置，请在getDeepSeekApiKey()方法中配置")
+        return null
     }
     
     /**
