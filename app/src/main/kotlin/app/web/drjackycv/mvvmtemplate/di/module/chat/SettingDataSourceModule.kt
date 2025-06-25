@@ -1,13 +1,12 @@
 package app.web.drjackycv.mvvmtemplate.di.module.chat
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import app.web.drjackycv.domain.chat.repository.SettingDataSource
 import app.web.drjackycv.data.chat.repository.SettingDataSourceImpl
+import app.web.drjackycv.domain.repository.LocalSettingsRepository
 import javax.inject.Singleton
 
 @Module
@@ -15,5 +14,6 @@ import javax.inject.Singleton
 object SettingDataSourceModule {
     @Provides
     @Singleton
-    fun provideSettingDataSource(dataStore: DataStore<Preferences>): SettingDataSource = SettingDataSourceImpl(dataStore)
+    fun provideSettingDataSource(localSettingsRepository: LocalSettingsRepository): SettingDataSource = 
+        SettingDataSourceImpl(localSettingsRepository)
 }

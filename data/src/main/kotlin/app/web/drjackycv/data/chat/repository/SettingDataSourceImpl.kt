@@ -1,170 +1,145 @@
 package app.web.drjackycv.data.chat.repository
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.floatPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import app.web.drjackycv.domain.chat.entity.ApiType
 import app.web.drjackycv.domain.chat.entity.DynamicTheme
 import app.web.drjackycv.domain.chat.entity.ThemeMode
 import app.web.drjackycv.domain.chat.repository.SettingDataSource
+import app.web.drjackycv.domain.repository.LocalSettingsRepository
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 class SettingDataSourceImpl @Inject constructor(
-    private val dataStore: DataStore<Preferences>
+    private val localSettingsRepository: LocalSettingsRepository
 ) : SettingDataSource {
-    private val apiStatusMap = mapOf(
-        ApiType.OPENAI to booleanPreferencesKey("openai_status"),
-        ApiType.ANTHROPIC to booleanPreferencesKey("anthropic_status"),
-        ApiType.GOOGLE to booleanPreferencesKey("google_status"),
-        ApiType.GROQ to booleanPreferencesKey("groq_status"),
-        ApiType.OLLAMA to booleanPreferencesKey("ollama_status")
-    )
-    private val apiUrlMap = mapOf(
-        ApiType.OPENAI to stringPreferencesKey("openai_url"),
-        ApiType.ANTHROPIC to stringPreferencesKey("anthropic_url"),
-        ApiType.GOOGLE to stringPreferencesKey("google_url"),
-        ApiType.GROQ to stringPreferencesKey("groq_url"),
-        ApiType.OLLAMA to stringPreferencesKey("ollama_url")
-    )
-    private val apiTokenMap = mapOf(
-        ApiType.OPENAI to stringPreferencesKey("openai_token"),
-        ApiType.ANTHROPIC to stringPreferencesKey("anthropic_token"),
-        ApiType.GOOGLE to stringPreferencesKey("google_token"),
-        ApiType.GROQ to stringPreferencesKey("groq_token"),
-        ApiType.OLLAMA to stringPreferencesKey("ollama_token")
-    )
-    private val apiModelMap = mapOf(
-        ApiType.OPENAI to stringPreferencesKey("openai_model"),
-        ApiType.ANTHROPIC to stringPreferencesKey("anthropic_model"),
-        ApiType.GOOGLE to stringPreferencesKey("google_model"),
-        ApiType.GROQ to stringPreferencesKey("groq_model"),
-        ApiType.OLLAMA to stringPreferencesKey("ollama_model")
-    )
-    private val apiTemperatureMap = mapOf(
-        ApiType.OPENAI to floatPreferencesKey("openai_temperature"),
-        ApiType.ANTHROPIC to floatPreferencesKey("anthropic_temperature"),
-        ApiType.GOOGLE to floatPreferencesKey("google_temperature"),
-        ApiType.GROQ to floatPreferencesKey("groq_temperature"),
-        ApiType.OLLAMA to floatPreferencesKey("ollama_temperature")
-    )
-    private val apiTopPMap = mapOf(
-        ApiType.OPENAI to floatPreferencesKey("openai_top_p"),
-        ApiType.ANTHROPIC to floatPreferencesKey("anthropic_top_p"),
-        ApiType.GOOGLE to floatPreferencesKey("google_top_p"),
-        ApiType.GROQ to floatPreferencesKey("groq_top_p"),
-        ApiType.OLLAMA to floatPreferencesKey("ollama_top_p")
-    )
-    private val apiSystemPromptMap = mapOf(
-        ApiType.OPENAI to stringPreferencesKey("openai_system_prompt"),
-        ApiType.ANTHROPIC to stringPreferencesKey("anthropic_system_prompt"),
-        ApiType.GOOGLE to stringPreferencesKey("google_system_prompt"),
-        ApiType.GROQ to stringPreferencesKey("groq_system_prompt"),
-        ApiType.OLLAMA to stringPreferencesKey("ollama_system_prompt")
-    )
-    private val dynamicThemeKey = intPreferencesKey("dynamic_mode")
-    private val themeModeKey = intPreferencesKey("theme_mode")
+    
+    // API设置键名常量
+    private object Keys {
+        fun statusKey(apiType: ApiType) = "${apiType.name.lowercase()}_status"
+        fun urlKey(apiType: ApiType) = "${apiType.name.lowercase()}_url"
+        fun tokenKey(apiType: ApiType) = "${apiType.name.lowercase()}_token"
+        fun modelKey(apiType: ApiType) = "${apiType.name.lowercase()}_model"
+        fun temperatureKey(apiType: ApiType) = "${apiType.name.lowercase()}_temperature"
+        fun topPKey(apiType: ApiType) = "${apiType.name.lowercase()}_top_p"
+        fun systemPromptKey(apiType: ApiType) = "${apiType.name.lowercase()}_system_prompt"
+        
+        const val DYNAMIC_MODE = "dynamic_mode"
+        const val THEME_MODE = "theme_mode"
+    }
 
     override suspend fun updateDynamicTheme(theme: DynamicTheme) {
-        dataStore.edit { pref ->
-            pref[dynamicThemeKey] = theme.ordinal
-        }
+        localSettingsRepository.setIntSetting(Keys.DYNAMIC_MODE, theme.ordinal)
     }
 
     override suspend fun updateThemeMode(themeMode: ThemeMode) {
-        dataStore.edit { pref ->
-            pref[themeModeKey] = themeMode.ordinal
-        }
+        localSettingsRepository.setIntSetting(Keys.THEME_MODE, themeMode.ordinal)
     }
 
     override suspend fun updateStatus(apiType: ApiType, status: Boolean) {
-        dataStore.edit { pref ->
-            pref[apiStatusMap[apiType]!!] = status
-        }
+        localSettingsRepository.setBooleanSetting(Keys.statusKey(apiType), status)
     }
 
     override suspend fun updateAPIUrl(apiType: ApiType, url: String) {
-        dataStore.edit { pref ->
-            pref[apiUrlMap[apiType]!!] = url
-        }
+        localSettingsRepository.setStringSetting(Keys.urlKey(apiType), url)
     }
 
     override suspend fun updateToken(apiType: ApiType, token: String) {
-        dataStore.edit { pref ->
-            pref[apiTokenMap[apiType]!!] = token
-        }
+        localSettingsRepository.setStringSetting(Keys.tokenKey(apiType), token)
     }
 
     override suspend fun updateModel(apiType: ApiType, model: String) {
-        dataStore.edit { pref ->
-            pref[apiModelMap[apiType]!!] = model
-        }
+        localSettingsRepository.setStringSetting(Keys.modelKey(apiType), model)
     }
 
     override suspend fun updateTemperature(apiType: ApiType, temperature: Float) {
-        dataStore.edit { pref ->
-            pref[apiTemperatureMap[apiType]!!] = temperature
-        }
+        localSettingsRepository.setStringSetting(Keys.temperatureKey(apiType), temperature.toString())
     }
 
     override suspend fun updateTopP(apiType: ApiType, topP: Float) {
-        dataStore.edit { pref ->
-            pref[apiTopPMap[apiType]!!] = topP
-        }
+        localSettingsRepository.setStringSetting(Keys.topPKey(apiType), topP.toString())
     }
 
     override suspend fun updateSystemPrompt(apiType: ApiType, prompt: String) {
-        dataStore.edit { pref ->
-            pref[apiSystemPromptMap[apiType]!!] = prompt
-        }
+        localSettingsRepository.setStringSetting(Keys.systemPromptKey(apiType), prompt)
     }
 
     override suspend fun getDynamicTheme(): DynamicTheme? {
-        val mode = dataStore.data.map { pref ->
-            pref[dynamicThemeKey]
-        }.first() ?: return null
-
-        return DynamicTheme.getByValue(mode)
+        return try {
+            val mode = localSettingsRepository.getIntSetting(Keys.DYNAMIC_MODE, -1).first()
+            if (mode == -1) null else DynamicTheme.getByValue(mode)
+        } catch (e: Exception) {
+            null
+        }
     }
 
     override suspend fun getThemeMode(): ThemeMode? {
-        val mode = dataStore.data.map { pref ->
-            pref[themeModeKey]
-        }.first() ?: return null
-
-        return ThemeMode.getByValue(mode)
+        return try {
+            val mode = localSettingsRepository.getIntSetting(Keys.THEME_MODE, -1).first()
+            if (mode == -1) null else ThemeMode.getByValue(mode)
+        } catch (e: Exception) {
+            null
+        }
     }
 
-    override suspend fun getStatus(apiType: ApiType): Boolean? = dataStore.data.map { pref ->
-        pref[apiStatusMap[apiType]!!]
-    }.first()
+    override suspend fun getStatus(apiType: ApiType): Boolean? {
+        return try {
+            val hasValue = localSettingsRepository.getStringSetting(Keys.statusKey(apiType), "").first()
+            if (hasValue.isEmpty()) null else localSettingsRepository.getBooleanSetting(Keys.statusKey(apiType), false).first()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getAPIUrl(apiType: ApiType): String? = dataStore.data.map { pref ->
-        pref[apiUrlMap[apiType]!!]
-    }.first()
+    override suspend fun getAPIUrl(apiType: ApiType): String? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.urlKey(apiType), "").first()
+            if (value.isEmpty()) null else value
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getToken(apiType: ApiType): String? = dataStore.data.map { pref ->
-        pref[apiTokenMap[apiType]!!]
-    }.first()
+    override suspend fun getToken(apiType: ApiType): String? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.tokenKey(apiType), "").first()
+            if (value.isEmpty()) null else value
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getModel(apiType: ApiType): String? = dataStore.data.map { pref ->
-        pref[apiModelMap[apiType]!!]
-    }.first()
+    override suspend fun getModel(apiType: ApiType): String? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.modelKey(apiType), "").first()
+            if (value.isEmpty()) null else value
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getTemperature(apiType: ApiType): Float? = dataStore.data.map { pref ->
-        pref[apiTemperatureMap[apiType]!!]
-    }.first()
+    override suspend fun getTemperature(apiType: ApiType): Float? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.temperatureKey(apiType), "").first()
+            if (value.isEmpty()) null else value.toFloatOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getTopP(apiType: ApiType): Float? = dataStore.data.map { pref ->
-        pref[apiTopPMap[apiType]!!]
-    }.first()
+    override suspend fun getTopP(apiType: ApiType): Float? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.topPKey(apiType), "").first()
+            if (value.isEmpty()) null else value.toFloatOrNull()
+        } catch (e: Exception) {
+            null
+        }
+    }
 
-    override suspend fun getSystemPrompt(apiType: ApiType): String? = dataStore.data.map { pref ->
-        pref[apiSystemPromptMap[apiType]!!]
-    }.first()
+    override suspend fun getSystemPrompt(apiType: ApiType): String? {
+        return try {
+            val value = localSettingsRepository.getStringSetting(Keys.systemPromptKey(apiType), "").first()
+            if (value.isEmpty()) null else value
+        } catch (e: Exception) {
+            null
+        }
+    }
 }
