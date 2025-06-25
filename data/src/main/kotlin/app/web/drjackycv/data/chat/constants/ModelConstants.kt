@@ -36,6 +36,17 @@ object ModelConstants {
      */
     val ollamaModels = linkedSetOf<String>()
 
+    /**
+     * DeepSeek模型列表
+     * DeepSeek提供的主要模型，兼容OpenAI格式
+     */
+    val deepseekModels = linkedSetOf(
+        "deepseek-chat",
+        "deepseek-coder",
+        "deepseek-math",
+        "deepseek-reasoning"
+    )
+
     /** OpenAI API基础URL */
     const val OPENAI_API_URL = "https://api.openai.com/v1/"
 
@@ -48,12 +59,15 @@ object ModelConstants {
     /** Groq API基础URL */
     const val GROQ_API_URL = "https://api.groq.com/openai/v1/"
 
+    /** DeepSeek API基础URL */
+    const val DEEPSEEK_API_URL = "https://api.deepseek.com/v1/"
+
     /**
      * 获取指定API类型的默认API URL
      *
      * 根据不同的AI平台类型返回对应的默认API地址
      *
-     * @param apiType API类型，包括OpenAI、Anthropic、Google、Groq和Ollama
+     * @param apiType API类型，包括OpenAI、Anthropic、Google、Groq、Ollama和DeepSeek
      * @return 对应平台的默认API URL字符串，Ollama返回空字符串需用户自行配置
      */
     fun getDefaultAPIUrl(apiType: ApiType) = when (apiType) {
@@ -62,6 +76,7 @@ object ModelConstants {
         ApiType.GOOGLE -> GOOGLE_API_URL
         ApiType.GROQ -> GROQ_API_URL
         ApiType.OLLAMA -> ""
+        ApiType.DEEPSEEK -> DEEPSEEK_API_URL
     }
 
     /** Anthropic API的最大令牌数 */

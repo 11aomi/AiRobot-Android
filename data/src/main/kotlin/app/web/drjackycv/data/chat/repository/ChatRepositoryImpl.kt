@@ -64,6 +64,7 @@ class ChatRepositoryImpl @Inject constructor(
     private lateinit var google: GenerativeModel
     private lateinit var ollama: OpenAI
     private lateinit var groq: OpenAI
+    private lateinit var deepseek: OpenAI
 
     /**
      * 完成OpenAI聊天请求
@@ -228,6 +229,38 @@ class ChatRepositoryImpl @Inject constructor(
         )
 
         return ollama.chatCompletions(chatCompletionRequest)
+            .map<ChatCompletionChunk, ApiState> { chunk -> ApiState.Success(chunk.choices.getOrNull(0)?.delta?.content ?: "") }
+            .catch { throwable -> emit(ApiState.Error(throwable.message ?: "Unknown error")) }
+            .onStart { emit(ApiState.Loading) }
+            .onCompletion { emit(ApiState.Done) }
+    }
+
+    /**
+     * 完成DeepSeek聊天请求
+     *
+     * 使用DeepSeek API发送聊天请求并接收流式响应
+     * DeepSeek使用与OpenAI兼容的API格式
+     *
+     * @param question 用户问题消息
+     * @param history 聊天历史记录
+     * @return 包含API响应状态的Flow，发送Success(文本片段)、Loading、Error或Done状态
+     */
+    override suspend fun completeDeepSeekChat(question: Message, history: List<Message>): Flow<ApiState> {
+        val platform = checkNotNull(settingRepository.fetchPlatforms().firstOrNull { it.name == ApiType.DEEPSEEK })
+        deepseek = OpenAI(platform.token ?: "", host = OpenAIHost(baseUrl = platform.apiUrl))
+
+        val generatedMessages = messageToOpenAICompatibleMessage(ApiType.DEEPSEEK, history + listOf(question))
+        val generatedMessageWithPrompt = listOf(
+            ChatMessage(role = ChatRole.System, content = platform.systemPrompt ?: ModelConstants.DEFAULT_PROMPT)
+        ) + generatedMessages
+        val chatCompletionRequest = ChatCompletionRequest(
+            model = ModelId(platform.model ?: ""),
+            messages = generatedMessageWithPrompt,
+            temperature = platform.temperature?.toDouble(),
+            topP = platform.topP?.toDouble()
+        )
+
+        return deepseek.chatCompletions(chatCompletionRequest)
             .map<ChatCompletionChunk, ApiState> { chunk -> ApiState.Success(chunk.choices.getOrNull(0)?.delta?.content ?: "") }
             .catch { throwable -> emit(ApiState.Error(throwable.message ?: "Unknown error")) }
             .onStart { emit(ApiState.Loading) }

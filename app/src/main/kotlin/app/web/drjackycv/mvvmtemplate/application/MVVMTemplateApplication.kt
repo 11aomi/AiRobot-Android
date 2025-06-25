@@ -6,6 +6,7 @@ import android.os.StrictMode.VmPolicy
 import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.mvvmtemplate.BuildConfig
 import app.web.drjackycv.presentation.datastore.DataStoreManager
+import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 import javax.inject.Inject
@@ -21,6 +22,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
 
     @Inject
     lateinit var dataStoreManager: DataStoreManager
+    
+    @Inject
+    lateinit var apiConfigurationInitializer: ApiConfigurationInitializer
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -68,7 +72,10 @@ class MVVMTemplateApplication : MultiDexApplication() {
         applicationScope.launch {
             // 在这里可以进行一些异步初始化工作
             // 例如：预加载一些配置、初始化第三方SDK等
-            // 当前没有需要异步初始化的组件，但保留结构供未来扩展
+            
+            // 初始化API配置
+            Timber.d("开始初始化API配置...")
+            apiConfigurationInitializer.initializeApiConfigurations()
             
             Timber.d("异步初始化完成")
         }

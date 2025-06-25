@@ -51,6 +51,14 @@ interface ChatRepository {
     suspend fun completeOllamaChat(question: Message, history: List<Message>): Flow<ApiState>
 
     /**
+     * 使用DeepSeek完成聊天请求
+     * @param question 用户提问消息
+     * @param history 聊天历史
+     * @return 包含聊天响应状态的Flow
+     */
+    suspend fun completeDeepSeekChat(question: Message, history: List<Message>): Flow<ApiState>
+
+    /**
      * 获取聊天室列表
      * @return 聊天室列表
      */
