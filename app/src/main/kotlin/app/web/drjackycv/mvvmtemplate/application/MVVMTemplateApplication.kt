@@ -18,11 +18,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancel
 
 @HiltAndroidApp
 class MVVMTemplateApplication : MultiDexApplication() {
@@ -61,89 +56,6 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     override fun onCreate() {
-<<<<<<< first_lost_need_improve
-        super.onCreate()
-
-        // 初始化日志工具
-        if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-        }
-        
-        // 加载Sherpa-ONNX本地库
-        loadNativeLibraries()
-
-        setupStrictMode()
-        initializeComponents()
-    }
-    
-    /**
-     * 加载本地库
-     * 注意：必须按照依赖顺序加载库文件
-     */
-    private fun loadNativeLibraries() {
-        try {
-            // 检查库文件
-            val libDir = applicationInfo.nativeLibraryDir
-            val libFiles = arrayOf(
-                "libonnxruntime.so",
-                "libonnxruntime4j_jni.so",
-                "libsherpa-onnx-jni.so"
-            )
-            
-            // 首先检查库文件是否存在
-            for (file in libFiles) {
-                val libFile = java.io.File(libDir, file)
-                if (libFile.exists()) {
-                    Timber.d("库文件存在: ${libFile.absolutePath}, 大小: ${libFile.length()} 字节")
-                } else {
-                    Timber.w("库文件不存在: ${libFile.absolutePath}，但系统可能会从其他位置加载")
-                }
-            }
-            
-            // 首先加载基础ONNX运行时库
-            try {
-                System.loadLibrary("onnxruntime")
-                Timber.d("onnxruntime库加载成功")
-            } catch (e: UnsatisfiedLinkError) {
-                Timber.e(e, "加载onnxruntime库失败: ${e.message}")
-                throw e
-            }
-            
-            // 然后加载ONNX JNI桥接库
-            try {
-                System.loadLibrary("onnxruntime4j_jni")
-                Timber.d("onnxruntime4j_jni库加载成功")
-            } catch (e: UnsatisfiedLinkError) {
-                Timber.e(e, "加载onnxruntime4j_jni库失败: ${e.message}")
-                throw e
-            }
-            
-            // 最后加载Sherpa-ONNX JNI库
-            try {
-                System.loadLibrary("sherpa-onnx-jni")
-                Timber.d("sherpa-onnx-jni库加载成功")
-            } catch (e: UnsatisfiedLinkError) {
-                Timber.e(e, "加载sherpa-onnx-jni库失败: ${e.message}")
-                throw e
-            }
-            
-            // 验证库是否正确加载
-            try {
-                val clazz = Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
-                Timber.d("成功验证sherpa-onnx-jni库加载，找到类: ${clazz.name}")
-            } catch (e: ClassNotFoundException) {
-                Timber.e(e, "验证库加载失败，找不到类: ${e.message}")
-            }
-            
-            Timber.d("所有本地库加载成功")
-        } catch (e: UnsatisfiedLinkError) {
-            Timber.e(e, "加载本地库失败: ${e.message}")
-            // 我们不在这里抛出异常，而是记录错误并继续，让应用程序尝试启动
-            // 在需要使用库的地方再进行适当的错误处理
-        } catch (e: Exception) {
-            Timber.e(e, "加载本地库时发生异常: ${e.message}")
-        }
-=======
         // 首先设置StrictMode（如果是Debug模式）
         setupStrictMode()
         
@@ -151,30 +63,56 @@ class MVVMTemplateApplication : MultiDexApplication() {
         
         // 初始化必要的组件
         initTimber()
-        
+
+        // 加载本地库
+        loadNativeLibraries()
+
+        initializeComponents()
+
         // 异步初始化非关键组件
         initializeAsync()
->>>>>>> merge/voice
+    }
+
+    /**
+     * (来自A分支) 加载本地库
+     * 注意：必须按照依赖顺序加载库文件
+     */
+    private fun loadNativeLibraries() {
+        try {
+            System.loadLibrary("onnxruntime")
+            Timber.d("onnxruntime库加载成功")
+
+            System.loadLibrary("onnxruntime4j_jni")
+            Timber.d("onnxruntime4j_jni库加载成功")
+
+            System.loadLibrary("sherpa-onnx-jni")
+            Timber.d("sherpa-onnx-jni库加载成功")
+
+            // 验证Sherpa Onnx类是否存在
+            Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
+            Timber.d("成功验证sherpa-onnx-jni库加载")
+
+        } catch (e: UnsatisfiedLinkError) {
+            Timber.e(e, "加载本地库失败: ${e.message}")
+            // 在这里只记录错误，不抛出异常，避免应用崩溃
+        } catch (e: Exception) {
+            Timber.e(e, "加载本地库时发生未知异常: ${e.message}")
+        }
     }
 
     private fun setupStrictMode() {
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 ThreadPolicy.Builder()
-<<<<<<< first_lost_need_improve
                     .detectNetwork()
-                    .permitDiskReads()
-                    .permitDiskWrites()
-=======
                     .detectDiskReads()
                     .detectDiskWrites()
-                    .detectNetwork()
->>>>>>> merge/voice
                     .penaltyLog()
                     .build()
             )
             StrictMode.setVmPolicy(
                 VmPolicy.Builder()
+                    .detectLeakedSqlLiteObjects()
                     .detectLeakedClosableObjects()
                     .detectLeakedRegistrationObjects()
                     .penaltyLog()
@@ -184,22 +122,23 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
     }
 
-<<<<<<< first_lost_need_improve
     private fun initializeComponents() {
         appScope.launch(Dispatchers.IO) {
             try {
                 Timber.d("开始预热组件")
                 // 在这里添加实际需要的组件初始化
                 // 例如：预热数据库、初始化缓存等
-                
+
                 // 如果确实需要访问系统设置，应该使用Settings.System或Settings.Global
                 // 并确保在AndroidManifest.xml中声明了相应的权限
-                
+
                 Timber.d("组件预热完成")
             } catch (e: Exception) {
                 Timber.e(e, "组件预热失败")
             }
-=======
+        }
+    }
+
     private fun initTimber() {
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
@@ -216,20 +155,12 @@ class MVVMTemplateApplication : MultiDexApplication() {
             apiConfigurationInitializer.initializeApiConfigurations()
             
             Timber.d("异步初始化完成")
->>>>>>> merge/voice
         }
     }
 
     override fun onTerminate() {
-<<<<<<< first_lost_need_improve
-        appScope.cancel()
-        super.onTerminate()
-    }
-}
-=======
         super.onTerminate()
         // 取消应用级协程作用域
         applicationScope.cancel()
     }
 }
->>>>>>> merge/voice

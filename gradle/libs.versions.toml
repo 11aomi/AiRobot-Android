@@ -1,17 +1,9 @@
 [versions]
-<<<<<<< first_lost_need_improve
-r8Version = "8.1.56"
-gradleVersion = "8.5.0"
-androidCompileSdkVersion = "35"
-targetSdkVersion = "35"
-minSdkVersion = "21"
-=======
 r8Version = "8.9.35"
 gradleVersion = "8.10.1"
 androidCompileSdkVersion = "35"
 targetSdkVersion = "35"
 minSdkVersion = "24"
->>>>>>> merge/voice
 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 javapoetVersion = "1.13.0"
 kotlinVersion = "2.1.20"

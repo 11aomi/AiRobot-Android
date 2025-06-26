@@ -1,19 +1,12 @@
 package app.web.drjackycv.presentation.products.choose
 
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
-<<<<<<< first_lost_need_improve
-import androidx.compose.foundation.layout.*
-import androidx.compose.material.Button
-import androidx.compose.material.Scaffold
-import androidx.compose.material.Text
-=======
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
->>>>>>> merge/voice
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi

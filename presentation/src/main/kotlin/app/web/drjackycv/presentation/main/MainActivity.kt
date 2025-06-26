@@ -60,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import app.web.drjackycv.presentation.base.theme.BaseTheme
-import timber.log.Timber
 
 @ExperimentalCoilApi
 @ExperimentalComposeUiApi
@@ -73,13 +72,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var uiStateJob: Job? = null
+    private var startTime: Long = 0L
 
     @Inject
     lateinit var dataStoreManager: DataStoreManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
-
-        val startTime = System.currentTimeMillis()
+        startTime = System.currentTimeMillis()
         super.onCreate(savedInstanceState)
         
         // 启用全屏显示

@@ -21,13 +21,13 @@ android {
         viewBinding = true
         dataBinding = true
     }
-    compileSdk = 34
+    compileSdk = libs.versions.androidCompileSdkVersion.get().toInt()
 
     defaultConfig {
         multiDexEnabled = true
         vectorDrawables.useSupportLibrary = true
-        minSdk = 24
-        targetSdk = 34
+        minSdk = libs.versions.minSdkVersion.get().toInt()
+        targetSdk = libs.versions.targetSdkVersion.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
@@ -90,15 +90,11 @@ dependencies {
     ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
     implementation(libs.dagger.hilt.navigation.compose)
-<<<<<<< first_lost_need_improve
-    kapt(libs.dagger.hilt.compiler)
-=======
 //    kapt(libs.dagger.hilt.android.compiler)
 //    implementation(libs.dagger.hilt.core)
     ksp(libs.dagger.hilt.compiler)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
->>>>>>> merge/voice
     implementation(libs.java.inject)
     
     // Permissions
@@ -178,62 +174,9 @@ dependencies {
 
     implementation(project(":domain"))
 
-<<<<<<< first_lost_need_improve
-    // Kotlin
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.10")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
-
-    // AndroidX
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("androidx.activity:activity-compose:1.8.2")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
-    implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.7.0")
-    implementation("androidx.datastore:datastore-preferences:1.0.0")
-
-    // Material
-    implementation("com.google.android.material:material:1.10.0")
-
-    // Compose
-    val composeBom = platform("androidx.compose:compose-bom:2024.02.00")
-    implementation(composeBom)
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material:material")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.runtime:runtime")
-    implementation("androidx.compose.runtime:runtime-livedata")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-
-    // Navigation
-    implementation("androidx.navigation:navigation-compose:2.7.7")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
-
-    // Hilt
-    implementation("com.google.dagger:hilt-android:2.51")
-    kapt("com.google.dagger:hilt-android-compiler:2.51")
-    kapt("androidx.hilt:hilt-compiler:1.2.0")
-
-    // Coil
-    implementation("io.coil-kt:coil-compose:2.5.0")
-
-    // Testing
-    testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
-=======
     implementation(libs.material3.android)
 
     implementation(project(":rivekit"))
->>>>>>> merge/voice
 }
 
 ksp {
