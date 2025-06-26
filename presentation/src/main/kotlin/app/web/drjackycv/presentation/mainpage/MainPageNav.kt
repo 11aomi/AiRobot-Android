@@ -1,0 +1,177 @@
+package app.web.drjackycv.presentation.mainpage
+
+import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import app.web.drjackycv.presentation.sidebar.SidebarDestination
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import app.web.drjackycv.presentation.sidebar.SidebarScreen
+import app.web.drjackycv.presentation.chassis.ChassisDataView
+import app.web.drjackycv.presentation.chassis.ChassisControlRoute
+import app.web.drjackycv.presentation.chat.ChatDialog
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import app.web.drjackycv.presentation.sidebar.SettingsScreen
+import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
+import com.devbrackets.rive.sample.ImprovedDebouncedTest
+import com.devbrackets.rive.ui.theme.RiveSampleTheme
+import app.web.drjackycv.presentation.interaction.InteractionTestScreen
+import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
+import androidx.hilt.navigation.compose.hiltViewModel
+import app.web.drjackycv.presentation.animation.RiveAnimationController
+
+sealed class MainPageRoute(val route: String) {
+    object Home : MainPageRoute("home")
+    object Settings : MainPageRoute("settings")
+    object Tasks : MainPageRoute("tasks")
+    object SettingsPage : MainPageRoute("settings_page")
+    object TaskStatusPage : MainPageRoute("task_status_page")
+    object ChassisControl : MainPageRoute("chassis_control")
+    object InteractionTest : MainPageRoute("interaction_test")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainPageNavHost(navController: NavHostController) {
+    // 在 NavHost 级别获取 RiveAnimationController，确保所有页面使用同一个实例
+    val animationController: RiveAnimationController = hiltViewModel()
+    
+    val riveContent = remember(animationController) {
+        @Composable {
+            AdaptedRiveAnimation(
+                modifier = Modifier.fillMaxSize(),
+                animationController = animationController,
+                onStateChanged = { animationState ->
+                    android.util.Log.d("MainPageNav", "主页动画状态变化: $animationState")
+                }
+            )
+        }
+    }
+    
+    NavHost(navController = navController, startDestination = MainPageRoute.Home.route) {
+        composable(MainPageRoute.Home.route) {
+            EnhancedMainPageScreen(
+                sidebarContent = {
+                    SidebarScreen(
+                        onNavigate = { dest ->
+                            when (dest) {
+                                SidebarDestination.Home -> {
+                                    navController.navigate(MainPageRoute.Home.route) {
+                                        popUpTo(MainPageRoute.Home.route) { inclusive = true }
+                                    }
+                                }
+                                SidebarDestination.Settings -> navController.navigate(MainPageRoute.Settings.route)
+                                SidebarDestination.Tasks -> navController.navigate(MainPageRoute.Tasks.route)
+                                SidebarDestination.ChassisControl -> navController.navigate(MainPageRoute.ChassisControl.route)
+                                SidebarDestination.InteractionTest -> navController.navigate(MainPageRoute.InteractionTest.route)
+                            }
+                        }
+                    )
+                },
+                chassisContent = { ChassisDataView() },
+                chatContent = { ChatDialog() },
+                riveContent = riveContent,
+                animationController = animationController  // 传递 animationController
+            )
+        }
+        composable(MainPageRoute.Settings.route) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("设置") },
+                        navigationIcon = {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { paddingValues ->
+                SettingsScreen(modifier = Modifier.padding(paddingValues))
+            }
+        }
+        composable(MainPageRoute.Tasks.route) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("模式") },
+                        navigationIcon = {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { paddingValues ->
+                TaskStatusScreen(modifier = Modifier.padding(paddingValues))
+            }
+        }
+
+        composable(MainPageRoute.ChassisControl.route) {
+            ChassisControlRoute(
+                onBackClick = { 
+                    navController.navigate(MainPageRoute.Home.route) {
+                        popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                    }
+                }
+            )
+        }
+        
+        composable(MainPageRoute.InteractionTest.route) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("交互测试", color = Color.White) },
+                        navigationIcon = {
+                            IconButton(onClick = { 
+                                navController.navigate(MainPageRoute.Home.route) {
+                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                }
+                            }) {
+                                Icon(
+                                    painter = painterResource(id = android.R.drawable.ic_menu_revert),
+                                    contentDescription = "返回",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    )
+                }
+            ) { paddingValues ->
+                InteractionTestScreen(
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
+        }
+    }
+} 

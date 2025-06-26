@@ -4,13 +4,15 @@ plugins {
     id("com.android.library")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("androidx.navigation.safeargs.kotlin")
     id("com.google.dagger.hilt.android")
 
     id("dagger.hilt.android.plugin")
 
     alias(libs.plugins.compose.compiler)
+    id("com.google.devtools.ksp")
+    // 添加 Kotlin 序列化插件
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -30,8 +32,11 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
-        targetCompatibility = JavaVersion.VERSION_17
         sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
     }
     sourceSets {
         map { it.java.srcDir("src/${it.name}/kotlin") }
@@ -82,10 +87,18 @@ dependencies {
 
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
     implementation(libs.dagger.hilt.navigation.compose)
+<<<<<<< first_lost_need_improve
     kapt(libs.dagger.hilt.compiler)
+=======
+//    kapt(libs.dagger.hilt.android.compiler)
+//    implementation(libs.dagger.hilt.core)
+    ksp(libs.dagger.hilt.compiler)
+//    kapt(libs.dagger.hilt.android.compiler)
+//    kapt(libs.hilt.androidx.compiler)
+>>>>>>> merge/voice
     implementation(libs.java.inject)
     
     // Permissions
@@ -96,7 +109,7 @@ dependencies {
     //android
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)
-    implementation(libs.material)
+//    implementation(libs.material)
     implementation(libs.navigation.fragment.ktx)
     implementation(libs.navigation.ui.ktx)
     implementation(libs.paging.runtime.ktx)
@@ -108,6 +121,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.multidex)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.fragment.ktx)
     implementation(libs.recyclerview)
     implementation(libs.dataStore.preferences)
@@ -118,12 +132,12 @@ dependencies {
     implementation(libs.compose.foundation.layout)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.text)
-    implementation(libs.compose.material)
+//    implementation(libs.compose.material)
     implementation(libs.compose.runtime)
     implementation(libs.compose.runtime.livedata)
     implementation(libs.compose.paging)
     implementation(libs.compose.navigation)
-    implementation(libs.compose.material.icons.extended)
+//    implementation(libs.compose.material.icons.extended)
     implementation(libs.composeAnimationGraphics)
     implementation(libs.composeConstraintLayout)
     implementation(libs.accompanistPlaceholder)
@@ -133,7 +147,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.customview) //No more need for these two dependencies on Dolphin IDE: https://issuetracker.google.com/issues/227767363
     debugImplementation(libs.customview.poolingcontainer) //And this
-    implementation(libs.material.compose.theme.adapter)
+//    implementation(libs.material.compose.theme.adapter)
     implementation(libs.activity.compose)
     //reactive
     implementation(libs.rx.java.android)
@@ -153,9 +167,18 @@ dependencies {
     androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.espresso.core)
+    // DataStore
+    implementation(libs.androidx.datastore)
+
+    // Serialization
+    implementation(libs.kotlin.serialization)
+
+    // Markdown (如果需要)
+    implementation(libs.compose.markdown)
 
     implementation(project(":domain"))
 
+<<<<<<< first_lost_need_improve
     // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
@@ -206,8 +229,13 @@ dependencies {
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+=======
+    implementation(libs.material3.android)
+
+    implementation(project(":rivekit"))
+>>>>>>> merge/voice
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
 }

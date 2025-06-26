@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package app.web.drjackycv.presentation.products.productdetail
 
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
@@ -5,13 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.Icon
-import androidx.compose.material.IconButton
-import androidx.compose.material.Scaffold
-import androidx.compose.material.Text
-import androidx.compose.material.TopAppBar
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -28,6 +28,8 @@ import app.web.drjackycv.presentation.base.view.ErrorItemView
 import app.web.drjackycv.presentation.base.view.LoadingItemView
 import app.web.drjackycv.presentation.products.entity.BeerUI
 import coil.annotation.ExperimentalCoilApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 
 
 @ExperimentalCoilApi
@@ -62,7 +64,7 @@ fun ProductDetailView(
                 topBar = {
                     TopAppBar(
                         title = {
-                            Text(text = "${uiState.item?.name}")
+                            Text(text = "${uiState.item?.name}", style = MaterialTheme.typography.titleLarge)
                         },
                         navigationIcon = {
                             IconButton(onClick = onBackClick) {
@@ -97,7 +99,7 @@ fun ProductDetailView(
                 topBar = {
                     TopAppBar(
                         title = {
-                            Text(text = "")
+                            Text(text = "", style = MaterialTheme.typography.titleLarge)
                         },
                         navigationIcon = {
                             IconButton(onClick = onBackClick) {

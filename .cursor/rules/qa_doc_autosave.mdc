@@ -1,0 +1,18 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+description: |
+    1. For every Q&A request, automatically generate a markdown (.md) document that preserves the original question and answer sequence and details, with no omissions, for easy troubleshooting and traceability.
+    2. All documentation files must be saved in the project-level `craft` directory. If the directory does not exist, it should be created automatically.
+    3. Each document filename must include a timestamp (e.g., 20240607_1530) and should be as concise and descriptive as possible regarding the content topic.
+    4. The document body must include a unique request ID (such as a UUID or timestamp) for future search and reference.
+    5. Q&A content must be formatted in markdown, with clear structure and explicit separation between questions and answers.
+    6. For multiple requests, generate a separate document for each request to avoid overwriting.
+    7. The content of each document must not be arbitrarily deleted or merged; the full context of every request must be preserved. 
+
+globs:
+  - craft/*.md
+
+alwaysApply: true

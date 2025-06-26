@@ -3,20 +3,28 @@ package app.web.drjackycv.presentation.main
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material.FloatingActionButton
-import androidx.compose.material.Icon
-import androidx.compose.runtime.*
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.web.drjackycv.domain.extension.allowReads
@@ -34,6 +42,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import javax.inject.Inject
+import com.devbrackets.rive.components.ExampleAnimation
+import com.devbrackets.rive.components.ExampleAnimationType
+import com.devbrackets.rive.components.AnimationTrigger
+import androidx.compose.runtime.remember
+import com.devbrackets.rive.sample.SimpleExample
+import com.devbrackets.rive.ui.theme.RiveSampleTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.navigation.compose.rememberNavController
+import app.web.drjackycv.presentation.mainpage.MainPageNavHost
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import app.web.drjackycv.presentation.base.theme.BaseTheme
+import timber.log.Timber
 
 @ExperimentalCoilApi
 @ExperimentalComposeUiApi
@@ -51,23 +78,23 @@ class MainActivity : AppCompatActivity() {
     lateinit var dataStoreManager: DataStoreManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        try {
-            super.onCreate(savedInstanceState)
 
-            // 设置初始主题
-            setupInitialTheme()
+        val startTime = System.currentTimeMillis()
+        super.onCreate(savedInstanceState)
+        
+        // 启用全屏显示
+        enableFullScreen()
 
-            // 设置返回键处理
-            setupBackPress()
-
-            // 设置UI
-            setupContent()
-
-            // 监听主题变化
-            observeThemeChanges()
-        } catch (e: Exception) {
-            Timber.e(e, "onCreate发生错误")
-            throw e
+        setContent {
+            val navController = rememberNavController()
+            val darkMode by dataStoreManager.isDarkMode.collectAsState(initial = true)
+            BaseTheme(darkTheme = darkMode) {
+                Surface {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MainPageNavHost(navController = navController)
+                    }
+                }
+            }
         }
     }
 
@@ -93,6 +120,41 @@ class MainActivity : AppCompatActivity() {
                 finish()
             }
         })
+        
+        // 记录启动耗时
+        val endTime = System.currentTimeMillis()
+        Timber.d("Activity创建耗时: ${endTime - startTime}ms")
+    }
+
+    private fun enableFullScreen() {
+        // 启用edge-to-edge显示
+        enableEdgeToEdge()
+        
+        // 隐藏状态栏和导航栏
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
+        
+        windowInsetsController.apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        
+        // 保持屏幕常亮
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 确保从后台返回时保持全屏模式
+        enableFullScreen()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            // 当窗口获得焦点时重新启用全屏模式
+            enableFullScreen()
+        }
     }
 
     private fun setupContent() {

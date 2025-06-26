@@ -1,10 +1,19 @@
 package app.web.drjackycv.presentation.products.choose
 
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+<<<<<<< first_lost_need_improve
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.Button
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
+=======
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+>>>>>>> merge/voice
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -17,6 +26,7 @@ import androidx.constraintlayout.compose.ConstraintLayout
 import app.web.drjackycv.presentation.base.view.ChooseArrowAnimation
 import coil.annotation.ExperimentalCoilApi
 import java.io.Serializable
+import androidx.compose.material3.MaterialTheme
 
 @ExperimentalCoilApi
 @ExperimentalComposeUiApi
@@ -73,9 +83,9 @@ fun ChooseView(
                     onClick = { navigateToProductsList(ChoosePathType.RX) }
                 ) {
                     Text(
-                        text = "RxJava",
+                        text = "RxJava hello",
                         modifier = Modifier.padding(4.dp),
-                        style = TextStyle(fontSize = 11.sp)
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
                 Button(
@@ -92,7 +102,7 @@ fun ChooseView(
                     Text(
                         text = "Coroutines",
                         modifier = Modifier.padding(4.dp),
-                        style = TextStyle(fontSize = 11.sp)
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
                 Button(

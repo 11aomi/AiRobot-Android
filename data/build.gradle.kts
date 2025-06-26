@@ -2,8 +2,10 @@ plugins {
     id("com.android.library")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("com.google.dagger.hilt.android")
+    id("com.google.devtools.ksp")
+    // 添加 Kotlin 序列化插件
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -90,9 +92,9 @@ dependencies {
     implementation(libs.multidex)
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
-    kapt(libs.dagger.hilt.compiler)
+    ksp(libs.dagger.hilt.compiler)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
 //    implementation(libs.dagger.hilt.core)
@@ -109,11 +111,50 @@ dependencies {
     //other
     implementation(libs.timber)
     implementation(libs.material)
+    //datastore
+    implementation(libs.dataStore.preferences)
+    implementation(libs.coroutines.android)
+    //serialization
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.2")
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
-    testImplementation(libs.mockito.inline)
     testImplementation(libs.mockito.kotlin)
+    testImplementation("org.mockito:mockito-core:5.6.0")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.6.0")
+    testImplementation("org.mockito.kotlin:mockito-kotlin:5.1.0") // 使用 mockito-kotlin 而不是 nhaarman 的版本
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.room.testing)
+    // Android测试依赖
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.rules)
+    androidTestImplementation(libs.test.core)
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.espresso.core)
+    // Ktor
+    implementation(libs.ktor.core)
+    implementation(libs.ktor.engine)
+    implementation(libs.ktor.content.negotiation)
+    implementation(libs.ktor.logging)
+    implementation(libs.ktor.serialization)
+
+    // OpenAI
+    implementation(libs.openai)
+
+    // Gemini
+    implementation(libs.gemini)
+
+    // Serialization
+    implementation(libs.kotlin.serialization)
+
+    // DataStore
+    implementation(libs.androidx.datastore)
+
+    // Room
+    implementation(libs.room)
+    ksp(libs.room.compiler)
+    implementation(libs.room.ktx)
 
 
     implementation("com.google.android.gms:play-services-location:21.0.1")
@@ -144,6 +185,7 @@ dependencies {
     kapt("androidx.hilt:hilt-compiler:1.2.0")
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

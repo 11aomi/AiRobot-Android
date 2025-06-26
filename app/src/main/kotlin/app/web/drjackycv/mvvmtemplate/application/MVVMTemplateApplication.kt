@@ -9,6 +9,7 @@ import androidx.multidex.MultiDex
 import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.mvvmtemplate.BuildConfig
 import app.web.drjackycv.presentation.datastore.DataStoreManager
+import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,12 +18,23 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 
 @HiltAndroidApp
 class MVVMTemplateApplication : MultiDexApplication() {
 
     @Inject
     lateinit var dataStoreManager: DataStoreManager
+    
+    @Inject
+    lateinit var apiConfigurationInitializer: ApiConfigurationInitializer
+
+    // 应用级协程作用域
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // 定义一个应用级别的协程作用域，使用SupervisorJob和主线程调度器
     // - private: 私有属性，仅在当前类中可见
@@ -49,6 +61,7 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     override fun onCreate() {
+<<<<<<< first_lost_need_improve
         super.onCreate()
 
         // 初始化日志工具
@@ -130,15 +143,33 @@ class MVVMTemplateApplication : MultiDexApplication() {
         } catch (e: Exception) {
             Timber.e(e, "加载本地库时发生异常: ${e.message}")
         }
+=======
+        // 首先设置StrictMode（如果是Debug模式）
+        setupStrictMode()
+        
+        super.onCreate()
+        
+        // 初始化必要的组件
+        initTimber()
+        
+        // 异步初始化非关键组件
+        initializeAsync()
+>>>>>>> merge/voice
     }
 
     private fun setupStrictMode() {
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 ThreadPolicy.Builder()
+<<<<<<< first_lost_need_improve
                     .detectNetwork()
                     .permitDiskReads()
                     .permitDiskWrites()
+=======
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+>>>>>>> merge/voice
                     .penaltyLog()
                     .build()
             )
@@ -153,6 +184,7 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
     }
 
+<<<<<<< first_lost_need_improve
     private fun initializeComponents() {
         appScope.launch(Dispatchers.IO) {
             try {
@@ -167,11 +199,37 @@ class MVVMTemplateApplication : MultiDexApplication() {
             } catch (e: Exception) {
                 Timber.e(e, "组件预热失败")
             }
+=======
+    private fun initTimber() {
+        if (BuildConfig.DEBUG) {
+            Timber.plant(Timber.DebugTree())
+        }
+    }
+
+    private fun initializeAsync() {
+        applicationScope.launch {
+            // 在这里可以进行一些异步初始化工作
+            // 例如：预加载一些配置、初始化第三方SDK等
+            
+            // 初始化API配置
+            Timber.d("开始初始化API配置...")
+            apiConfigurationInitializer.initializeApiConfigurations()
+            
+            Timber.d("异步初始化完成")
+>>>>>>> merge/voice
         }
     }
 
     override fun onTerminate() {
+<<<<<<< first_lost_need_improve
         appScope.cancel()
         super.onTerminate()
     }
 }
+=======
+        super.onTerminate()
+        // 取消应用级协程作用域
+        applicationScope.cancel()
+    }
+}
+>>>>>>> merge/voice

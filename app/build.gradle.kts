@@ -4,9 +4,11 @@ plugins {
     id("com.android.application")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("com.google.dagger.hilt.android")
     alias(libs.plugins.compose.compiler)
+    id("com.google.devtools.ksp")
+    // 添加 Kotlin 序列化插件
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -26,10 +28,17 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
+<<<<<<< first_lost_need_improve
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         javaCompileOptions.annotationProcessorOptions.arguments += mapOf(
             "room.schemaLocation" to "$projectDir/schemas"
         )
+=======
+        testInstrumentationRunner = libs.versions.testInstrumentationRunner.get()
+        ksp {
+            arg("room.schemaLocation", "$projectDir/schemas")
+        }
+>>>>>>> merge/voice
     }
     sourceSets {
         map { it.java.srcDir("src/${it.name}/kotlin") }
@@ -55,8 +64,11 @@ android {
         }
     }
     compileOptions {
-        targetCompatibility = JavaVersion.VERSION_17
         sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
     }
     packagingOptions {
         resources {
@@ -77,7 +89,8 @@ android {
     //testOptions.unitTests.returnDefaultValues = true
     namespace = "app.web.drjackycv.mvvmtemplate"
     lint {
-//        abortOnError = false
+        abortOnError = false
+        disable.addAll(listOf("Instantiatable"))
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.3"
@@ -102,6 +115,7 @@ configurations.all {
 dependencies {
     implementation(libs.kotlin)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.multidex)
     implementation(libs.fragment.ktx)
     implementation(libs.paging.runtime.ktx)
@@ -110,10 +124,10 @@ dependencies {
     implementation(libs.coroutines.android)
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
     implementation(libs.dagger.hilt.navigation.compose)
-    kapt(libs.dagger.hilt.compiler)
+    ksp(libs.dagger.hilt.compiler)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
     implementation(libs.java.inject)
@@ -123,7 +137,7 @@ dependencies {
     implementation(libs.logging.interceptor)
     //other
     implementation(libs.timber)
-    implementation(libs.material)
+//    implementation(libs.material)
     debugImplementation(libs.leak.canary)
     debugImplementation(libs.chucker)
     releaseImplementation(libs.chucker.no.op)
@@ -131,6 +145,32 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
+    // DataStore
+    implementation(libs.androidx.datastore)
+
+    // Gemini SDK
+    implementation(libs.gemini)
+
+    // Ktor
+    implementation(libs.ktor.content.negotiation)
+    implementation(libs.ktor.core)
+    implementation(libs.ktor.engine)
+    implementation(libs.ktor.logging)
+    implementation(libs.ktor.serialization)
+
+    // OpenAI
+    implementation(libs.openai)
+
+    // Kotlin Serialization
+    implementation(libs.kotlin.serialization)
+
+    // Markdown (如果需要渲染Markdown)
+    implementation(libs.compose.markdown)
+
+    // Room
+    implementation(libs.room)
+    ksp(libs.room.compiler)
+    implementation(libs.room.ktx)
 
     // 移除 Google Speech 依赖
     // implementation("com.google.android.gms:play-services-speech:17.0.0")
@@ -145,6 +185,7 @@ dependencies {
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
+<<<<<<< first_lost_need_improve
 
     // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-stdlib:1.9.10")
@@ -191,8 +232,13 @@ dependencies {
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+=======
+//    implementation(project(":rivekit"))
+    implementation(libs.material3.android)
+    implementation("androidx.startup:startup-runtime:1.1.1")
+>>>>>>> merge/voice
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
 }

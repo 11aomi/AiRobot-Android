@@ -11,7 +11,10 @@ plugins {
     alias(libs.plugins.dependencyAnalysis) apply false
     alias(libs.plugins.sonatypeScanGradle) apply false
     alias(libs.plugins.compose.compiler) apply false
-    id("com.google.dagger.hilt.android") version "2.51" apply false
+    // 添加序列化插件（注意命名格式）
+    id("org.jetbrains.kotlin.plugin.serialization") version libs.versions.kotlinVersion.get() apply false
+    id("com.google.dagger.hilt.android") version "2.51.1" apply false
+    alias(libs.plugins.ksp) apply false
 }
 
 buildscript {
