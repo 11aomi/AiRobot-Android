@@ -39,5 +39,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
-    implementation("app.rive:rive-android:9.3.0")
+    implementation("app.rive:rive-android:10.2.0")
 }
