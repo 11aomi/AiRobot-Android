@@ -4,10 +4,12 @@ plugins {
     id("com.android.library")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("androidx.navigation.safeargs.kotlin")
     id("com.google.dagger.hilt.android")
     alias(libs.plugins.compose.compiler)
+    id("com.google.devtools.ksp")
+    // 添加 Kotlin 序列化插件
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -67,12 +69,12 @@ dependencies {
 
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
     implementation(libs.dagger.hilt.navigation.compose)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    implementation(libs.dagger.hilt.core)
-    kapt(libs.dagger.hilt.compiler)
+    ksp(libs.dagger.hilt.compiler)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
     implementation(libs.java.inject)
@@ -93,6 +95,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.multidex)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.fragment.ktx)
     implementation(libs.recyclerview)
     implementation(libs.dataStore.preferences)
@@ -138,6 +141,14 @@ dependencies {
     androidTestImplementation(libs.test.core)
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.espresso.core)
+    // DataStore
+    implementation(libs.androidx.datastore)
+
+    // Serialization
+    implementation(libs.kotlin.serialization)
+
+    // Markdown (如果需要)
+    implementation(libs.compose.markdown)
 
     implementation(project(":domain"))
 
@@ -146,6 +157,6 @@ dependencies {
     implementation(project(":rivekit"))
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
 }

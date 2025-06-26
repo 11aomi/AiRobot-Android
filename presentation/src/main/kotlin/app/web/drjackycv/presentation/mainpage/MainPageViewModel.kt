@@ -20,6 +20,7 @@ import app.web.drjackycv.presentation.animation.AnimationQueueItem
 import app.web.drjackycv.presentation.animation.AnimationPriority
 import app.web.drjackycv.presentation.animation.RiveAnimationType
 import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
+import app.web.drjackycv.presentation.chat.ChatViewModel
 
 // 全局交互类型
 enum class InteractionType {
@@ -82,6 +83,9 @@ class MainPageViewModel @Inject constructor (
     
     private val _mainPageState = MutableStateFlow(MainPageState())
     val mainPageState: StateFlow<MainPageState> = _mainPageState.asStateFlow()
+    
+    // 暴露ViewModelBridge的初始化状态
+    val isViewModelBridgeInitialized: StateFlow<Boolean> = viewModelBridge.isInitialized
     
     // 整合协调器状态、子ViewModel状态和设置状态
     val combinedState = combine(
@@ -164,6 +168,7 @@ class MainPageViewModel @Inject constructor (
                 // 如果蓝牙连接成功，发送欢迎消息
                 Log.d("MainPageViewModel", "蓝牙状态变化: $bluetoothConnected ,  main page state: ${_mainPageState.value.robotState.connectionStatus}, connection status: ${ConnectionStatus.CONNECTED}" )
                 if (bluetoothConnected && _mainPageState.value.robotState.connectionStatus != ConnectionStatus.CONNECTING) {
+                    Log.d("MainPageViewModel", ">>><<<>>><<<>>><<< 蓝牙连接成功，发送欢迎消息")
                     sendChatMessage("蓝牙连接成功，机器人已就绪！", false)
                     triggerAnimation(RiveAnimationType.Success)
                 }
@@ -195,6 +200,8 @@ class MainPageViewModel @Inject constructor (
             )
         )
         
+        Log.d("MainPageViewModel", "语音交互: $voiceInput")
+        
         // 通过Bridge执行完整的语音交互流程
         viewModelBridge.executeVoiceInteraction(voiceInput)
         
@@ -202,6 +209,23 @@ class MainPageViewModel @Inject constructor (
         robotCoordinator.executeCommand(
             RobotCommand.SendChatMessage(voiceInput, true)
         )
+        
+        // 根据语音内容触发相应动画
+//        when {
+//            voiceInput.contains("你好") || voiceInput.contains("hello") -> {
+//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//            }
+//            voiceInput.contains("成功") || voiceInput.contains("好的") -> {
+//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//            }
+//            voiceInput.contains("失败") || voiceInput.contains("错误") -> {
+//                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+//            }
+//            else -> {
+//                // 默认监听动画
+//                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+//            }
+//        }
     }
     
     // 处理触摸交互
@@ -215,19 +239,31 @@ class MainPageViewModel @Inject constructor (
 
         Log.d("MainPageViewModel", "触摸交互: $touchPoint")
         
-        // 根据触摸位置执行不同操作
+        // 根据触摸位置执行不同操作，直接触发动画
         when (touchPoint.lowercase()) {
             "head" -> {
                 viewModelBridge.triggerGreeting()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("greeting"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
             }
             "chest" -> {
                 viewModelBridge.triggerSuccess()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("success"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+            }
+            "screen" -> {
+                // 屏幕其他区域的点击 - 添加这个处理
+                Log.d("MainPageViewModel", "屏幕点击 - 触发问候动画")
+                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+                sendChatMessage("你好！点击了屏幕", false)
             }
             else -> {
                 viewModelBridge.triggerHandsUp()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
+                // 直接触发Rive动画
+                triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
             }
         }
     }
@@ -343,7 +379,12 @@ class MainPageViewModel @Inject constructor (
      * 获取聊天消息列表
      */
     fun getChatMessages(): List<ChatMessage> {
-        return viewModelBridge.getChatMessages()
+        val messages = viewModelBridge.getChatMessages()
+        Log.d("MainPageViewModel", "getChatMessages() 被调用，返回消息数: ${messages.size}")
+        messages.forEachIndexed { index, message ->
+            Log.d("MainPageViewModel", "  消息[$index]: ${message.content} (来自用户: ${message.isFromUser})")
+        }
+        return messages
     }
     
     /**
@@ -379,6 +420,8 @@ class MainPageViewModel @Inject constructor (
      * 发送聊天消息
      */
     fun sendChatMessage(message: String, isFromUser: Boolean = true) {
+        Log.d("MainPageViewModel", "sendChatMessage() 被调用 - 消息: '$message', 来自用户: $isFromUser")
+        
         if (isFromUser) {
             viewModelBridge.sendUserMessage(message)
         } else {
@@ -390,6 +433,16 @@ class MainPageViewModel @Inject constructor (
                 )
             )
         }
+        
+        Log.d("MainPageViewModel", "聊天消息已添加到Bridge")
+        
+        // 记录交互事件
+        recordInteraction(
+            InteractionEvent(
+                type = if (isFromUser) InteractionType.VOICE else InteractionType.SYSTEM,
+                description = message
+            )
+        )
     }
     
     /**
@@ -424,13 +477,39 @@ class MainPageViewModel @Inject constructor (
      * 触发特定动画
      */
     fun triggerAnimation(animationType: RiveAnimationType, priority: AnimationPriority = AnimationPriority.NORMAL) {
-        Log.d(">>>>>>>>>>>> MainPageViewModel", "触发动画: $animationType, 优先级: $priority")
+        Log.d("MainPageViewModel", "触发动画: $animationType, 优先级: $priority")
         viewModelBridge.queueAnimation(
             AnimationQueueItem(
                 animationType = animationType,
                 priority = priority
             )
         )
+    }
+    
+    /**
+     * 测试动画序列 - 用于验证动画是否工作
+     */
+    fun testAnimationSequence() {
+        Log.d("MainPageViewModel", "开始测试动画序列")
+        
+        viewModelScope.launch {
+            // 依次触发不同动画，每个间隔2秒
+            triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+            delay(2000)
+
+            triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+            delay(2000)
+            
+            triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+            
+            Log.d("MainPageViewModel", "动画序列测试完成")
+        }
     }
     
     /**
@@ -458,14 +537,14 @@ class MainPageViewModel @Inject constructor (
             )
             
             try {
-                // 通过设置用例连接蓝牙
-                settingsUseCase.setBluetoothConnected(true)
-                
                 sendChatMessage("正在连接蓝牙设备...", false)
                 
                 // 模拟连接过程
                 delay(2000)
-                
+
+                // 通过设置用例连接蓝牙
+                settingsUseCase.setBluetoothConnected(true)
+
                 Log.d("MainPageViewModel", "蓝牙连接成功")
                 
             } catch (e: Exception) {
@@ -510,5 +589,13 @@ class MainPageViewModel @Inject constructor (
         } else {
             connectBluetooth()
         }
+    }
+    
+    /**
+     * 获取ChatViewModel实例用于状态监听
+     */
+    fun getChatViewModel(): ChatViewModel {
+        Log.d("MainPageViewModel", "getChatViewModel() 被调用")
+        return viewModelBridge.getChatViewModel()
     }
 } 

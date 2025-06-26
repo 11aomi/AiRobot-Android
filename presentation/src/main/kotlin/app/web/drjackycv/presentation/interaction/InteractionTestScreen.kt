@@ -1,5 +1,6 @@
 package app.web.drjackycv.presentation.interaction
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,12 +21,18 @@ import app.web.drjackycv.presentation.mainpage.RobotMode
 import app.web.drjackycv.presentation.animation.RiveAnimationController
 import app.web.drjackycv.presentation.animation.ReactionTrigger
 import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
+import app.web.drjackycv.presentation.chat.ChatViewModel
+import app.web.drjackycv.presentation.chat.ChatDialog
+import app.web.drjackycv.presentation.chat.ChatTestInterface
+import app.web.drjackycv.presentation.chat.ChatStateMonitor
+import app.web.drjackycv.domain.chat.entity.ApiType
 
 @Composable
 fun InteractionTestScreen(
     modifier: Modifier = Modifier,
     mainViewModel: MainPageViewModel = hiltViewModel(),
-    animationController: RiveAnimationController = hiltViewModel()
+    animationController: RiveAnimationController = hiltViewModel(),
+    chatViewModel: ChatViewModel = hiltViewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? androidx.activity.ComponentActivity
@@ -59,6 +66,11 @@ fun InteractionTestScreen(
         RobotStatusCard(
             robotState = mainPageState.robotState,
             debugInfo = mainPageState.debugInfo
+        )
+        
+        // LLM聊天测试卡片 - 新增
+        LLMChatTestCard(
+            chatViewModel = chatViewModel
         )
         
         // 动画控制区域
@@ -106,6 +118,178 @@ fun InteractionTestScreen(
                     // 可以在这里处理动画状态变化
                 }
             )
+        }
+    }
+}
+
+/**
+ * LLM聊天测试卡片
+ */
+@Composable
+fun LLMChatTestCard(
+    chatViewModel: ChatViewModel,
+    modifier: Modifier = Modifier
+) {
+    val chatState by chatViewModel.chatState.collectAsStateWithLifecycle()
+    var isExpanded by remember { mutableStateOf(false) }
+    
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2D2D2D))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 标题和展开按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "LLM聊天测试",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                
+                Button(
+                    onClick = { isExpanded = !isExpanded }
+                ) {
+                    Text(if (isExpanded) "收起" else "展开")
+                }
+            }
+            
+            // 状态信息
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                StatusItem("消息数", "${chatState.messages.size}")
+                StatusItem("状态", when {
+                    chatState.isProcessing -> "处理中"
+                    chatState.isStreaming -> "流式接收"
+                    chatState.isTyping -> "输入中"
+                    else -> "空闲"
+                })
+            }
+            
+            // 快捷测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { chatViewModel.sendUserMessage("你好，请介绍一下自己") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("问候测试", fontSize = 12.sp)
+                }
+                
+                Button(
+                    onClick = { chatViewModel.sendUserMessage("请给我讲个短故事") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("故事测试", fontSize = 12.sp)
+                }
+                
+                Button(
+                    onClick = { chatViewModel.clearMessages() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("清空对话", fontSize = 12.sp)
+                }
+            }
+            
+            // AI提供商测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf(ApiType.DEEPSEEK, ApiType.OPENAI, ApiType.GOOGLE, ApiType.ANTHROPIC).forEach { provider ->
+                    val isDefault = provider == ApiType.DEEPSEEK
+                    Button(
+                        onClick = { 
+                            chatViewModel.sendUserMessageWithProvider("测试${provider.name}的响应", provider)
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = when(provider) {
+                                ApiType.DEEPSEEK -> Color(0xFF1E3A8A)  // 深蓝色，放在第一位
+                                ApiType.OPENAI -> Color(0xFF10A37F)
+                                ApiType.GOOGLE -> Color(0xFF4285F4)
+                                ApiType.ANTHROPIC -> Color(0xFFE94B3C)
+                                else -> MaterialTheme.colorScheme.primary
+                            }
+                        ),
+                        border = if (isDefault) BorderStroke(2.dp, Color.Yellow) else null // 默认提供商添加黄色边框
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = provider.name,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                            if (isDefault) {
+                                Text(
+                                    text = "默认",
+                                    fontSize = 8.sp,
+                                    color = Color.Yellow
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 展开的聊天界面
+            if (isExpanded) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // 聊天对话框（紧凑版）
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+                    ) {
+                        ChatDialog(
+                            modifier = Modifier.padding(8.dp)
+                        )
+                    }
+                    
+                    // 输入测试区域
+                    ChatTestInterface(
+                        chatViewModel = chatViewModel,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    
+                    // 状态监控（可折叠）
+                    var showMonitor by remember { mutableStateOf(false) }
+                    
+                    Button(
+                        onClick = { showMonitor = !showMonitor },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("${if (showMonitor) "隐藏" else "显示"}状态监控")
+                    }
+                    
+                    if (showMonitor) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+                        ) {
+                            ChatStateMonitor(
+                                chatViewModel = chatViewModel,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

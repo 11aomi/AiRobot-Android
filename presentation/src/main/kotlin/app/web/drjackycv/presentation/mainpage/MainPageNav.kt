@@ -30,6 +30,9 @@ import app.web.drjackycv.presentation.sidebar.TaskStatusScreen
 import com.devbrackets.rive.sample.ImprovedDebouncedTest
 import com.devbrackets.rive.ui.theme.RiveSampleTheme
 import app.web.drjackycv.presentation.interaction.InteractionTestScreen
+import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
+import androidx.hilt.navigation.compose.hiltViewModel
+import app.web.drjackycv.presentation.animation.RiveAnimationController
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -44,11 +47,18 @@ sealed class MainPageRoute(val route: String) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainPageNavHost(navController: NavHostController) {
-    val riveContent = remember {
+    // 在 NavHost 级别获取 RiveAnimationController，确保所有页面使用同一个实例
+    val animationController: RiveAnimationController = hiltViewModel()
+    
+    val riveContent = remember(animationController) {
         @Composable {
-            RiveSampleTheme {
-                ImprovedDebouncedTest()
-            }
+            AdaptedRiveAnimation(
+                modifier = Modifier.fillMaxSize(),
+                animationController = animationController,
+                onStateChanged = { animationState ->
+                    android.util.Log.d("MainPageNav", "主页动画状态变化: $animationState")
+                }
+            )
         }
     }
     
@@ -74,7 +84,8 @@ fun MainPageNavHost(navController: NavHostController) {
                 },
                 chassisContent = { ChassisDataView() },
                 chatContent = { ChatDialog() },
-                riveContent = riveContent
+                riveContent = riveContent,
+                animationController = animationController  // 传递 animationController
             )
         }
         composable(MainPageRoute.Settings.route) {

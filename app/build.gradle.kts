@@ -4,9 +4,11 @@ plugins {
     id("com.android.application")
     kotlin("android")
     id("kotlin-parcelize")
-    kotlin("kapt")
     id("com.google.dagger.hilt.android")
     alias(libs.plugins.compose.compiler)
+    id("com.google.devtools.ksp")
+    // 添加 Kotlin 序列化插件
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
@@ -24,9 +26,9 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = libs.versions.testInstrumentationRunner.get()
-        javaCompileOptions.annotationProcessorOptions.arguments += mapOf(
-            "room.schemaLocation" to "$projectDir/schemas"
-        )
+        ksp {
+            arg("room.schemaLocation", "$projectDir/schemas")
+        }
     }
     sourceSets {
         map { it.java.srcDir("src/${it.name}/kotlin") }
@@ -80,6 +82,7 @@ tasks.withType<KotlinCompile> {
 dependencies {
     implementation(libs.kotlin)
     implementation(libs.android.core.ktx)
+    implementation(libs.android.core)
     implementation(libs.multidex)
     implementation(libs.fragment.ktx)
     implementation(libs.paging.runtime.ktx)
@@ -88,10 +91,10 @@ dependencies {
     implementation(libs.coroutines.android)
     //dependency injection
     implementation(libs.dagger)
-    kapt(libs.dagger.compiler)
+    ksp(libs.dagger.compiler)
     implementation(libs.dagger.hilt.android)
     implementation(libs.dagger.hilt.navigation.compose)
-    kapt(libs.dagger.hilt.compiler)
+    ksp(libs.dagger.hilt.compiler)
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
     implementation(libs.java.inject)
@@ -109,6 +112,32 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.espresso.core)
+    // DataStore
+    implementation(libs.androidx.datastore)
+
+    // Gemini SDK
+    implementation(libs.gemini)
+
+    // Ktor
+    implementation(libs.ktor.content.negotiation)
+    implementation(libs.ktor.core)
+    implementation(libs.ktor.engine)
+    implementation(libs.ktor.logging)
+    implementation(libs.ktor.serialization)
+
+    // OpenAI
+    implementation(libs.openai)
+
+    // Kotlin Serialization
+    implementation(libs.kotlin.serialization)
+
+    // Markdown (如果需要渲染Markdown)
+    implementation(libs.compose.markdown)
+
+    // Room
+    implementation(libs.room)
+    ksp(libs.room.compiler)
+    implementation(libs.room.ktx)
 
     implementation(project(":presentation"))
     implementation(project(":data"))
@@ -118,6 +147,6 @@ dependencies {
     implementation("androidx.startup:startup-runtime:1.1.1")
 }
 
-kapt {
-    correctErrorTypes = true
+ksp {
+    arg("correctErrorTypes", "true")
 }
