@@ -1,13 +1,21 @@
 package app.web.drjackycv.presentation.products.choose
 
 import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+<<<<<<< first_lost_need_improve
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.Button
+import androidx.compose.material.Scaffold
+import androidx.compose.material.Text
+=======
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
+>>>>>>> merge/voice
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
@@ -20,7 +28,6 @@ import coil.annotation.ExperimentalCoilApi
 import java.io.Serializable
 import androidx.compose.material3.MaterialTheme
 
-
 @ExperimentalCoilApi
 @ExperimentalComposeUiApi
 @ExperimentalAnimationGraphicsApi
@@ -29,11 +36,13 @@ fun ChooseRoute(
     themeFAB: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     navigateToProductsList: (ChoosePathType) -> Unit,
+    navigateToVoice: () -> Unit = {}
 ) {
     ChooseView(
         themeFAB = themeFAB,
         modifier = modifier,
         navigateToProductsList = navigateToProductsList,
+        navigateToVoice = navigateToVoice
     )
 }
 
@@ -42,15 +51,17 @@ fun ChooseView(
     themeFAB: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     navigateToProductsList: (ChoosePathType) -> Unit,
+    navigateToVoice: () -> Unit = {}
 ) {
     Scaffold(
-        floatingActionButton = themeFAB, content = { padding ->
+        floatingActionButton = themeFAB,
+        content = { padding ->
             ConstraintLayout(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                val (chooseAnimation, rxButton, coroutineButton) = createRefs()
+                val (chooseAnimation, rxButton, coroutineButton, voiceButton) = createRefs()
 
                 ChooseArrowAnimation(
                     modifier = Modifier
@@ -94,6 +105,22 @@ fun ChooseView(
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
+                Button(
+                    modifier = Modifier
+                        .requiredWidth(100.dp)
+                        .constrainAs(voiceButton) {
+                            start.linkTo(parent.start, margin = 20.dp)
+                            end.linkTo(parent.end, margin = 20.dp)
+                            top.linkTo(coroutineButton.bottom, margin = 20.dp)
+                        },
+                    onClick = navigateToVoice
+                ) {
+                    Text(
+                        text = "语音助手",
+                        modifier = Modifier.padding(4.dp),
+                        style = TextStyle(fontSize = 11.sp)
+                    )
+                }
             }
         },
         modifier = modifier
@@ -128,8 +155,16 @@ enum class ChoosePathType : Serializable {
     RX
 }
 
+@ExperimentalCoilApi
+@ExperimentalComposeUiApi
+@ExperimentalAnimationGraphicsApi
 @Preview
 @Composable
 private fun ChooseViewPreview() {
-    ChooseView(themeFAB = {}, modifier = Modifier) { ChoosePathType.COROUTINE }
+    ChooseView(
+        themeFAB = {},
+        modifier = Modifier,
+        navigateToProductsList = { /* Preview不需要实际导航 */ },
+        navigateToVoice = { /* Preview不需要实际导航 */ }
+    )
 }

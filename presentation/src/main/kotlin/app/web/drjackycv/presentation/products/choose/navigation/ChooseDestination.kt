@@ -23,11 +23,13 @@ object ChooseDestination : MyNavigationDestination {
 fun NavGraphBuilder.chooseGraph(
     themeFAB: @Composable () -> Unit,
     navigateToProductsList: (ChoosePathType) -> Unit,
+    navigateToVoice: () -> Unit
 ) {
     composable(route = ChooseDestination.route) {
         ChooseRoute(
             themeFAB = themeFAB,
             navigateToProductsList = navigateToProductsList,
+            navigateToVoice = navigateToVoice
         )
     }
 }

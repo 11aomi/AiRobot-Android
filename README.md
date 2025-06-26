@@ -78,6 +78,105 @@ button to create a new repo starting from this template.
 - ~~Migrate from RxJava 2 to RxJava 3. To see changes, click [here](https://github.com/Drjacky/MVVMTemplate/pull/11).~~
 - ~~Add Custom Rx Adapter for Network Response Handling. To see changes, click [here](https://github.com/Drjacky/MVVMTemplate/pull/13/files).~~
 
+## Voice Assistant Feature 🎤
+
+### Overview
+The Voice Assistant feature allows users to interact with the application through voice commands. This implementation follows Clean Architecture principles and is fully integrated with the app's navigation system.
+
+### Features
+- Voice command recognition
+- Real-time voice feedback
+- Permission handling (RECORD_AUDIO, INTERNET)
+- UI state management with visual feedback
+- Seamless navigation integration
+
+### Setup Requirements
+1. Required Permissions (already added in AndroidManifest.xml):
+   ```xml
+   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+   <uses-permission android:name="android.permission.INTERNET" />
+   ```
+
+2. ViewBinding is enabled in presentation/build.gradle.kts:
+   ```kotlin
+   android {
+       buildFeatures {
+           viewBinding = true
+       }
+   }
+   ```
+
+### How to Use
+
+1. **Navigation**
+   - Access the voice assistant through the navigation graph
+   - The feature is accessible via the `VoiceAssistantFragment`
+
+2. **Usage Flow**
+   - Click the microphone button to start voice recognition
+   - Speak your command
+   - The UI will show the current state (listening, processing, etc.)
+   - Results will be displayed on screen
+
+3. **Implementation in Your Activity/Fragment**
+   ```kotlin
+   // Navigate to Voice Assistant
+   findNavController().navigate(R.id.action_to_voiceAssistantFragment)
+   ```
+
+4. **States and Feedback**
+   The voice assistant provides visual feedback for different states:
+   - Idle: Ready to start
+   - Listening: Actively recording voice
+   - Processing: Analyzing voice input
+   - Result: Showing recognition results
+   - Error: Displaying error messages
+
+5. **Permissions**
+   The feature automatically handles runtime permissions for:
+   - RECORD_AUDIO permission
+   - All necessary permission requests are handled internally
+
+### Error Handling
+- Permission denied scenarios are handled gracefully
+- Network connectivity issues are reported to the user
+- Recognition errors are displayed with appropriate messages
+
+### Best Practices
+1. Always test voice recognition in a quiet environment
+2. Provide clear voice commands
+3. Check for permission status before accessing the feature
+4. Handle configuration changes appropriately
+
+### Customization
+You can customize the voice assistant by:
+1. Modifying the UI in `fragment_voice_assistant.xml`
+2. Adjusting recognition parameters in `VoiceAssistantFragment`
+3. Adding custom voice commands and responses
+
+### Technical Details
+- Built using Clean Architecture principles
+- Implements ViewBinding for view access
+- Uses Android's built-in speech recognition
+- Handles lifecycle events appropriately
+- Integrated with navigation component
+
+### Troubleshooting
+1. **Permission Issues**
+   - Ensure all required permissions are granted
+   - Check AndroidManifest.xml for proper permission declarations
+
+2. **Recognition Problems**
+   - Verify internet connectivity
+   - Check microphone access
+   - Ensure proper audio input setup
+
+3. **Navigation Issues**
+   - Verify nav_graph.xml configuration
+   - Check fragment declaration in navigation graph
+
+For any additional issues or feature requests, please create an issue in the repository.
+
 ## CI 🏭
 
 This template is using [**GitHub Actions**](https://github.com/Drjacky/MVVMTemplate/actions) as CI.

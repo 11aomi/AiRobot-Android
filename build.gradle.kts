@@ -4,7 +4,7 @@ import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 
 plugins {
 //    alias(libs.plugins.android.application) apply false
-    id("org.sonarqube") version libs.versions.sonarqubeVersion.get()
+    id("org.sonarqube") version "4.4.1.3373"
     alias(libs.plugins.detekt)
     alias(libs.plugins.gradleVersionsPlugin) apply false
     alias(libs.plugins.gradleDoctorPlugin) apply false
@@ -25,6 +25,13 @@ buildscript {
             url = uri("https://storage.googleapis.com/r8-releases/raw")
         }
     }
+
+//    ext {
+//        kotlin_version = "1.9.10"
+//        hilt_version = "2.48.1"
+//        compose_compiler_version = "1.5.3"
+//    }
+
     dependencies {
 //        classpath(libs.r8)
         classpath(libs.gradle)
@@ -45,6 +52,8 @@ dependencies {
     detektPlugins(libs.detekt.formatting)
     detektPlugins(libs.detekt.twitter.compose.rules)
     detektPlugins(libs.detekt.kode.compose.rules)
+
+
 }
 
 allprojects {

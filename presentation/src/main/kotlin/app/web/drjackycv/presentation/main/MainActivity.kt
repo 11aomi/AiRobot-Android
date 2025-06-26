@@ -1,5 +1,7 @@
 package app.web.drjackycv.presentation.main
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -27,12 +29,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.web.drjackycv.domain.extension.allowReads
 import app.web.drjackycv.presentation.R
+import app.web.drjackycv.presentation.base.navigation.MyAppState
+import app.web.drjackycv.presentation.base.navigation.MyNavHost
+import app.web.drjackycv.presentation.base.navigation.rememberMyAppState
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.presentation.extension.collectIn
 import coil.annotation.ExperimentalCoilApi
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import timber.log.Timber
 import javax.inject.Inject
 import com.devbrackets.rive.components.ExampleAnimation
 import com.devbrackets.rive.components.ExampleAnimationType
@@ -54,7 +62,6 @@ import androidx.compose.runtime.collectAsState
 import app.web.drjackycv.presentation.base.theme.BaseTheme
 import timber.log.Timber
 
-
 @ExperimentalCoilApi
 @ExperimentalComposeUiApi
 @ExperimentalAnimationGraphicsApi
@@ -71,6 +78,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var dataStoreManager: DataStoreManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
+
         val startTime = System.currentTimeMillis()
         super.onCreate(savedInstanceState)
         
@@ -88,8 +96,25 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        setupUI()
+    }
 
+    private fun setupInitialTheme() {
+        try {
+            runBlocking {
+                val isDarkMode = dataStoreManager.isDarkMode.first()
+                val mode = if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+                AppCompatDelegate.setDefaultNightMode(mode)
+                ThemeState.darkModeState.value = isDarkMode
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "设置初始主题失败")
+            // 使用默认的亮色主题
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+            ThemeState.darkModeState.value = false
+        }
+    }
+
+    private fun setupBackPress() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 finish()
@@ -132,6 +157,64 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupContent() {
+        setContent {
+            val darkMode by dataStoreManager.isDarkMode.collectAsStateWithLifecycle(
+                initialValue = ThemeState.darkModeState.value
+            )
+            
+            val appState = rememberMyAppState()
+
+            MyNavHost(
+                navController = appState.navController,
+                themeFAB = {
+                    FloatingActionButton(
+                        onClick = { setNightMode(darkMode.not()) },
+                        content = {
+                            Icon(
+                                painter = painterResource(
+                                    id = if (darkMode) R.drawable.ic_mode_night_no_black 
+                                    else R.drawable.ic_mode_night_yes_black
+                                ),
+                                contentDescription = "切换主题",
+                                tint = Color.Black
+                            )
+                        }
+                    )
+                },
+                onNavigateToDestination = { destination, route ->
+                    appState.navigate(destination, route)
+                },
+                onBackClick = { appState.onBackClick() }
+            )
+        }
+    }
+
+    private fun observeThemeChanges() {
+        lifecycleScope.launchWhenStarted {
+            dataStoreManager.isDarkMode.collectIn(this@MainActivity) { isDark ->
+                val mode = if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+                if (AppCompatDelegate.getDefaultNightMode() != mode) {
+                    AppCompatDelegate.setDefaultNightMode(mode)
+                }
+            }
+        }
+    }
+
+    private fun setNightMode(isDark: Boolean) {
+        allowReads {
+            uiStateJob?.cancel()
+            uiStateJob = lifecycleScope.launch {
+                try {
+                    dataStoreManager.setDarkMode(isDark)
+                    ThemeState.darkModeState.value = isDark
+                } catch (e: Exception) {
+                    Timber.e(e, "设置夜间模式失败")
+                }
+            }
+        }
+    }
+
     override fun onStop() {
         uiStateJob?.cancel()
         super.onStop()
@@ -143,38 +226,4 @@ class MainActivity : AppCompatActivity() {
         }
         super.onDestroy()
     }
-
-    private fun setupUI() {
-        lifecycleScope.launchWhenStarted {
-            dataStoreManager.isDarkMode.collectIn(this@MainActivity) {
-                val mode = when (it) {
-                    true -> AppCompatDelegate.MODE_NIGHT_YES
-                    false -> AppCompatDelegate.MODE_NIGHT_NO
-                }
-                if (AppCompatDelegate.getDefaultNightMode() != mode)
-                    AppCompatDelegate.setDefaultNightMode(mode)
-            }
-        }
-    }
-
-    private fun setNightMode(isDark: Boolean) {
-        allowReads {
-            uiStateJob = lifecycleScope.launch {
-                dataStoreManager.setDarkMode(isDark)
-                ThemeState.darkModeState.value = isDark
-            }
-        }
-    }
-
-    private fun whichThemeIcon(isDark: Boolean): Int {
-        return when (isDark) {
-            true -> {
-                R.drawable.ic_mode_night_yes_black
-            }
-            false -> {
-                R.drawable.ic_mode_night_no_black
-            }
-        }
-    }
-
 }
