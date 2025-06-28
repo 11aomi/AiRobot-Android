@@ -33,6 +33,15 @@ class VoiceManagerImpl @Inject constructor(
     private var isWakeWordDetectedFlag = false
     private var lastActivityTime = 0L
     private var isTtsSpeaking = false // 标志位：TTS是否正在播放
+    private var lastProcessedCommand = "" // 最后处理的命令，防止重复处理
+    private var commandProcessingLock = AtomicBoolean(false) // 命令处理锁，防止并发处理
+    private var lastRecognitionResult = "" // 最新的语音识别结果
+    
+    // 静音检测相关变量
+    private var lastSpeechTime = 0L // 上次检测到语音的时间
+    private var isSpeaking = false // 是否正在说话
+    private var consecutiveSilenceFrames = 0 // 连续静音帧数
+    private var consecutiveSpeechFrames = 0 // 连续语音帧数
 
     // 音频录制相关变量
     private var audioRecord: AudioRecord? = null
@@ -65,6 +74,10 @@ class VoiceManagerImpl @Inject constructor(
         // 音频处理相关配置
         private const val ENERGY_THRESHOLD = 0.002f // 调整能量阈值，平衡灵敏度和稳定性
         private const val CONSECUTIVE_SILENCE_FRAMES = 4 // 调整连续静音帧数
+        
+        // 命令处理相关配置
+        private const val MIN_COMMAND_LENGTH = 3 // 最小有效命令长度
+        private const val SILENCE_DETECTION_THRESHOLD = 600L // 静音检测阈值(毫秒)，超过此时间无语音输入视为语音输入完成
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -89,6 +102,7 @@ class VoiceManagerImpl @Inject constructor(
                 }
                 else -> {
                     Timber.d("语音管理器初始化成功")
+                    _state.value = VoiceState.Idle
                     Result.success(Unit)
                 }
             }
@@ -204,6 +218,56 @@ class VoiceManagerImpl @Inject constructor(
                                 // 唤醒状态下更宽松的静音检测
                                 if (energy < effectiveThreshold) {
                                     silenceFrameCount++
+                                    consecutiveSilenceFrames++
+                                    consecutiveSpeechFrames = 0
+                                    
+                                    // 如果之前在说话，现在检测到静音，可能是语音输入暂停
+                                    if (isSpeaking && isWakeWordDetectedFlag) {
+                                        // 如果连续静音帧数超过阈值，认为用户可能已经说完一句话
+                                        if (consecutiveSilenceFrames >= 3) { // 大约600ms的静音
+                                            val currentTime = System.currentTimeMillis()
+                                            val silenceDuration = currentTime - lastSpeechTime
+                                            
+                                            // 如果静音时间超过阈值，认为用户已经说完
+                                            if (silenceDuration > SILENCE_DETECTION_THRESHOLD) {
+                                                Timber.d("检测到语音输入结束，静音时间: ${silenceDuration}ms")
+                                                
+                                                // 如果有正在处理的命令且命令处理锁未被占用，尝试处理命令
+                                                if (!commandProcessingLock.get() && lastRecognitionResult.length >= MIN_COMMAND_LENGTH) {
+                                                    val commandToProcess = lastRecognitionResult
+                                                    
+                                                    // 确保不重复处理相同命令
+                                                    if (commandToProcess != lastProcessedCommand) {
+                                                        // 设置命令处理锁
+                                                        if (commandProcessingLock.compareAndSet(false, true)) {
+                                                            lastProcessedCommand = commandToProcess
+                                                            
+                                                            // 在主线程中处理命令
+                                                            voiceScope.launch(Dispatchers.Main) {
+                                                                try {
+                                                                    _state.value = VoiceState.Processing
+                                                                    Timber.d("静音检测触发命令处理: $commandToProcess")
+                                                                    // 添加短暂延迟，确保获取到最终识别结果
+                                                                    delay(100)
+                                                                    processVoiceCommand(commandToProcess)
+                                                                } catch (e: Exception) {
+                                                                    Timber.e(e, "静音检测命令处理失败: ${e.message}")
+                                                                    _state.value = VoiceState.WakeWordDetected
+                                                                } finally {
+                                                                    // 释放命令处理锁
+                                                                    commandProcessingLock.set(false)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                
+                                                // 重置说话状态
+                                                isSpeaking = false
+                                            }
+                                        }
+                                    }
+                                    
                                     // 只在非唤醒状态且连续多帧静音时跳过
                                     if (silenceFrameCount >= CONSECUTIVE_SILENCE_FRAMES && !isWakeWordDetectedFlag) {
                                         // 连续多帧静音，可能是真正的静音环境
@@ -213,6 +277,17 @@ class VoiceManagerImpl @Inject constructor(
                                 } else {
                                     // 检测到有声音，重置静音计数
                                     silenceFrameCount = 0
+                                    consecutiveSilenceFrames = 0
+                                    consecutiveSpeechFrames++
+                                    
+                                    // 更新最后检测到语音的时间
+                                    lastSpeechTime = System.currentTimeMillis()
+                                    
+                                    // 如果连续检测到多帧语音，标记为正在说话
+                                    if (consecutiveSpeechFrames >= 2 && !isSpeaking && isWakeWordDetectedFlag) {
+                                        isSpeaking = true
+                                        Timber.d("检测到用户开始说话")
+                                    }
                                 }
                                 
                                 // 处理音频样本
@@ -318,6 +393,13 @@ class VoiceManagerImpl @Inject constructor(
                     isWakeWordDetectedFlag = true
                     _state.value = VoiceState.WakeWordDetected
                     
+                    // 重置静音检测相关变量
+                    lastSpeechTime = 0L
+                    isSpeaking = false
+                    consecutiveSilenceFrames = 0
+                    consecutiveSpeechFrames = 0
+                    lastRecognitionResult = ""
+                    
                     // 重置静音检测
                     silenceJob?.cancel()
                     startSilenceDetection()
@@ -334,19 +416,39 @@ class VoiceManagerImpl @Inject constructor(
                 // 已唤醒，处理命令
                 Timber.d("唤醒状态下收到识别结果: ${result.text}")
                 
+                // 更新最新的识别结果
+                if (result.text.length >= MIN_COMMAND_LENGTH) {
+                    lastRecognitionResult = result.text
+                }
+                
                 // 重置静音检测，无论是否是最终结果
                 silenceJob?.cancel()
                 startSilenceDetection()
                 
                 if (result.isFinal) {
-                    if (result.text.length > 1) {
-                        Timber.d("收到最终识别结果，开始处理命令")
-                        processVoiceCommand(result.text)
+                    // 检查命令长度是否足够
+                    if (result.text.length >= MIN_COMMAND_LENGTH) {
+                        // 检查是否与上次处理的命令相同
+                        if (result.text == lastProcessedCommand) {
+                            Timber.d("检测到重复命令，忽略: ${result.text}")
+                            return
+                        }
+                        
+                        // 检查命令处理锁，防止并发处理
+                        if (commandProcessingLock.getAndSet(true)) {
+                            Timber.d("命令处理锁已被占用，跳过处理")
+                            return
+                        }
+                        
+                        Timber.d("收到最终识别结果，但不立即处理，等待静音检测触发")
+                        
+                        // 释放命令处理锁，让静音检测机制处理
+                        commandProcessingLock.set(false)
                     } else {
-                        Timber.d("最终识别结果过短，忽略")
+                        Timber.d("最终识别结果过短，忽略: ${result.text}")
                     }
                 } else {
-                    Timber.d("收到中间识别结果，等待最终结果")
+                    Timber.d("收到中间识别结果，等待最终结果: ${result.text}")
                     // 更新最后活动时间，防止静音超时
                     lastActivityTime = System.currentTimeMillis()
                 }
@@ -493,6 +595,12 @@ class VoiceManagerImpl @Inject constructor(
             // 清除TTS播放标志
             isTtsSpeaking = false
             
+            // 清除最后处理的命令，允许处理新命令
+            lastProcessedCommand = ""
+            
+            // 释放命令处理锁
+            commandProcessingLock.set(false)
+            
             // 添加状态恢复前的延迟
             kotlinx.coroutines.delay(TTS_STATE_RESTORE_DELAY)
             Timber.d("TTS状态恢复延迟结束")
@@ -531,6 +639,12 @@ class VoiceManagerImpl @Inject constructor(
             
             // 清除TTS播放标志
             isTtsSpeaking = false
+            
+            // 清除最后处理的命令，允许处理新命令
+            lastProcessedCommand = ""
+            
+            // 释放命令处理锁
+            commandProcessingLock.set(false)
             
             // 恢复到唤醒状态（如果之前是唤醒或处理状态）
             if (previousState == VoiceState.WakeWordDetected || previousState == VoiceState.Processing) {
@@ -864,6 +978,15 @@ class VoiceManagerImpl @Inject constructor(
         isWakeWordDetectedFlag = false
         isTtsSpeaking = false
         lastActivityTime = 0L
+        lastProcessedCommand = ""
+        commandProcessingLock.set(false)
+        lastRecognitionResult = ""
+        
+        // 重置静音检测相关变量
+        lastSpeechTime = 0L
+        isSpeaking = false
+        consecutiveSilenceFrames = 0
+        consecutiveSpeechFrames = 0
         
         // 清空任务引用
         recognitionJob = null
