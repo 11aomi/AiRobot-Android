@@ -43,14 +43,27 @@ class VoiceAssistantViewModel @Inject constructor(
     )
 
     init {
-        initialize()
+        // 不在init块中直接初始化，而是在用户进入页面并授予权限后初始化
+        // 检查是否已有麦克风权限
+        viewModelScope.launch {
+            voiceManager.hasRecordPermission.collect { hasPermission ->
+                if (hasPermission) {
+                    // 有权限后再初始化
+                    initialize()
+                }
+            }
+        }
     }
 
     private fun initialize() {
         viewModelScope.launch {
+            Timber.d("准备初始化语音管理器")
             val result = voiceManager.initialize()
             if (result.isFailure) {
-                Timber.e("语音管理器初始化失败: ${result.exceptionOrNull()?.message}")
+                val error = result.exceptionOrNull()
+                Timber.e(error, "语音管理器初始化失败: ${error?.message}")
+            } else {
+                Timber.d("语音管理器初始化成功")
             }
         }
     }
@@ -115,6 +128,11 @@ class VoiceAssistantViewModel @Inject constructor(
     fun updatePermissionState(hasPermission: Boolean) {
         Timber.d("更新权限状态: $hasPermission")
         voiceManager.setRecordPermission(hasPermission)
+        
+        // 如果权限被授予但语音系统尚未初始化，则进行初始化
+        if (hasPermission && !uiState.value.isInitialized) {
+            initialize()
+        }
     }
 
     fun startListening() {
@@ -152,7 +170,23 @@ class VoiceAssistantViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        Timber.d("VoiceAssistantViewModel被销毁，释放资源")
+        
+        // 确保在VM销毁前停止所有操作
+        viewModelScope.launch {
+            try {
+                val stopResult = voiceManager.stopListening()
+                if (stopResult.isFailure) {
+                    Timber.e(stopResult.exceptionOrNull(), "停止语音监听失败")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "停止语音监听时发生异常")
+            } finally {
+                // 释放资源
+                voiceManager.release()
+            }
+        }
+        
         super.onCleared()
-        voiceManager.release()
     }
 }

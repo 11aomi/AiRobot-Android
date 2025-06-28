@@ -58,9 +58,25 @@ class AndroidTextToSpeech @Inject constructor(
     override suspend fun initialize(): Result<Unit> {
         return suspendCancellableCoroutine { continuation ->
             try {
-                if (isInitializedFlag) {
+                // 如果已经初始化，直接返回成功
+                if (isInitializedFlag && textToSpeech != null) {
+                    Timber.d("TTS已初始化，跳过重复初始化")
                     continuation.resume(Result.success(Unit))
                     return@suspendCancellableCoroutine
+                }
+                
+                // 如果有旧的实例，先释放
+                synchronized(this) {
+                    textToSpeech?.let {
+                        try {
+                            it.setOnUtteranceProgressListener(null)
+                            it.shutdown()
+                            Timber.d("释放旧的TTS实例")
+                        } catch (e: Exception) {
+                            Timber.e(e, "释放旧的TTS实例失败")
+                        }
+                        textToSpeech = null
+                    }
                 }
 
                 Timber.d("初始化TTS引擎")
@@ -88,24 +104,31 @@ class AndroidTextToSpeech @Inject constructor(
                                 continuation.resume(Result.success(Unit))
                             } catch (e: Exception) {
                                 Timber.e(e, "TTS设置失败")
+                                isInitializedFlag = false
                                 continuation.resume(Result.failure(e))
                             }
                         }
                         else -> {
                             val error = Exception("TTS初始化失败，状态码: $status")
                             Timber.e(error)
+                            isInitializedFlag = false
                             continuation.resume(Result.failure(error))
                         }
                     }
                 }
 
                 continuation.invokeOnCancellation {
-                    textToSpeech?.shutdown()
-                    textToSpeech = null
+                    Timber.d("TTS初始化被取消")
+                    synchronized(this) {
+                        textToSpeech?.shutdown()
+                        textToSpeech = null
+                        isInitializedFlag = false
+                    }
                 }
 
             } catch (e: Exception) {
                 Timber.e(e, "创建TTS实例失败")
+                isInitializedFlag = false
                 continuation.resume(Result.failure(e))
             }
         }
@@ -191,14 +214,39 @@ class AndroidTextToSpeech @Inject constructor(
 
     override fun release() {
         try {
+            Timber.d("开始释放TTS资源")
+            
+            // 先停止朗读
             stop()
-            textToSpeech?.shutdown()
-            textToSpeech = null
+            
+            // 确保回调不会被触发
+            completionCallback = null
+            
+            // 释放TextToSpeech实例
+            synchronized(this) {
+                try {
+                    if (textToSpeech != null) {
+                        textToSpeech?.setOnUtteranceProgressListener(null)
+                        textToSpeech?.shutdown()
+                        textToSpeech = null
+                        Timber.d("TTS引擎已关闭")
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "关闭TTS引擎失败")
+                }
+            }
+            
+            // 重置状态
             isInitializedFlag = false
             isSpeakingFlag = false
-            Timber.d("TTS资源已释放")
+            
+            Timber.d("TTS资源已完全释放")
         } catch (e: Exception) {
             Timber.e(e, "释放TTS资源失败")
+            // 即使失败也要重置状态标志
+            isInitializedFlag = false
+            isSpeakingFlag = false
+            textToSpeech = null
         }
     }
 } 

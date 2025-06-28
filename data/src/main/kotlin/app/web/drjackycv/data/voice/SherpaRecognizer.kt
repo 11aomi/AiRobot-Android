@@ -66,8 +66,21 @@ class SherpaRecognizer @Inject constructor(
 
     override suspend fun initialize(): Result<Unit> {
         return try {
-            if (isInitializedFlag) {
+            // 如果已经成功初始化，直接返回成功
+            if (isInitializedFlag && offlineRecognizer != null) {
+                Timber.d("Sherpa-ONNX已经初始化，跳过重复初始化")
                 return Result.success(Unit)
+            }
+            
+            // 如果之前尝试过初始化但失败了，需要先释放旧资源
+            if (offlineRecognizer != null) {
+                Timber.d("检测到之前的初始化未完全成功，先释放资源")
+                try {
+                    offlineRecognizer?.release()
+                    offlineRecognizer = null
+                } catch (e: Exception) {
+                    Timber.e(e, "释放旧资源失败: ${e.message}")
+                }
             }
             
             Timber.d("初始化Sherpa-ONNX语音识别引擎")
@@ -81,13 +94,26 @@ class SherpaRecognizer @Inject constructor(
                     dither = 0.0f // 不使用抖动
                 }
                 
+                // 检查模型文件是否存在
+                val modelFile = "$MODEL_DIR/model.int8.onnx"
+                val tokensFile = "$MODEL_DIR/tokens.txt"
+                
+                try {
+                    context.assets.open(modelFile).close()
+                    context.assets.open(tokensFile).close()
+                    Timber.d("模型文件检查通过: $modelFile, $tokensFile")
+                } catch (e: Exception) {
+                    Timber.e(e, "模型文件不存在或无法访问")
+                    return Result.failure(Exception("语音识别模型未找到，请检查assets目录: ${e.message}", e))
+                }
+                
                 // 创建自定义模型配置
                 val modelConfig = OfflineModelConfig().apply {
                     // 使用Paraformer模型
                     paraformer = OfflineParaformerModelConfig().apply {
-                        model = "$MODEL_DIR/model.int8.onnx"
+                        model = modelFile
                     }
-                    tokens = "$MODEL_DIR/tokens.txt"
+                    tokens = tokensFile
                     modelType = "paraformer"
                     provider = "cpu" // 使用CPU运行模型
                     numThreads = 2 // 使用2个线程
@@ -116,12 +142,23 @@ class SherpaRecognizer @Inject constructor(
             } catch (e: Exception) {
                 Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
                 e.printStackTrace()
+                
+                // 确保失败时清理资源
+                try {
+                    offlineRecognizer?.release()
+                } catch (ex: Exception) {
+                    Timber.e(ex, "清理失败的初始化资源时出错")
+                }
+                offlineRecognizer = null
+                isInitializedFlag = false
+                
                 Result.failure(e)
             }
             
         } catch (e: Exception) {
             Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
             e.printStackTrace()
+            isInitializedFlag = false
             Result.failure(e)
         }
     }
@@ -385,7 +422,7 @@ class SherpaRecognizer @Inject constructor(
             
             // 关闭通道
             try {
-                if (!recognitionChannel.isClosedForSend) {
+                if (!recognitionChannel.isClosedForSend && !recognitionChannel.isClosedForReceive) {
                     recognitionChannel.close()
                     Timber.d("识别结果通道已关闭")
                 }
@@ -398,7 +435,10 @@ class SherpaRecognizer @Inject constructor(
             
             Timber.d("Sherpa-ONNX资源释放完成")
         } catch (e: Exception) {
-            Timber.e(e, "释放Sherpa-ONNX资源失败: ${e.message}")
+            Timber.e(e, "释放Sherpa-ONNX资源时出错: ${e.message}")
+            // 即使出错，也要重置标志
+            isInitializedFlag = false
+            offlineRecognizer = null
         }
     }
 } 

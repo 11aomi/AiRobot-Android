@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.*
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Singleton
 class VoiceManagerImpl @Inject constructor(
@@ -42,6 +43,9 @@ class VoiceManagerImpl @Inject constructor(
     private val bufferSize = AudioRecord.getMinBufferSize(
         sampleRateInHz, channelConfig, audioFormat
     ) * 2 // 2倍缓冲区大小
+
+    // 用于防止并发释放的标志
+    private val isReleasing = AtomicBoolean(false)
 
     companion object {
         private const val TAG = "VoiceManager"
@@ -806,18 +810,66 @@ class VoiceManagerImpl @Inject constructor(
 
     override fun release() {
         try {
-            voiceScope.launch {
-                stopListening()
+            // 设置一个标志，指示正在执行释放操作，避免并发调用
+            val wasReleasing = isReleasing.getAndSet(true)
+            if (wasReleasing) {
+                Timber.d("已经在执行资源释放，跳过")
+                return
             }
             
-            voiceScope.cancel()
-            textToSpeechManager.release()
-            speechRecognizer.release()
+            Timber.d("开始释放语音管理器资源")
             
-            Timber.d("语音管理器资源已释放")
+            // 确保停止所有正在进行的操作
+            voiceScope.launch {
+                try {
+                    stopListening()
+                } catch (e: Exception) {
+                    Timber.e(e, "停止监听失败")
+                }
+            }
+            
+            // 取消所有协程
+            voiceScope.cancel()
+            
+            // 释放组件资源
+            try {
+                textToSpeechManager.release()
+                Timber.d("TTS资源已释放")
+            } catch (e: Exception) {
+                Timber.e(e, "释放TTS资源失败")
+            }
+            
+            try {
+                speechRecognizer.release()
+                Timber.d("语音识别资源已释放")
+            } catch (e: Exception) {
+                Timber.e(e, "释放语音识别资源失败")
+            }
+            
+            // 重置状态
+            resetState()
+            
+            Timber.d("语音管理器资源已完全释放")
+            
+            // 释放完成后，允许再次调用release
+            isReleasing.set(false)
         } catch (e: Exception) {
             Timber.e(e, "释放语音管理器资源失败")
+            isReleasing.set(false)
         }
+    }
+    
+    private fun resetState() {
+        _state.value = VoiceState.Idle
+        isWakeWordDetectedFlag = false
+        isTtsSpeaking = false
+        lastActivityTime = 0L
+        
+        // 清空任务引用
+        recognitionJob = null
+        silenceJob = null
+        audioRecordJob = null
+        audioRecord = null
     }
 
     /**

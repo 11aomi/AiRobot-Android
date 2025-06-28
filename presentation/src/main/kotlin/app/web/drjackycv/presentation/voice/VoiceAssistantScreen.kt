@@ -35,6 +35,17 @@ fun VoiceAssistantScreen(
     val context = LocalContext.current as ComponentActivity
     
     var shouldStartRecordingAfterPermission by remember { mutableStateOf(false) }
+
+    // 在组件创建时检查麦克风权限
+    LaunchedEffect(Unit) {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context, 
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        
+        Timber.d("初始权限状态: $hasPermission")
+        viewModel.updatePermissionState(hasPermission)
+    }
     
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -48,8 +59,10 @@ fun VoiceAssistantScreen(
         }
     }
 
+    // 在组件销毁时清理资源
     DisposableEffect(Unit) {
         onDispose {
+            Timber.d("VoiceAssistantScreen被销毁，停止语音监听")
             viewModel.stopListening()
         }
     }
@@ -94,6 +107,16 @@ fun VoiceAssistantScreen(
                         viewModel.startListening()
                     } else {
                         shouldStartRecordingAfterPermission = true
+                        
+                        // 检查是否需要显示权限说明
+                        if (ActivityCompat.shouldShowRequestPermissionRationale(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            )) {
+                            // 弹出权限说明对话框
+                            // 这里可以添加一个对话框解释为什么需要麦克风权限
+                        }
+                        
                         permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
