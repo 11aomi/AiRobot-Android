@@ -60,26 +60,46 @@ fun ChatDialog(
             Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
         }
         
-        Column(
-            modifier = modifier
-                .size(width = 500.dp, height = 300.dp)
-                .background(
-                    color = Color.Black.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(16.dp)
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        // Column(
+        //     modifier = modifier
+        //         .size(width = 500.dp, height = 120.dp) // 增加高度以容纳语音控件
+        //         .background(
+        //             color = Color.Black.copy(alpha = 0.7f),
+        //             shape = RoundedCornerShape(16.dp)
+        //         )
+        //         .padding(16.dp),
+        //     verticalArrangement = Arrangement.spacedBy(8.dp),
+        // ) {
             // 聊天历史区域
-            ChatHistorySection(
-                messages = chatState.messages,
-                modifier = Modifier.weight(1f)
-            )
+            // ChatHistorySection(
+            //     messages = chatState.messages,
+            //     modifier = Modifier.weight(0.2f)
+            // )
             
             // 当前消息/最新消息显示区域（支持流式响应）
-            CurrentMessageSectionWithStreaming(
-                chatState = chatState,
+//            CurrentMessageSectionWithStreaming(
+//                chatState = chatState,
+//                modifier = Modifier
+//            )
+
+            // 语音控制区域
+//            VoiceControlSection(
+//                chatViewModel = chatViewModel,
+//                chatState = chatState,
+//                modifier = Modifier
+//            )
+        // }
+        Box(modifier = modifier.fillMaxSize()) {
+            ChatHistorySection(
+                messages = chatState.messages,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(width = 500.dp, height = 120.dp)
+                    .background(
+                        color = Color.Black.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .padding(16.dp)
             )
         }
     } else {
