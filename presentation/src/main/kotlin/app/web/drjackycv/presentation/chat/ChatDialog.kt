@@ -1,26 +1,35 @@
 package app.web.drjackycv.presentation.chat
 
+import android.Manifest
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import app.web.drjackycv.domain.voice.VoiceState
 import app.web.drjackycv.presentation.mainpage.MainPageViewModel
 import app.web.drjackycv.presentation.mainpage.ViewModelBridge
 import kotlinx.coroutines.delay
@@ -56,9 +65,9 @@ fun ChatDialog(
         
         Log.d("ChatDialog", "监听到ChatState更新 - 消息数量: ${chatState.messages.size}")
         Log.d("ChatDialog", "当前消息: ${chatState.currentMessage}")
-        chatState.messages.forEachIndexed { index, message ->
-            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
-        }
+//        chatState.messages.forEachIndexed { index, message ->
+//            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
+//        }
         
         // Column(
         //     modifier = modifier
@@ -92,6 +101,7 @@ fun ChatDialog(
         Box(modifier = modifier.fillMaxSize()) {
             ChatHistorySection(
                 messages = chatState.messages,
+                chatState = chatState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .size(width = 500.dp, height = 120.dp)
@@ -138,6 +148,7 @@ fun ChatDialog(
 @Composable
 private fun ChatHistorySection(
     messages: List<ChatMessage>,
+    chatState: ChatState,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -152,13 +163,20 @@ private fun ChatHistorySection(
         }
     }
     
+    // 找到最新的用户消息
+    val latestUserMessage = messages.findLast { it.isFromUser }
+    val showCloudIcon = (chatState.isProcessing || chatState.isStreaming) && latestUserMessage != null
+    
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         items(messages) { message ->
-            ChatMessageItem(message = message)
+            ChatMessageItem(
+                message = message,
+                showCloudIcon = showCloudIcon && message.id == latestUserMessage?.id
+            )
         }
     }
 }
@@ -169,14 +187,25 @@ private fun ChatHistorySection(
 @Composable
 private fun ChatMessageItem(
     message: ChatMessage,
+    showCloudIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Log.d("ChatMessageItem", "渲染消息: ${message.content}")
+    Log.d("ChatMessageItem", "渲染消息: ${message.content}, 显示云朵图标: $showCloudIcon")
     
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // 用户消息前的云朵图标（LLM处理时显示）
+        if (message.isFromUser && showCloudIcon) {
+            CloudLoadingIcon(
+                modifier = Modifier
+                    .size(36.dp)
+                    .padding(end = 8.dp)
+            )
+        }
+        
         Card(
             modifier = Modifier.widthIn(max = 300.dp),
             shape = RoundedCornerShape(
@@ -487,4 +516,229 @@ private fun TypewriterText(
         )
     }
 }
-*/ 
+*/
+
+/**
+ * 语音控制区域
+ */
+@Composable
+private fun VoiceControlSection(
+    chatViewModel: ChatViewModel,
+    chatState: ChatState,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current as ComponentActivity
+    var shouldStartRecordingAfterPermission by remember { mutableStateOf(false) }
+    
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Log.d("VoiceControlSection", "权限请求结果: $isGranted")
+        chatViewModel.setRecordPermission(isGranted)
+        
+        if (isGranted && shouldStartRecordingAfterPermission) {
+            shouldStartRecordingAfterPermission = false
+            chatViewModel.startVoiceListening()
+        }
+    }
+    
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 语音状态显示
+        VoiceStatusIndicator(
+            voiceState = chatState.voiceState,
+            hasPermission = chatState.hasRecordPermission
+        )
+        
+        // 语音控制按钮
+        VoiceControlButton(
+            voiceState = chatState.voiceState,
+            hasPermission = chatState.hasRecordPermission,
+            onClick = {
+                if (chatState.hasRecordPermission) {
+                    chatViewModel.toggleVoiceListening()
+                } else {
+                    shouldStartRecordingAfterPermission = true
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        )
+        
+        // 测试按钮（开发阶段）
+        if (chatState.isVoiceInitialized) {
+            TestVoiceButton(
+                onClick = {
+                    chatViewModel.testVoiceCommand("你好小宝，现在几点了？")
+                }
+            )
+        }
+    }
+    
+    // 显示语音错误信息
+    if (chatState.voiceErrorMessage.isNotEmpty()) {
+        Text(
+            text = chatState.voiceErrorMessage,
+            color = SciFiOrange,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * 语音状态指示器
+ */
+@Composable
+private fun VoiceStatusIndicator(
+    voiceState: VoiceState,
+    hasPermission: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val (text, color) = when {
+        !hasPermission -> "无权限" to Color.Red
+        voiceState is VoiceState.Idle -> "空闲" to Color.Gray
+        voiceState is VoiceState.Listening -> "监听中" to SciFiCyan
+        voiceState is VoiceState.WakeWordDetected -> "已唤醒" to SciFiGreen
+        voiceState is VoiceState.Processing -> "处理中" to SciFiBlue
+        voiceState is VoiceState.Speaking -> "播放中" to SciFiPurple
+        voiceState is VoiceState.Error -> "错误" to SciFiOrange
+        else -> "未知" to Color.Gray
+    }
+    
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        color = color,
+        modifier = modifier
+    )
+}
+
+/**
+ * 语音控制按钮
+ */
+@Composable
+private fun VoiceControlButton(
+    voiceState: VoiceState,
+    hasPermission: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isListening = voiceState is VoiceState.Listening || 
+                     voiceState is VoiceState.WakeWordDetected || 
+                     voiceState is VoiceState.Processing || 
+                     voiceState is VoiceState.Speaking
+    
+    val buttonColor = when {
+        !hasPermission -> Color.Red
+        isListening -> SciFiGreen
+        else -> SciFiCyan
+    }
+    
+    val icon = when {
+        !hasPermission -> Icons.Default.MicOff
+        isListening -> Icons.Default.Stop
+        else -> Icons.Default.Mic
+    }
+    
+    FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier.size(56.dp),
+        containerColor = buttonColor.copy(alpha = 0.8f),
+        contentColor = Color.White
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = when {
+                !hasPermission -> "需要权限"
+                isListening -> "停止监听"
+                else -> "开始语音"
+            }
+        )
+    }
+}
+
+/**
+ * 测试语音按钮
+ */
+@Composable
+private fun TestVoiceButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = SciFiCyan
+        ),
+        border = ButtonDefaults.outlinedButtonBorder.copy(
+            brush = Brush.linearGradient(
+                colors = listOf(SciFiCyan, SciFiBlue)
+            )
+        )
+    ) {
+        Text(
+            text = "测试",
+            fontSize = 12.sp
+        )
+    }
+}
+
+/**
+ * 云朵加载图标
+ * 在LLM处理期间显示在用户消息前的动画云朵
+ */
+@Composable
+private fun CloudLoadingIcon(
+    modifier: Modifier = Modifier
+) {
+    // 创建无限动画
+    val infiniteTransition = rememberInfiniteTransition(label = "cloud_animation")
+    
+    // 透明度动画
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha"
+    )
+    
+    // 缩放动画
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 0.8f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "scale"
+    )
+    
+    Box(
+        modifier = modifier
+            .graphicsLayer(
+                alpha = alpha,
+                scaleX = scale,
+                scaleY = scale
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        // 使用Unicode云朵符号
+        Text(
+            text = "☁️",
+            fontSize = 16.sp,
+            color = SciFiCyan
+        )
+    }
+} 
