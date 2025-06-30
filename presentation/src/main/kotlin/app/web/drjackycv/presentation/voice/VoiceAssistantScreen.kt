@@ -34,9 +34,19 @@ fun VoiceAssistantScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current as ComponentActivity
     
-    var shouldStartRecordingAfterPermission by remember { mutableStateOf(false) }
+    // 权限请求器
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Timber.d("权限请求结果: $isGranted")
+        viewModel.updatePermissionState(isGranted)
+        
+        if (isGranted) {
+            viewModel.startListening()
+        }
+    }
 
-    // 在组件创建时检查麦克风权限
+    // 在组件创建时检查麦克风权限并自动请求
     LaunchedEffect(Unit) {
         val hasPermission = ContextCompat.checkSelfPermission(
             context, 
@@ -45,20 +55,25 @@ fun VoiceAssistantScreen(
         
         Timber.d("初始权限状态: $hasPermission")
         viewModel.updatePermissionState(hasPermission)
-    }
-    
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        Timber.d("权限请求结果: $isGranted")
-        viewModel.updatePermissionState(isGranted)
         
-        if (isGranted && shouldStartRecordingAfterPermission) {
-            shouldStartRecordingAfterPermission = false
+        // 如果没有权限，自动请求
+        if (!hasPermission) {
+            // 检查是否需要显示权限说明
+            if (ActivityCompat.shouldShowRequestPermissionRationale(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                )) {
+                // 这里可以添加一个对话框解释为什么需要麦克风权限
+                // 但为了简化，我们直接请求权限
+            }
+            
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            // 有权限，直接开始监听
             viewModel.startListening()
         }
     }
-
+    
     // 在组件销毁时清理资源
     DisposableEffect(Unit) {
         onDispose {
@@ -103,22 +118,7 @@ fun VoiceAssistantScreen(
             VoiceControlButton(
                 uiState = uiState,
                 onStartListening = {
-                    if (uiState.hasRecordPermission) {
-                        viewModel.startListening()
-                    } else {
-                        shouldStartRecordingAfterPermission = true
-                        
-                        // 检查是否需要显示权限说明
-                        if (ActivityCompat.shouldShowRequestPermissionRationale(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            )) {
-                            // 弹出权限说明对话框
-                            // 这里可以添加一个对话框解释为什么需要麦克风权限
-                        }
-                        
-                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
+                    viewModel.startListening()
                 },
                 onStopListening = {
                     viewModel.stopListening()

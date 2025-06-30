@@ -84,6 +84,15 @@ class VoiceManagerImpl @Inject constructor(
         return try {
             Timber.d("初始化语音管理器")
             
+            // 如果已经初始化，直接返回成功
+            if (_state.value !is VoiceState.Error && 
+                speechRecognizer.isInitialized() && 
+                textToSpeechManager.isInitialized()) {
+                Timber.d("语音管理器已初始化，跳过重复初始化")
+                _state.value = VoiceState.Idle
+                return Result.success(Unit)
+            }
+            
             // 并行初始化所有组件
             val speechResult = voiceScope.async { speechRecognizer.initialize() }
             val ttsResult = voiceScope.async { textToSpeechManager.initialize() }
@@ -94,15 +103,23 @@ class VoiceManagerImpl @Inject constructor(
             when {
                 speechInitResult.isFailure -> {
                     _state.value = VoiceState.Error(VoiceError.InitializationFailed)
+                    Timber.e(speechInitResult.exceptionOrNull(), "语音识别初始化失败")
                     speechInitResult
                 }
                 ttsInitResult.isFailure -> {
                     _state.value = VoiceState.Error(VoiceError.InitializationFailed)
+                    Timber.e(ttsInitResult.exceptionOrNull(), "语音合成初始化失败")
                     ttsInitResult
                 }
                 else -> {
                     Timber.d("语音管理器初始化成功")
+                    
+                    // 重置所有状态变量
+                    resetState()
+                    
+                    // 确保设置为空闲状态
                     _state.value = VoiceState.Idle
+                    
                     Result.success(Unit)
                 }
             }
@@ -115,11 +132,22 @@ class VoiceManagerImpl @Inject constructor(
 
     override suspend fun startListening(): Result<Unit> {
         return try {
+            // 检查权限
             if (!_hasRecordPermission.value) {
                 _state.value = VoiceState.Error(VoiceError.NoPermission)
                 return Result.failure(Exception("没有录音权限"))
             }
 
+            // 检查是否已初始化
+            if (!speechRecognizer.isInitialized() || !textToSpeechManager.isInitialized()) {
+                Timber.d("语音系统未完全初始化，尝试初始化")
+                val initResult = initialize()
+                if (initResult.isFailure) {
+                    return initResult
+                }
+            }
+
+            // 检查当前状态
             if (_state.value is VoiceState.Listening) {
                 Timber.d("已经在监听中")
                 return Result.success(Unit)
@@ -934,12 +962,12 @@ class VoiceManagerImpl @Inject constructor(
             Timber.d("开始释放语音管理器资源")
             
             // 确保停止所有正在进行的操作
-            voiceScope.launch {
-                try {
+            try {
+                runBlocking {
                     stopListening()
-                } catch (e: Exception) {
-                    Timber.e(e, "停止监听失败")
                 }
+            } catch (e: Exception) {
+                Timber.e(e, "停止监听失败")
             }
             
             // 取消所有协程
@@ -958,6 +986,14 @@ class VoiceManagerImpl @Inject constructor(
                 Timber.d("语音识别资源已释放")
             } catch (e: Exception) {
                 Timber.e(e, "释放语音识别资源失败")
+            }
+            
+            // 停止音频录制
+            try {
+                stopAudioRecording()
+                Timber.d("音频录制已停止")
+            } catch (e: Exception) {
+                Timber.e(e, "停止音频录制失败")
             }
             
             // 重置状态
