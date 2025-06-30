@@ -2,6 +2,7 @@ package app.web.drjackycv.presentation.voice
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.web.drjackycv.domain.voice.DialogEvent
 import app.web.drjackycv.domain.voice.VoiceError
 import app.web.drjackycv.domain.voice.VoiceManager
 import app.web.drjackycv.domain.voice.VoiceState
@@ -10,6 +11,16 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
+
+/**
+ * 对话项数据类
+ */
+data class DialogItem(
+    val id: Long = System.currentTimeMillis(), // 使用时间戳作为唯一ID
+    val isUser: Boolean, // true表示用户的语音，false表示助手的回复
+    val text: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
 
 /**
  * 简化的UI状态
@@ -22,20 +33,25 @@ data class VoiceAssistantUiState(
     val isSpeaking: Boolean = false,
     val hasRecordPermission: Boolean = false,
     val errorMessage: String = "",
-    val statusMessage: String = "准备就绪"
+    val statusMessage: String = "准备就绪",
+    val dialogHistory: List<DialogItem> = emptyList()
 )
 
 @HiltViewModel
 class VoiceAssistantViewModel @Inject constructor(
     private val voiceManager: VoiceManager
 ) : ViewModel() {
-
+    
+    // 对话历史记录
+    private val _dialogHistory = MutableStateFlow<List<DialogItem>>(emptyList())
+    
     // 组合UI状态
     val uiState: StateFlow<VoiceAssistantUiState> = combine(
         voiceManager.state,
-        voiceManager.hasRecordPermission
-    ) { voiceState, hasPermission ->
-        mapToUiState(voiceState, hasPermission)
+        voiceManager.hasRecordPermission,
+        _dialogHistory
+    ) { voiceState, hasPermission, dialogHistory ->
+        mapToUiState(voiceState, hasPermission, dialogHistory)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -67,6 +83,20 @@ class VoiceAssistantViewModel @Inject constructor(
                 }
             }
         }
+        
+        // 监听对话事件
+        viewModelScope.launch {
+            voiceManager.dialogEvents.collect { event ->
+                when (event) {
+                    is DialogEvent.UserSpeech -> {
+                        addUserDialogItem(event.text)
+                    }
+                    is DialogEvent.AssistantResponse -> {
+                        addAssistantDialogItem(event.text)
+                    }
+                }
+            }
+        }
     }
 
     private fun initialize() {
@@ -88,25 +118,28 @@ class VoiceAssistantViewModel @Inject constructor(
         }
     }
 
-    private fun mapToUiState(voiceState: VoiceState, hasPermission: Boolean): VoiceAssistantUiState {
+    private fun mapToUiState(voiceState: VoiceState, hasPermission: Boolean, dialogHistory: List<DialogItem>): VoiceAssistantUiState {
         return when (voiceState) {
             is VoiceState.Idle -> VoiceAssistantUiState(
                 isInitialized = true,
                 hasRecordPermission = hasPermission,
-                statusMessage = "准备就绪"
+                statusMessage = "准备就绪",
+                dialogHistory = dialogHistory
             )
             is VoiceState.Listening -> VoiceAssistantUiState(
                 isInitialized = true,
                 isListening = true,
                 hasRecordPermission = hasPermission,
-                statusMessage = "正在监听..."
+                statusMessage = "正在监听...",
+                dialogHistory = dialogHistory
             )
             is VoiceState.WakeWordDetected -> VoiceAssistantUiState(
                 isInitialized = true,
                 isListening = true,
                 isWakeWordDetected = true,
                 hasRecordPermission = hasPermission,
-                statusMessage = "已唤醒，请说出您的指令"
+                statusMessage = "已唤醒，请说出您的指令",
+                dialogHistory = dialogHistory
             )
             is VoiceState.Processing -> VoiceAssistantUiState(
                 isInitialized = true,
@@ -114,7 +147,8 @@ class VoiceAssistantViewModel @Inject constructor(
                 isWakeWordDetected = true,
                 isProcessing = true,
                 hasRecordPermission = hasPermission,
-                statusMessage = "正在处理您的指令..."
+                statusMessage = "正在处理您的指令...",
+                dialogHistory = dialogHistory
             )
             is VoiceState.Speaking -> VoiceAssistantUiState(
                 isInitialized = true,
@@ -122,13 +156,15 @@ class VoiceAssistantViewModel @Inject constructor(
                 isWakeWordDetected = true,
                 isSpeaking = true,
                 hasRecordPermission = hasPermission,
-                statusMessage = "正在回复..."
+                statusMessage = "正在回复...",
+                dialogHistory = dialogHistory
             )
             is VoiceState.Error -> VoiceAssistantUiState(
                 isInitialized = true,
                 hasRecordPermission = hasPermission,
                 errorMessage = getErrorMessage(voiceState.error),
-                statusMessage = "发生错误"
+                statusMessage = "发生错误",
+                dialogHistory = dialogHistory
             )
         }
     }
@@ -194,18 +230,51 @@ class VoiceAssistantViewModel @Inject constructor(
 
     fun testTextCommand(text: String) {
         viewModelScope.launch {
+            // 不再直接添加用户消息，依赖事件机制处理
+            // addUserDialogItem(text)
+            
             val result = voiceManager.processTextCommand(text)
             if (result.isSuccess) {
                 val response = result.getOrNull()
                 Timber.d("文本命令处理结果: ${response?.text}")
+                
+                // 不再直接添加助手回复，依赖事件机制处理
+                // if (response != null && response.text.isNotEmpty()) {
+                //     addAssistantDialogItem(response.text)
+                // }
             } else {
                 Timber.e("文本命令处理失败: ${result.exceptionOrNull()?.message}")
+                // 错误处理仍需手动添加，因为事件机制中没有处理错误回复
+                addAssistantDialogItem("处理命令时出现错误，请重试")
             }
         }
     }
 
     fun clearError() {
         // 错误会通过状态流自动清理，这里可以根据需要添加额外逻辑
+    }
+    
+    /**
+     * 添加用户对话项
+     */
+    fun addUserDialogItem(text: String) {
+        val newItem = DialogItem(isUser = true, text = text)
+        _dialogHistory.update { currentList -> currentList + newItem }
+    }
+    
+    /**
+     * 添加助手对话项
+     */
+    fun addAssistantDialogItem(text: String) {
+        val newItem = DialogItem(isUser = false, text = text)
+        _dialogHistory.update { currentList -> currentList + newItem }
+    }
+    
+    /**
+     * 清空对话历史
+     */
+    fun clearDialogHistory() {
+        _dialogHistory.value = emptyList()
     }
 
     override fun onCleared() {

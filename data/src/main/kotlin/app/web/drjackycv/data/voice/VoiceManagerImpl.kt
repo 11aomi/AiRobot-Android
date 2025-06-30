@@ -24,6 +24,10 @@ class VoiceManagerImpl @Inject constructor(
 
     private val _hasRecordPermission = MutableStateFlow(false)
     override val hasRecordPermission: StateFlow<Boolean> = _hasRecordPermission.asStateFlow()
+    
+    // 对话事件流
+    private val _dialogEvents = MutableSharedFlow<DialogEvent>()
+    override val dialogEvents: SharedFlow<DialogEvent> = _dialogEvents.asSharedFlow()
 
     private val voiceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var recognitionJob: Job? = null
@@ -383,13 +387,14 @@ class VoiceManagerImpl @Inject constructor(
                     // 重置静音检测相关变量
                     lastSpeechTime = 0L
                     isSpeaking = false
-                    consecutiveSilenceFrames = 0
-                    consecutiveSpeechFrames = 0
                     lastRecognitionResult = ""
                     
                     // 重置静音检测
                     silenceJob?.cancel()
                     startSilenceDetection()
+                    
+                    // 发送唤醒事件
+                    _dialogEvents.emit(DialogEvent.UserSpeech("唤醒词: ${result.text}"))
                     
                     // 语音反馈，使用协程确保不阻塞当前处理
                     voiceScope.launch {
@@ -466,6 +471,9 @@ class VoiceManagerImpl @Inject constructor(
             Timber.d("开始处理语音命令: $text")
             _state.value = VoiceState.Processing
             
+            // 发送用户语音事件
+            _dialogEvents.emit(DialogEvent.UserSpeech(text))
+            
             // 暂停静默检测
             silenceJob?.cancel()
             
@@ -481,6 +489,11 @@ class VoiceManagerImpl @Inject constructor(
             }
             
             Timber.d("命令处理结果: shouldSpeak=${response.shouldSpeak}, text=${response.text}")
+            
+            // 发送助手回复事件
+            if (response.text.isNotEmpty()) {
+                _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
+            }
             
             if (response.shouldSpeak) {
                 if (response.text.isNotEmpty()) {
@@ -510,6 +523,9 @@ class VoiceManagerImpl @Inject constructor(
             
         } catch (e: Exception) {
             Timber.e(e, "处理语音命令失败: ${e.message}")
+            
+            // 发送错误回复事件
+            _dialogEvents.emit(DialogEvent.AssistantResponse("抱歉，我没有理解您的意思"))
             
             // 恢复到唤醒状态
             isWakeWordDetectedFlag = true
@@ -855,12 +871,18 @@ class VoiceManagerImpl @Inject constructor(
         return try {
             Timber.d("处理文本命令: $text")
             
+            // 发送用户文本事件
+            _dialogEvents.emit(DialogEvent.UserSpeech(text))
+            
             val response = commandProcessor.processText(text)
             
             // 如果需要语音播报，调用speakResponse
             if (response.shouldSpeak && response.text.isNotEmpty()) {
                 // 暂时保存当前状态
                 val previousState = _state.value
+                
+                // 发送助手回复事件
+                _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
                 
                 // 执行语音播报
                 speakResponse(response.text)
@@ -873,11 +895,17 @@ class VoiceManagerImpl @Inject constructor(
                         startSilenceDetection()
                     }
                 }
+            } else if (response.text.isNotEmpty()) {
+                // 如果不需要语音播报但有文本回复，也发送事件
+                _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
             }
             
             Result.success(response)
         } catch (e: Exception) {
             Timber.e(e, "处理文本命令失败")
+            
+            // 发送错误回复事件
+            _dialogEvents.emit(DialogEvent.AssistantResponse("抱歉，我没有理解您的意思"))
             
             // 播放错误提示
             speakResponse("抱歉，我没有理解您的意思")

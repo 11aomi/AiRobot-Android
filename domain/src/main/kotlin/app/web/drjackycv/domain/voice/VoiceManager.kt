@@ -1,6 +1,15 @@
 package app.web.drjackycv.domain.voice
 
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * 对话事件
+ */
+sealed class DialogEvent {
+    data class UserSpeech(val text: String) : DialogEvent()
+    data class AssistantResponse(val text: String) : DialogEvent()
+}
 
 /**
  * 语音管理器 - 核心协调接口
@@ -16,6 +25,11 @@ interface VoiceManager {
      * 是否有录音权限
      */
     val hasRecordPermission: StateFlow<Boolean>
+    
+    /**
+     * 对话事件流
+     */
+    val dialogEvents: SharedFlow<DialogEvent>
     
     /**
      * 初始化所有语音组件
