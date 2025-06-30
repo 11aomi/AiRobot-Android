@@ -71,10 +71,6 @@ class VoiceManagerImpl @Inject constructor(
         private const val RECOGNITION_RESTART_DELAY = 300L // 重启语音识别前的延迟
         private const val AUDIO_FRAME_INTERVAL_MS = 200 // 调整音频帧间隔，平衡灵敏度和稳定性
         
-        // 音频处理相关配置
-        private const val ENERGY_THRESHOLD = 0.002f // 调整能量阈值，平衡灵敏度和稳定性
-        private const val CONSECUTIVE_SILENCE_FRAMES = 4 // 调整连续静音帧数
-        
         // 命令处理相关配置
         private const val MIN_COMMAND_LENGTH = 3 // 最小有效命令长度
         private const val SILENCE_DETECTION_THRESHOLD = 600L // 静音检测阈值(毫秒)，超过此时间无语音输入视为语音输入完成
@@ -219,8 +215,7 @@ class VoiceManagerImpl @Inject constructor(
                 val frameSize = (AUDIO_FRAME_INTERVAL_MS * sampleRateInHz / 1000).toInt()
                 val buffer = ShortArray(frameSize)
                 
-                // 静音检测变量
-                var silenceFrameCount = 0
+                // 错误处理变量
                 var errorCount = 0 // 错误计数
                 val maxErrors = 3 // 最大连续错误次数
                 
@@ -233,32 +228,38 @@ class VoiceManagerImpl @Inject constructor(
                                 // 将short转换为float，范围从[-32768, 32767]转换为[-1.0, 1.0]
                                 val samples = FloatArray(readSize) { buffer[it] / 32768.0f }
                                 
-                                // 计算能量，检测是否为静音
-                                val energy = calculateEnergy(samples)
-                                
-                                // 唤醒状态下降低静音判断标准
-                                val effectiveThreshold = if (isWakeWordDetectedFlag) {
-                                    ENERGY_THRESHOLD * 0.3f // 唤醒状态下降低阈值，但不要太低
-                                } else {
-                                    ENERGY_THRESHOLD * 0.5f
-                                }
-                                
-                                // 唤醒状态下更宽松的静音检测
-                                if (energy < effectiveThreshold) {
-                                    silenceFrameCount++
-                                    consecutiveSilenceFrames++
-                                    consecutiveSpeechFrames = 0
-                                    
-                                    // 如果之前在说话，现在检测到静音，可能是语音输入暂停
-                                    if (isSpeaking && isWakeWordDetectedFlag) {
-                                        // 如果连续静音帧数超过阈值，认为用户可能已经说完一句话
-                                        if (consecutiveSilenceFrames >= 3) { // 大约600ms的静音
-                                            val currentTime = System.currentTimeMillis()
-                                            val silenceDuration = currentTime - lastSpeechTime
+                                // 处理音频样本 - 将静音检测完全交给SherpaRecognizer处理
+                                if (speechRecognizer is SherpaRecognizer) {
+                                    try {
+                                        val result = speechRecognizer.processAudioSamples(samples)
+                                        
+                                        // 如果有识别结果，更新最后活动时间和说话状态
+                                        if (result != null && result.isNotEmpty()) {
+                                            lastActivityTime = System.currentTimeMillis()
+                                            lastSpeechTime = System.currentTimeMillis()
+                                            errorCount = 0 // 重置错误计数
                                             
-                                            // 如果静音时间超过阈值，认为用户已经说完
-                                            if (silenceDuration > SILENCE_DETECTION_THRESHOLD) {
-                                                Timber.d("检测到语音输入结束，静音时间: ${silenceDuration}ms")
+                                            // 更新说话状态
+                                            if (!isSpeaking && isWakeWordDetectedFlag) {
+                                                isSpeaking = true
+                                                Timber.d("检测到用户开始说话")
+                                            }
+                                            
+                                            // 如果处于唤醒状态，重置静音检测
+                                            if (isWakeWordDetectedFlag) {
+                                                silenceJob?.cancel()
+                                                startSilenceDetection()
+                                                Timber.d("唤醒状态下收到识别结果，重置静音检测: $result")
+                                            }
+                                            
+                                            Timber.d("实时识别结果: $result")
+                                        } else {
+                                            // 如果没有识别结果，可能是静音
+                                            val currentTime = System.currentTimeMillis()
+                                            if (isSpeaking && isWakeWordDetectedFlag && 
+                                                (currentTime - lastSpeechTime > SILENCE_DETECTION_THRESHOLD)) {
+                                                
+                                                Timber.d("检测到语音输入结束，静音时间: ${currentTime - lastSpeechTime}ms")
                                                 
                                                 // 如果有正在处理的命令且命令处理锁未被占用，尝试处理命令
                                                 if (!commandProcessingLock.get() && lastRecognitionResult.length >= MIN_COMMAND_LENGTH) {
@@ -293,48 +294,6 @@ class VoiceManagerImpl @Inject constructor(
                                                 // 重置说话状态
                                                 isSpeaking = false
                                             }
-                                        }
-                                    }
-                                    
-                                    // 只在非唤醒状态且连续多帧静音时跳过
-                                    if (silenceFrameCount >= CONSECUTIVE_SILENCE_FRAMES && !isWakeWordDetectedFlag) {
-                                        // 连续多帧静音，可能是真正的静音环境
-                                        // 在非唤醒状态下可以跳过这些帧
-                                        continue
-                                    }
-                                } else {
-                                    // 检测到有声音，重置静音计数
-                                    silenceFrameCount = 0
-                                    consecutiveSilenceFrames = 0
-                                    consecutiveSpeechFrames++
-                                    
-                                    // 更新最后检测到语音的时间
-                                    lastSpeechTime = System.currentTimeMillis()
-                                    
-                                    // 如果连续检测到多帧语音，标记为正在说话
-                                    if (consecutiveSpeechFrames >= 2 && !isSpeaking && isWakeWordDetectedFlag) {
-                                        isSpeaking = true
-                                        Timber.d("检测到用户开始说话")
-                                    }
-                                }
-                                
-                                // 处理音频样本
-                                if (speechRecognizer is SherpaRecognizer) {
-                                    try {
-                                        val result = speechRecognizer.processAudioSamples(samples)
-                                        // 如果有识别结果，更新最后活动时间
-                                        if (result != null && result.isNotEmpty()) {
-                                            lastActivityTime = System.currentTimeMillis()
-                                            errorCount = 0 // 重置错误计数
-                                            
-                                            // 如果处于唤醒状态，重置静音检测
-                                            if (isWakeWordDetectedFlag) {
-                                                silenceJob?.cancel()
-                                                startSilenceDetection()
-                                                Timber.d("唤醒状态下收到识别结果，重置静音检测: $result")
-                                            }
-                                            
-                                            Timber.d("实时识别结果: $result")
                                         }
                                     } catch (e: Exception) {
                                         Timber.e(e, "处理音频样本异常: ${e.message}")
@@ -1021,27 +980,12 @@ class VoiceManagerImpl @Inject constructor(
         // 重置静音检测相关变量
         lastSpeechTime = 0L
         isSpeaking = false
-        consecutiveSilenceFrames = 0
-        consecutiveSpeechFrames = 0
         
         // 清空任务引用
         recognitionJob = null
         silenceJob = null
         audioRecordJob = null
         audioRecord = null
-    }
-
-    /**
-     * 计算音频样本的能量
-     */
-    private fun calculateEnergy(samples: FloatArray): Float {
-        if (samples.isEmpty()) return 0f
-        
-        var sum = 0.0f
-        for (sample in samples) {
-            sum += sample * sample
-        }
-        return sum / samples.size
     }
 }
 

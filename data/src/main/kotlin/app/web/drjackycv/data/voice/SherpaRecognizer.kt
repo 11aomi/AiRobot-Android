@@ -44,6 +44,8 @@ class SherpaRecognizer @Inject constructor(
     // 音频能量阈值，用于过滤噪音
     private val energyThreshold = 0.002f // 调整能量阈值，平衡灵敏度和稳定性
     private val nonZeroRatioThreshold = 0.1f // 调整非零比例阈值
+    private val minNonZeroSamples = 320 // 确保至少有320个非零样本
+    private val minAmplitude = 0.01f // 最小振幅阈值
     
     // 过滤常见的误识别结果
     private val ignoredResults = setOf(
@@ -55,9 +57,6 @@ class SherpaRecognizer @Inject constructor(
     
     // 上一次识别结果，用于避免重复
     private var lastRecognizedText = ""
-    
-    // 防止空输入
-    private val minNonZeroSamples = 320 // 确保至少有320个非零样本
 
     companion object {
         private const val TAG = "SherpaRecognizer"
@@ -195,10 +194,11 @@ class SherpaRecognizer @Inject constructor(
         if (!isListeningFlag || offlineRecognizer == null) return null
         
         try {
-            // 首先检查当前样本是否有足够的能量
+            // 计算当前样本的能量
             val currentEnergy = calculateEnergy(samples)
-            if (currentEnergy < energyThreshold * 0.2) { // 预检测阈值
-                // 当前样本能量太低，可能是静音，直接跳过处理
+            
+            // 能量检测 - 如果能量太低，直接跳过处理
+            if (currentEnergy < energyThreshold * 0.2) {
                 return null
             }
             
@@ -224,10 +224,12 @@ class SherpaRecognizer @Inject constructor(
                 offset += sampleArray.size
             }
             
-            // 检查样本是否有效
-            val validationResult = validateSamples(mergedSamples)
-            if (!validationResult.isValid) {
-                Timber.d("音频样本验证失败: ${validationResult.reason}")
+            // 对合并后的样本进行综合验证
+            val (isValid, nonZeroCount, avgEnergy, maxAmplitude) = analyzeAudioSamples(mergedSamples)
+            
+            // 如果样本无效，清理缓冲区并返回
+            if (!isValid) {
+                Timber.d("音频样本验证失败: 非零样本=$nonZeroCount, 平均能量=$avgEnergy, 最大振幅=$maxAmplitude")
                 // 保留最后一个样本以保持连续性
                 if (audioBuffer.size > 1) {
                     val lastSample = audioBuffer.last()
@@ -319,14 +321,14 @@ class SherpaRecognizer @Inject constructor(
     }
     
     /**
-     * 验证音频样本是否有效
+     * 分析音频样本的质量
+     * @return Triple(是否有效, 非零样本数, 平均能量, 最大振幅)
      */
-    private fun validateSamples(samples: FloatArray): ValidationResult {
+    private fun analyzeAudioSamples(samples: FloatArray): AudioAnalysisResult {
         if (samples.isEmpty()) {
-            return ValidationResult(false, "样本为空")
+            return AudioAnalysisResult(false, 0, 0f, 0f)
         }
         
-        // 检查是否全是0或接近0的值
         var nonZeroCount = 0
         var sum = 0.0f
         var maxAbs = 0.0f
@@ -340,35 +342,26 @@ class SherpaRecognizer @Inject constructor(
             }
         }
         
-        // 如果非零值太少，或者平均能量太低，认为是无效样本
         val avgEnergy = sum / samples.size
         val nonZeroRatio = nonZeroCount.toFloat() / samples.size
         
-        if (nonZeroCount < minNonZeroSamples) {
-            return ValidationResult(false, "非零样本数量不足: $nonZeroCount < $minNonZeroSamples")
-        }
+        // 综合判断样本是否有效
+        val isValid = nonZeroCount >= minNonZeroSamples && 
+                      avgEnergy >= energyThreshold &&
+                      nonZeroRatio >= nonZeroRatioThreshold &&
+                      maxAbs >= minAmplitude
         
-        if (avgEnergy < energyThreshold) {
-            return ValidationResult(false, "平均能量过低: $avgEnergy < $energyThreshold")
-        }
-        
-        if (nonZeroRatio < nonZeroRatioThreshold) {
-            return ValidationResult(false, "非零比例过低: $nonZeroRatio < $nonZeroRatioThreshold")
-        }
-        
-        if (maxAbs < 0.01f) {
-            return ValidationResult(false, "最大振幅过低: $maxAbs < 0.01")
-        }
-        
-        return ValidationResult(true, "")
+        return AudioAnalysisResult(isValid, nonZeroCount, avgEnergy, maxAbs)
     }
     
     /**
-     * 验证结果
+     * 音频分析结果
      */
-    private data class ValidationResult(
+    private data class AudioAnalysisResult(
         val isValid: Boolean,
-        val reason: String
+        val nonZeroCount: Int,
+        val avgEnergy: Float,
+        val maxAmplitude: Float
     )
 
     override suspend fun stopListening(): Result<Unit> {
