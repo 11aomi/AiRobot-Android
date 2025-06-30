@@ -1,9 +1,10 @@
 package app.web.drjackycv.presentation.chat
 
-import android.Manifest
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+// 移除语音相关导入
+// import android.Manifest
+// import androidx.activity.ComponentActivity
+// import androidx.activity.compose.rememberLauncherForActivityResult
+// import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,23 +14,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
+// import androidx.compose.ui.platform.LocalContext  // 不再需要
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import app.web.drjackycv.domain.voice.VoiceState
 import app.web.drjackycv.presentation.mainpage.MainPageViewModel
 import app.web.drjackycv.presentation.mainpage.ViewModelBridge
 import kotlinx.coroutines.delay
@@ -91,12 +87,8 @@ fun ChatDialog(
 //                modifier = Modifier
 //            )
 
-            // 语音控制区域
-//            VoiceControlSection(
-//                chatViewModel = chatViewModel,
-//                chatState = chatState,
-//                modifier = Modifier
-//            )
+            // 语音控制区域已移除
+            // VoiceControlSection已移除，仅保留云朵图标功能
         // }
         Box(modifier = modifier.fillMaxSize()) {
             ChatHistorySection(
@@ -518,179 +510,7 @@ private fun TypewriterText(
 }
 */
 
-/**
- * 语音控制区域
- */
-@Composable
-private fun VoiceControlSection(
-    chatViewModel: ChatViewModel,
-    chatState: ChatState,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current as ComponentActivity
-    var shouldStartRecordingAfterPermission by remember { mutableStateOf(false) }
-    
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        Log.d("VoiceControlSection", "权限请求结果: $isGranted")
-        chatViewModel.setRecordPermission(isGranted)
-        
-        if (isGranted && shouldStartRecordingAfterPermission) {
-            shouldStartRecordingAfterPermission = false
-            chatViewModel.startVoiceListening()
-        }
-    }
-    
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 语音状态显示
-        VoiceStatusIndicator(
-            voiceState = chatState.voiceState,
-            hasPermission = chatState.hasRecordPermission
-        )
-        
-        // 语音控制按钮
-        VoiceControlButton(
-            voiceState = chatState.voiceState,
-            hasPermission = chatState.hasRecordPermission,
-            onClick = {
-                if (chatState.hasRecordPermission) {
-                    chatViewModel.toggleVoiceListening()
-                } else {
-                    shouldStartRecordingAfterPermission = true
-                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
-        )
-        
-        // 测试按钮（开发阶段）
-        if (chatState.isVoiceInitialized) {
-            TestVoiceButton(
-                onClick = {
-                    chatViewModel.testVoiceCommand("你好小宝，现在几点了？")
-                }
-            )
-        }
-    }
-    
-    // 显示语音错误信息
-    if (chatState.voiceErrorMessage.isNotEmpty()) {
-        Text(
-            text = chatState.voiceErrorMessage,
-            color = SciFiOrange,
-            fontSize = 12.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-/**
- * 语音状态指示器
- */
-@Composable
-private fun VoiceStatusIndicator(
-    voiceState: VoiceState,
-    hasPermission: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val (text, color) = when {
-        !hasPermission -> "无权限" to Color.Red
-        voiceState is VoiceState.Idle -> "空闲" to Color.Gray
-        voiceState is VoiceState.Listening -> "监听中" to SciFiCyan
-        voiceState is VoiceState.WakeWordDetected -> "已唤醒" to SciFiGreen
-        voiceState is VoiceState.Processing -> "处理中" to SciFiBlue
-        voiceState is VoiceState.Speaking -> "播放中" to SciFiPurple
-        voiceState is VoiceState.Error -> "错误" to SciFiOrange
-        else -> "未知" to Color.Gray
-    }
-    
-    Text(
-        text = text,
-        fontSize = 12.sp,
-        color = color,
-        modifier = modifier
-    )
-}
-
-/**
- * 语音控制按钮
- */
-@Composable
-private fun VoiceControlButton(
-    voiceState: VoiceState,
-    hasPermission: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isListening = voiceState is VoiceState.Listening || 
-                     voiceState is VoiceState.WakeWordDetected || 
-                     voiceState is VoiceState.Processing || 
-                     voiceState is VoiceState.Speaking
-    
-    val buttonColor = when {
-        !hasPermission -> Color.Red
-        isListening -> SciFiGreen
-        else -> SciFiCyan
-    }
-    
-    val icon = when {
-        !hasPermission -> Icons.Default.MicOff
-        isListening -> Icons.Default.Stop
-        else -> Icons.Default.Mic
-    }
-    
-    FloatingActionButton(
-        onClick = onClick,
-        modifier = modifier.size(56.dp),
-        containerColor = buttonColor.copy(alpha = 0.8f),
-        contentColor = Color.White
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = when {
-                !hasPermission -> "需要权限"
-                isListening -> "停止监听"
-                else -> "开始语音"
-            }
-        )
-    }
-}
-
-/**
- * 测试语音按钮
- */
-@Composable
-private fun TestVoiceButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier,
-        colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = SciFiCyan
-        ),
-        border = ButtonDefaults.outlinedButtonBorder.copy(
-            brush = Brush.linearGradient(
-                colors = listOf(SciFiCyan, SciFiBlue)
-            )
-        )
-    ) {
-        Text(
-            text = "测试",
-            fontSize = 12.sp
-        )
-    }
-}
+// 语音相关功能已移除，仅保留云朵图标功能
 
 /**
  * 云朵加载图标
@@ -730,14 +550,15 @@ private fun CloudLoadingIcon(
             .graphicsLayer(
                 alpha = alpha,
                 scaleX = scale,
-                scaleY = scale
+                scaleY = scale,
+                rotationZ = 0f // 固定为0度，不旋转
             ),
         contentAlignment = Alignment.Center
     ) {
         // 使用Unicode云朵符号
         Text(
             text = "☁️",
-            fontSize = 16.sp,
+            fontSize = 26.sp,
             color = SciFiCyan
         )
     }
