@@ -231,7 +231,7 @@ class ViewModelBridge @Inject constructor() {
 //                triggerReaction(ReactionTrigger.Success)
             }
             command.contains("你好") || command.contains("hi") -> {
-                triggerGreeting()
+//                triggerGreeting()
             }
             command.contains("再见") || command.contains("拜拜") -> {
                 triggerFarewell()

@@ -1,9 +1,11 @@
 package app.web.drjackycv.data.voice
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import app.web.drjackycv.domain.voice.*
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import timber.log.Timber
@@ -12,6 +14,7 @@ import javax.inject.Singleton
 
 @Singleton
 class VoiceManagerImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val speechRecognizer: SpeechRecognizer,
     private val textToSpeechManager: TextToSpeechManager,
     private val wakeWordDetector: WakeWordDetector,
@@ -32,6 +35,9 @@ class VoiceManagerImpl @Inject constructor(
     private var isWakeWordDetectedFlag = false
     private var lastActivityTime = 0L
     private var isTtsSpeaking = false // 标志位：TTS是否正在播放
+    
+    // 语音识别结果回调
+    private var voiceRecognitionCallback: VoiceRecognitionCallback? = null
 
     // 音频录制相关变量
     private var audioRecord: AudioRecord? = null
@@ -145,6 +151,14 @@ class VoiceManagerImpl @Inject constructor(
 
     private fun startAudioRecording() {
         try {
+            // 检查录音权限
+            if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                Timber.e("没有录音权限")
+                _state.value = VoiceState.Error(VoiceError.NoPermission)
+                return
+            }
+            
             // 初始化AudioRecord
             audioRecord = AudioRecord(
                 audioSource,
@@ -260,9 +274,15 @@ class VoiceManagerImpl @Inject constructor(
                 } finally {
                     // 确保资源被释放
                     try {
-                        audioRecord?.stop()
+                        audioRecord?.let { record ->
+                            if (record.state == AudioRecord.STATE_INITIALIZED && 
+                                record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                                record.stop()
+                                Timber.d("音频处理协程结束时停止了AudioRecord")
+                            }
+                        }
                     } catch (e: Exception) {
-                        Timber.e(e, "停止AudioRecord失败")
+                        Timber.e(e, "停止AudioRecord失败: ${e.message}")
                     }
                 }
             }
@@ -380,6 +400,12 @@ class VoiceManagerImpl @Inject constructor(
             if (speechRecognizer.isListening()) {
                 wasListening = true
                 speechRecognizer.stopListening()
+            }
+            
+            // 调用语音识别回调，将识别的文本传递给外部（如ChatViewModel）
+            voiceRecognitionCallback?.let { callback ->
+                Timber.d("调用语音识别回调: $text")
+                callback(text)
             }
             
             // 在IO线程处理命令
@@ -729,11 +755,32 @@ class VoiceManagerImpl @Inject constructor(
             audioRecordJob?.cancel()
             audioRecordJob = null
             
-            audioRecord?.let {
-                if (it.state == AudioRecord.STATE_INITIALIZED) {
-                    it.stop()
-                    it.release()
-                    Timber.d("AudioRecord已停止并释放")
+            audioRecord?.let { record ->
+                try {
+                    Timber.d("AudioRecord当前状态: state=${record.state}, recordingState=${record.recordingState}")
+                    
+                    // 检查AudioRecord是否已初始化并且可能正在录制
+                    if (record.state == AudioRecord.STATE_INITIALIZED) {
+                        // 如果正在录制，先停止录制
+                        if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                            Timber.d("AudioRecord正在录制，停止录制")
+                            record.stop()
+                        }
+                        
+                        // 释放资源
+                        record.release()
+                        Timber.d("AudioRecord已停止并释放")
+                    } else {
+                        Timber.d("AudioRecord未初始化或已释放，跳过停止操作")
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "停止AudioRecord过程中出错: ${e.message}")
+                    // 即使出错，也尝试释放资源
+                    try {
+                        record.release()
+                    } catch (ex: Exception) {
+                        Timber.e(ex, "释放AudioRecord资源失败")
+                    }
                 }
             }
             audioRecord = null
@@ -831,6 +878,11 @@ class VoiceManagerImpl @Inject constructor(
             sum += sample * sample
         }
         return sum / samples.size
+    }
+    
+    override fun setVoiceRecognitionCallback(callback: VoiceRecognitionCallback?) {
+        voiceRecognitionCallback = callback
+        Timber.d("设置语音识别回调: ${callback != null}")
     }
 }
 

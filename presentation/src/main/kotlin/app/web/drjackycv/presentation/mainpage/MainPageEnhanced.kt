@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
 import app.web.drjackycv.presentation.animation.RiveAnimationController
 import app.web.drjackycv.presentation.chat.ChatDialog

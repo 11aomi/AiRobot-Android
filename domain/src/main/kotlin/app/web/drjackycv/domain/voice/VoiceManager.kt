@@ -3,6 +3,11 @@ package app.web.drjackycv.domain.voice
 import kotlinx.coroutines.flow.StateFlow
 
 /**
+ * 语音识别结果回调
+ */
+typealias VoiceRecognitionCallback = (recognizedText: String) -> Unit
+
+/**
  * 语音管理器 - 核心协调接口
  */
 interface VoiceManager {
@@ -41,6 +46,11 @@ interface VoiceManager {
      * 设置录音权限状态
      */
     fun setRecordPermission(hasPermission: Boolean)
+    
+    /**
+     * 设置语音识别结果回调
+     */
+    fun setVoiceRecognitionCallback(callback: VoiceRecognitionCallback?)
     
     /**
      * 释放所有资源

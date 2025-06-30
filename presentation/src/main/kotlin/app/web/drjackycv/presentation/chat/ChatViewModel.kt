@@ -15,6 +15,13 @@ import app.web.drjackycv.domain.chat.entity.ApiState
 import app.web.drjackycv.domain.chat.entity.ApiType
 import app.web.drjackycv.domain.chat.entity.Message
 import kotlinx.coroutines.flow.collectLatest
+import app.web.drjackycv.domain.voice.VoiceManager
+import app.web.drjackycv.domain.voice.VoiceState
+import app.web.drjackycv.domain.voice.VoiceError
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import timber.log.Timber
 
 data class ChatMessage(
     val id: String = java.util.UUID.randomUUID().toString(),
@@ -40,19 +47,49 @@ data class ChatState(
     val lastInteractionTime: Long = 0L,
     val currentStreamingMessage: String = "",  // 当前正在流式接收的消息
     val isStreaming: Boolean = false,           // 是否正在流式接收
-    val currentChatId: Int = 1                  // 当前聊天室ID
+    val currentChatId: Int = 1,                 // 当前聊天室ID
+    // 语音相关状态
+    val voiceState: VoiceState = VoiceState.Idle,
+    val hasRecordPermission: Boolean = false,
+    val voiceErrorMessage: String = "",
+    val isVoiceInitialized: Boolean = false
 )
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
-    private val chatRepository: ChatRepository
+    private val chatRepository: ChatRepository,
+    private val voiceManager: VoiceManager
 ) : ViewModel() {
     
     private val _chatState = MutableStateFlow(ChatState())
-    val chatState: StateFlow<ChatState> = _chatState.asStateFlow()
+    
+    // 组合聊天状态和语音状态
+    val chatState: StateFlow<ChatState> = combine(
+        _chatState,
+        voiceManager.state,
+        voiceManager.hasRecordPermission
+    ) { chatState, voiceState, hasPermission ->
+        chatState.copy(
+            voiceState = voiceState,
+            hasRecordPermission = hasPermission,
+            voiceErrorMessage = when (voiceState) {
+                is VoiceState.Error -> getVoiceErrorMessage(voiceState.error)
+                else -> ""
+            },
+            isVoiceInitialized = voiceState !is VoiceState.Error || chatState.isVoiceInitialized
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ChatState()
+    )
     
     init {
         Log.d("ChatViewModel", "ChatViewModel 初始化")
+        
+        // 初始化语音管理器
+        initializeVoice()
+        
         // 初始欢迎消息
         addMessage(
             ChatMessage(
@@ -64,6 +101,41 @@ class ChatViewModel @Inject constructor(
         
         // 设置初始当前消息（暂时注释掉打字机效果）
         // updateCurrentMessage("你好，我是通宝，有什么可以帮你")
+    }
+    
+    private fun initializeVoice() {
+        viewModelScope.launch {
+            try {
+                // 设置语音识别回调
+                voiceManager.setVoiceRecognitionCallback { recognizedText ->
+                    Timber.d("收到语音识别结果: $recognizedText")
+                    // 将语音识别结果作为用户消息处理
+                    processVoiceCommand(recognizedText)
+                }
+                
+                val result = voiceManager.initialize()
+                if (result.isSuccess) {
+                    Timber.d("语音管理器初始化成功")
+                    _chatState.value = _chatState.value.copy(isVoiceInitialized = true)
+                } else {
+                    Timber.e("语音管理器初始化失败: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "语音管理器初始化异常")
+            }
+        }
+    }
+    
+    private fun getVoiceErrorMessage(error: VoiceError): String {
+        return when (error) {
+            is VoiceError.NoPermission -> "需要录音权限才能使用语音功能"
+            is VoiceError.NoMicrophone -> "未检测到麦克风设备"
+            is VoiceError.ModelNotFound -> "语音识别模型未找到"
+            is VoiceError.InitializationFailed -> "语音功能初始化失败"
+            is VoiceError.RecognitionFailed -> "语音识别失败"
+            is VoiceError.SynthesisFailed -> "语音合成失败"
+            is VoiceError.Unknown -> "语音功能错误: ${error.message}"
+        }
     }
     
     // 添加新消息到对话历史
@@ -385,6 +457,165 @@ class ChatViewModel @Inject constructor(
                 Log.e("ChatViewModel", "LLM调用失败 ($provider)", e)
                 handleLLMError("发送消息失败 ($provider): ${e.message}")
             }
+        }
+    }
+    
+    // ===== 语音相关方法 ===== 
+    
+    /**
+     * 设置录音权限状态
+     */
+    fun setRecordPermission(hasPermission: Boolean) {
+        Timber.d("设置录音权限状态: $hasPermission")
+        voiceManager.setRecordPermission(hasPermission)
+    }
+    
+    /**
+     * 开始语音监听（包括唤醒词检测）
+     */
+    fun startVoiceListening() {
+        viewModelScope.launch {
+            try {
+                Timber.d("开始语音监听")
+                val result = voiceManager.startListening()
+                if (result.isFailure) {
+                    Timber.e("启动语音监听失败: ${result.exceptionOrNull()?.message}")
+                    addMessage(
+                        ChatMessage(
+                            content = "语音监听启动失败: ${result.exceptionOrNull()?.message}",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                } else {
+                    Timber.d("语音监听启动成功")
+                    addMessage(
+                        ChatMessage(
+                            content = "语音监听已开启，请说出'小宝'来唤醒我",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "语音监听启动异常")
+                addMessage(
+                    ChatMessage(
+                        content = "语音监听启动异常: ${e.message}",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+            }
+        }
+    }
+    
+    /**
+     * 停止语音监听
+     */
+    fun stopVoiceListening() {
+        viewModelScope.launch {
+            try {
+                Timber.d("停止语音监听")
+                val result = voiceManager.stopListening()
+                if (result.isFailure) {
+                    Timber.e("停止语音监听失败: ${result.exceptionOrNull()?.message}")
+                } else {
+                    Timber.d("语音监听已停止")
+                    addMessage(
+                        ChatMessage(
+                            content = "语音监听已停止",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "停止语音监听异常")
+            }
+        }
+    }
+    
+    /**
+     * 切换语音监听状态
+     */
+    fun toggleVoiceListening() {
+        val currentState = chatState.value
+        when (currentState.voiceState) {
+            is VoiceState.Idle -> startVoiceListening()
+            is VoiceState.Listening, 
+            is VoiceState.WakeWordDetected, 
+            is VoiceState.Processing, 
+            is VoiceState.Speaking -> stopVoiceListening()
+            is VoiceState.Error -> {
+                // 如果有错误，尝试重新初始化
+                initializeVoice()
+            }
+        }
+    }
+    
+    /**
+     * 处理语音识别结果
+     * 这个方法可以被VoiceManager的命令处理器调用
+     */
+    fun processVoiceCommand(command: String) {
+        Timber.d("处理语音命令: $command")
+        
+        // 添加语音消息到聊天历史
+        addMessage(
+            ChatMessage(
+                content = command,
+                isFromUser = true,
+                type = MessageType.VOICE
+            )
+        )
+        
+        // 发送到LLM处理
+        sendToLLM(command)
+    }
+    
+    /**
+     * 测试语音功能
+     */
+    fun testVoiceCommand(text: String) {
+        viewModelScope.launch {
+            try {
+                val result = voiceManager.processTextCommand(text)
+                if (result.isSuccess) {
+                    val response = result.getOrNull()
+                    Timber.d("语音命令测试结果: ${response?.text}")
+                    if (response != null) {
+                        addMessage(
+                            ChatMessage(
+                                content = "测试命令: $text",
+                                isFromUser = true,
+                                type = MessageType.VOICE
+                            )
+                        )
+                        addMessage(
+                            ChatMessage(
+                                content = response.text,
+                                isFromUser = false,
+                                type = MessageType.SYSTEM
+                            )
+                        )
+                    }
+                } else {
+                    Timber.e("语音命令测试失败: ${result.exceptionOrNull()?.message}")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "语音命令测试异常")
+            }
+        }
+    }
+    
+    override fun onCleared() {
+        super.onCleared()
+        // 释放语音资源
+        try {
+            voiceManager.release()
+        } catch (e: Exception) {
+            Timber.e(e, "释放语音资源失败")
         }
     }
 } 

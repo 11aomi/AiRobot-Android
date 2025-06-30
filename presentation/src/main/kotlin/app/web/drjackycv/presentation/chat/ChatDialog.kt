@@ -145,13 +145,16 @@ private fun ChatHistorySection(
 ) {
     val listState = rememberLazyListState()
     
-    Log.d("ChatHistorySection", "渲染聊天历史，消息数量: ${messages.size}")
+    Log.d("ChatHistorySection", "渲染聊天历史，消息数量: ${messages.size}, 流式状态: ${chatState.isStreaming}, 流式内容: ${chatState.currentStreamingMessage}")
     
-    // 自动滚动到最新消息
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            Log.d("ChatHistorySection", "自动滚动到最新消息 (${messages.size - 1})")
-            listState.animateScrollToItem(messages.size - 1)
+    // 计算总的项目数量（包括流式消息）
+    val totalItems = messages.size + if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) 1 else 0
+    
+    // 自动滚动到最新消息（包括流式消息）
+    LaunchedEffect(totalItems, chatState.currentStreamingMessage) {
+        if (totalItems > 0) {
+            Log.d("ChatHistorySection", "自动滚动到最新项目 (${totalItems - 1})")
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
     
@@ -164,11 +167,22 @@ private fun ChatHistorySection(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // 显示已完成的历史消息
         items(messages) { message ->
             ChatMessageItem(
                 message = message,
                 showCloudIcon = showCloudIcon && message.id == latestUserMessage?.id
             )
+        }
+        
+        // 显示正在流式接收的消息
+        if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) {
+            item {
+                StreamingChatMessageItem(
+                    content = chatState.currentStreamingMessage,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -244,6 +258,70 @@ private fun ChatMessageItem(
 }
 
 /**
+ * 流式消息显示组件
+ * 专门用于显示正在流式接收的AI回复
+ */
+@Composable
+private fun StreamingChatMessageItem(
+    content: String,
+    modifier: Modifier = Modifier
+) {
+    Log.d("StreamingChatMessageItem", "显示流式消息: $content")
+    
+    // 添加一个闪烁的光标效果
+    val infiniteTransition = rememberInfiniteTransition(label = "streaming_cursor")
+    val cursorAlpha by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursorAlpha"
+    )
+    
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start, // AI消息靠左显示
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Card(
+            modifier = Modifier.widthIn(max = 300.dp),
+            shape = RoundedCornerShape(
+                topStart = 12.dp,
+                topEnd = 12.dp,
+                bottomStart = 4.dp, // AI消息左下角圆角小一些
+                bottomEnd = 12.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = SciFiCyan.copy(alpha = 0.8f) // AI消息使用青色
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = content,
+                    fontSize = 14.sp,
+                    color = Color.White,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f, false)
+                )
+                
+                // 流式输入光标
+                Text(
+                    text = "▊",
+                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = cursorAlpha),
+                    modifier = Modifier.padding(start = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
  * 当前消息显示区域（打字机效果）
  * 暂时注释掉，因为现在使用流式模式
  */
@@ -301,132 +379,9 @@ private fun CurrentMessageSection(
 }
 */
 
-/**
- * 当前消息显示区域（支持流式响应）
- */
-@Composable
-private fun CurrentMessageSectionWithStreaming(
-    chatState: ChatState,
-    modifier: Modifier = Modifier
-) {
-    Log.d("CurrentMessageSectionWithStreaming", """
-        当前消息: ${chatState.currentMessage}
-        流式消息: ${chatState.currentStreamingMessage}
-        最新消息: ${chatState.messages.lastOrNull()?.content}
-        是否流式中: ${chatState.isStreaming}
-        是否输入中: ${chatState.isTyping}
-        是否处理中: ${chatState.isProcessing}
-    """.trimIndent())
-    
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .background(
-                color = Color.Transparent,
-                shape = RoundedCornerShape(16.dp)
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        when {
-            chatState.isProcessing -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示处理指示器")
-                ProcessingIndicator()
-            }
-            chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty() -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示流式响应: ${chatState.currentStreamingMessage}")
-                // 显示正在流式接收的消息，使用即时显示而不是打字机效果
-                StreamingMessageDisplay(chatState.currentStreamingMessage)
-            }
-            // 暂时注释掉打字机效果，使用流式模式
-            /*
-            chatState.isTyping && chatState.currentMessage.isNotEmpty() -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示打字机效果: ${chatState.currentMessage}")
-                TypewriterText(
-                    text = chatState.currentMessage,
-                    animationDuration = 50
-                )
-            }
-            chatState.messages.isNotEmpty() -> {
-                val latestMessage = chatState.messages.lastOrNull()
-                if (latestMessage != null && !latestMessage.isFromUser) {
-                    Log.d("CurrentMessageSectionWithStreaming", "显示最新AI回复: ${latestMessage.content}")
-                    // 显示最新的AI回复消息
-                    TypewriterText(
-                        text = latestMessage.content,
-                        animationDuration = 50
-                    )
-                } else {
-                    Log.d("CurrentMessageSectionWithStreaming", "显示默认初始文本")
-                    TypewriterText(
-                        text = INITIAL_CHAT_TEXT,
-                        animationDuration = 50
-                    )
-                }
-            }
-            */
-            else -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示默认状态")
-                // 显示静态默认文本，不使用打字机效果
-//                Text(
-//                    text = INITIAL_CHAT_TEXT,
-//                    fontSize = 16.sp,
-//                    textAlign = TextAlign.Center,
-//                    color = SciFiCyan,
-//                    modifier = Modifier.fillMaxWidth()
-//                )
-            }
-        }
-    }
-}
 
-/**
- * 流式消息显示组件
- */
-@Composable
-private fun StreamingMessageDisplay(
-    message: String,
-    modifier: Modifier = Modifier
-) {
-    // 添加一个闪烁的光标效果
-    val infiniteTransition = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
-    
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = message,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-                color = SciFiCyan,
-                modifier = Modifier.weight(1f, false)
-            )
-            
-            // 流式输入光标
-            Text(
-                text = "▊",
-                fontSize = 16.sp,
-                color = SciFiCyan.copy(alpha = cursorAlpha),
-                modifier = Modifier.padding(start = 2.dp)
-            )
-        }
-    }
-}
+
+
 
 /**
  * 处理中指示器

@@ -133,7 +133,8 @@ dependencies {
     implementation(libs.compose.runtime.livedata)
     implementation(libs.compose.paging)
     implementation(libs.compose.navigation)
-//    implementation(libs.compose.material.icons.extended)
+    // Material 3 图标
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.composeAnimationGraphics)
     implementation(libs.composeConstraintLayout)
     implementation(libs.accompanistPlaceholder)

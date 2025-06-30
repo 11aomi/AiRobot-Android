@@ -7,7 +7,6 @@ import android.os.StrictMode.VmPolicy
 import android.util.Log
 import androidx.multidex.MultiDex
 import androidx.multidex.MultiDexApplication
-import app.web.drjackycv.mvvmtemplate.BuildConfig
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import dagger.hilt.android.HiltAndroidApp
@@ -101,7 +100,8 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     private fun setupStrictMode() {
-        if (BuildConfig.DEBUG) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && 
+            (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             StrictMode.setThreadPolicy(
                 ThreadPolicy.Builder()
                     .detectNetwork()
@@ -140,7 +140,7 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     private fun initTimber() {
-        if (BuildConfig.DEBUG) {
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             Timber.plant(Timber.DebugTree())
         }
     }
