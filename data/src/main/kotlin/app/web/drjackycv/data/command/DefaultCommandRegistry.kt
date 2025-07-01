@@ -35,16 +35,32 @@ class DefaultCommandRegistry @Inject constructor(
     }
     
     override fun findMatchingCommands(input: String, context: CommandContext?): List<Pair<Command, MatchResult>> {
-        return commands.mapNotNull { command ->
+        Timber.d("查找匹配指令，输入: '$input', 已注册指令数: ${commands.size}")
+        
+        val matches = commands.mapNotNull { command ->
             val result = command.matches(input, context)
+            Timber.d("测试指令 ${command.code.fullCode} (${command.name}): matched=${result.matched}, confidence=${result.confidence}")
             if (result.matched) {
                 command to result
             } else null
         }.sortedByDescending { it.second.confidence }
+        
+        Timber.d("找到 ${matches.size} 个匹配指令")
+        matches.forEach { (command, result) ->
+            Timber.d("匹配: ${command.code.fullCode} - ${command.name}, 置信度: ${result.confidence}")
+        }
+        
+        return matches
     }
     
     override fun getBestMatch(input: String, context: CommandContext?): Pair<Command, MatchResult>? {
-        return findMatchingCommands(input, context).firstOrNull()
+        val bestMatch = findMatchingCommands(input, context).firstOrNull()
+        if (bestMatch != null) {
+            Timber.d("最佳匹配: ${bestMatch.first.code.fullCode} - ${bestMatch.first.name}")
+        } else {
+            Timber.d("没有找到匹配的指令")
+        }
+        return bestMatch
     }
     
     @Suppress("UNCHECKED_CAST")

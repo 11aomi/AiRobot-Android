@@ -9,7 +9,10 @@ abstract class BaseCommand : Command {
         
         // 检查触发词匹配
         val triggerMatch = triggerPatterns.any { pattern ->
-            normalizedInput.contains(pattern.lowercase())
+            val matches = normalizedInput.contains(pattern.lowercase())
+            // 添加调试日志
+            // Timber.d("检查触发词 '$pattern' 是否匹配 '$normalizedInput': $matches")
+            matches
         }
         
         if (!triggerMatch) {
@@ -18,8 +21,9 @@ abstract class BaseCommand : Command {
         
         // 计算置信度
         val confidence = getConfidence(normalizedInput, context)
+        val threshold = 0.2f // 降低阈值，提高匹配成功率
         return MatchResult(
-            matched = confidence > 0.3f, // 阈值可配置
+            matched = confidence > threshold,
             confidence = confidence,
             extractedParams = extractParameters(normalizedInput)
         )
