@@ -598,4 +598,173 @@ class MainPageViewModel @Inject constructor (
         Log.d("MainPageViewModel", "getChatViewModel() 被调用")
         return viewModelBridge.getChatViewModel()
     }
+    
+    // ============ 新增：系统恢复和TTS测试方法 ============
+    
+    /**
+     * 触发系统恢复测试
+     * 模拟系统异常后的恢复过程，包括TTS发声提示
+     */
+    fun triggerSystemRecovery() {
+        Log.d("MainPageViewModel", "触发系统恢复测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "触发系统恢复测试"
+                    )
+                )
+                
+                // 模拟系统错误状态
+                sendChatMessage("系统检测到异常，正在进行恢复...", false)
+                robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
+                
+                // 触发错误动画
+                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+                
+                // 延迟2秒模拟恢复过程
+                delay(2000)
+                
+                // 恢复正常状态
+                robotCoordinator.updateConnectionStatus(ConnectionStatus.CONNECTED)
+                
+                // 系统恢复成功的TTS提示（这会自动触发TTS发声）
+                val recoveryMessage = "系统恢复完成，所有功能正常"
+                sendChatMessage(recoveryMessage, false)
+                
+                // 同时通过语音管理器直接播放TTS，确保有语音提示
+                viewModelBridge.executeVoiceInteraction("系统恢复成功，我又回来了！")
+                
+                // 触发成功动画
+                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+                
+                Log.d("MainPageViewModel", "系统恢复测试完成")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "系统恢复测试失败", e)
+                sendChatMessage("系统恢复测试失败: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 测试TTS功能
+     * 直接测试语音合成功能，验证TTS是否正常工作
+     */
+    fun testTtsFunction() {
+        Log.d("MainPageViewModel", "开始TTS功能测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "TTS功能测试"
+                    )
+                )
+                
+                // 添加测试消息到聊天
+                sendChatMessage("开始TTS功能测试...", false)
+                
+                // 测试各种语音提示
+                val testMessages = listOf(
+                    "TTS功能测试开始",
+                    "正在检测语音合成引擎",
+                    "语音合成正常工作",
+                    "TTS功能测试完成"
+                )
+                
+                // 依次播放测试消息，每个间隔2秒
+                testMessages.forEachIndexed { index, message ->
+                    if (index > 0) {
+                        delay(2000) // 间隔2秒
+                    }
+                    
+                    // 添加到聊天记录
+                    sendChatMessage(message, false)
+                    
+                    // 同时触发语音播报
+                    viewModelBridge.executeVoiceInteraction(message)
+                    
+                    // 根据进度触发不同动画
+                    when (index) {
+                        0 -> triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.NORMAL)
+                        1 -> triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+                        2 -> triggerAnimation(RiveAnimationType.Success, AnimationPriority.NORMAL)
+                        3 -> triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                    }
+                }
+                
+                Log.d("MainPageViewModel", "TTS功能测试完成")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "TTS功能测试失败", e)
+                sendChatMessage("TTS功能测试失败: ${e.message}", false)
+                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+            }
+        }
+    }
+    
+    /**
+     * 测试新的语音指令系统
+     * 专门用于测试F/G/H系列指令的识别和处理
+     */
+    fun testVoiceCommandSystem(command: String) {
+        Log.d("MainPageViewModel", "测试语音指令系统: $command")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.VOICE,
+                        description = "测试语音指令: $command"
+                    )
+                )
+                
+                // 添加测试命令到聊天
+                sendChatMessage("测试指令: $command", true)
+                
+                // 执行语音交互，这会通过新的SmartCommandProcessor处理
+                viewModelBridge.executeVoiceInteraction(command)
+                
+                // 根据指令类型触发相应动画
+                when {
+                    command.contains("你好") || command.contains("问候") -> {
+                        triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+                        delay(1000)
+                        triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+                    }
+                    command.contains("再见") || command.contains("告别") -> {
+                        triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+                    }
+                    command.contains("拍照") || command.contains("相机") -> {
+                        triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+                    }
+                    command.contains("时间") || command.contains("天气") || command.contains("电量") -> {
+                        triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.NORMAL)
+                        delay(1000)
+                        triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                    }
+                    command.contains("音量") || command.contains("WiFi") || command.contains("蓝牙") -> {
+                        triggerAnimation(RiveAnimationType.Success, AnimationPriority.NORMAL)
+                    }
+                    else -> {
+                        triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                    }
+                }
+                
+                Log.d("MainPageViewModel", "语音指令测试完成: $command")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "语音指令测试失败", e)
+                sendChatMessage("指令测试失败: ${e.message}", false)
+                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+            }
+        }
+    }
 } 

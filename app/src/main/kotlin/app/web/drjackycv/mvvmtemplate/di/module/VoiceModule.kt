@@ -1,5 +1,6 @@
 package app.web.drjackycv.mvvmtemplate.di.module
 
+import app.web.drjackycv.data.command.SmartCommandProcessor
 import app.web.drjackycv.data.voice.*
 import app.web.drjackycv.domain.voice.*
 import dagger.Binds
@@ -39,6 +40,7 @@ abstract class VoiceModule {
     @Binds
     @Singleton
     abstract fun bindCommandProcessor(
-        simpleCommandProcessor: SimpleCommandProcessor
+//        simpleCommandProcessor: SimpleCommandProcessor
+        smartCommandProcessor: SmartCommandProcessor
     ): CommandProcessor
 } 
