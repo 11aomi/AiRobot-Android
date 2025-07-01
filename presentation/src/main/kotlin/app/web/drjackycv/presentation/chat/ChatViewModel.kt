@@ -52,7 +52,9 @@ data class ChatState(
     val voiceState: VoiceState = VoiceState.Idle,
     val hasRecordPermission: Boolean = false,
     val voiceErrorMessage: String = "",
-    val isVoiceInitialized: Boolean = false
+    val isVoiceInitialized: Boolean = false,
+    // TTS相关状态
+    val isTtsSpeaking: Boolean = false          // 是否正在TTS播报
 )
 
 @HiltViewModel
@@ -271,6 +273,9 @@ class ChatViewModel @Inject constructor(
                             type = MessageType.TEXT
                         )
                     )
+                    
+                    // 统一TTS处理：播报LLM回复
+                    speakText(finalMessage)
                 }
                 
                 // 清理流式状态
@@ -556,22 +561,111 @@ class ChatViewModel @Inject constructor(
     
     /**
      * 处理语音识别结果
-     * 这个方法可以被VoiceManager的命令处理器调用
+     * 这个方法会被VoiceManager的语音识别回调调用
      */
     fun processVoiceCommand(command: String) {
         Timber.d("处理语音命令: $command")
         
-        // 添加语音消息到聊天历史
-        addMessage(
-            ChatMessage(
-                content = command,
-                isFromUser = true,
-                type = MessageType.VOICE
-            )
+        viewModelScope.launch {
+            try {
+                // 使用CommandProcessor处理语音命令
+                val response = voiceManager.processTextCommand(command)
+                
+                if (response.isSuccess) {
+                    val voiceResponse = response.getOrNull()
+                    if (voiceResponse != null) {
+                        // 检查是否需要转发到LLM
+                        if (voiceResponse.text == app.web.drjackycv.domain.voice.VoiceResponse.FORWARD_TO_LLM) {
+                            // 转发到LLM处理
+                            Timber.d("语音命令转发到LLM: $command")
+                            
+                            // 添加语音消息到聊天历史
+                            addMessage(
+                                ChatMessage(
+                                    content = command,
+                                    isFromUser = true,
+                                    type = MessageType.VOICE
+                                )
+                            )
+                            
+                            // 发送到LLM处理
+                            sendToLLM(command)
+                        } else {
+                            // 关键词匹配的回复
+                            Timber.d("语音命令关键词匹配: $command -> ${voiceResponse.text}")
+                            
+                            // 添加语音消息和AI回复到聊天历史
+                            addMessage(
+                                ChatMessage(
+                                    content = command,
+                                    isFromUser = true,
+                                    type = MessageType.VOICE
+                                )
+                            )
+                            
+                            addMessage(
+                                ChatMessage(
+                                    content = voiceResponse.text,
+                                    isFromUser = false,
+                                    type = MessageType.VOICE
+                                )
+                            )
+                            
+                            // 统一TTS处理：播报AI回复
+                            speakText(voiceResponse.text)
+                        }
+                    }
+                } else {
+                    Timber.e("语音命令处理失败: ${response.exceptionOrNull()?.message}")
+                    speakText("抱歉，语音命令处理失败")
+                }
+                
+            } catch (e: Exception) {
+                Timber.e(e, "语音命令处理异常")
+                speakText("抱歉，出现了一些问题")
+            }
+        }
+    }
+    
+    /**
+     * 设置TTS播报状态
+     */
+    private fun setTtsSpeaking(speaking: Boolean) {
+        _chatState.value = _chatState.value.copy(
+            isTtsSpeaking = speaking
         )
-        
-        // 发送到LLM处理
-        sendToLLM(command)
+        Timber.d("TTS状态设置为: ${if (speaking) "播报中" else "空闲"}")
+    }
+    
+    /**
+     * 统一的TTS播报方法
+     */
+    private fun speakText(text: String) {
+        viewModelScope.launch {
+            try {
+                if (text.isNotEmpty()) {
+                    Timber.d("TTS播报: $text")
+                    
+                    // 设置TTS状态
+                    setTtsSpeaking(true)
+                    
+                    // 使用VoiceManager的直接TTS方法
+                    val result = voiceManager.speakText(text)
+                    
+                    if (result.isSuccess) {
+                        Timber.d("TTS播报成功")
+                    } else {
+                        Timber.e("TTS播报失败: ${result.exceptionOrNull()?.message}")
+                    }
+                    
+                    // 重置TTS状态
+                    setTtsSpeaking(false)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "TTS播报失败")
+                setTtsSpeaking(false)
+            }
+        }
     }
     
     /**

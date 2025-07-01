@@ -50,4 +50,9 @@ sealed class VoiceCommand {
 data class VoiceResponse(
     val text: String,
     val shouldSpeak: Boolean = true
-) 
+) {
+    companion object {
+        // 表示需要转发到LLM的特殊标记
+        const val FORWARD_TO_LLM = "FORWARD_TO_LLM"
+    }
+} 

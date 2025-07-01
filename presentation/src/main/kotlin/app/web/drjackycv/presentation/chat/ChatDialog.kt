@@ -75,25 +75,11 @@ fun ChatDialog(
         //         .padding(16.dp),
         //     verticalArrangement = Arrangement.spacedBy(8.dp),
         // ) {
-            // 聊天历史区域
-            // ChatHistorySection(
-            //     messages = chatState.messages,
-            //     modifier = Modifier.weight(0.2f)
-            // )
-            
-            // 当前消息/最新消息显示区域（支持流式响应）
-//            CurrentMessageSectionWithStreaming(
-//                chatState = chatState,
-//                modifier = Modifier
-//            )
-
-            // 语音控制区域已移除
-            // VoiceControlSection已移除，仅保留云朵图标功能
-        // }
         Box(modifier = modifier.fillMaxSize()) {
             ChatHistorySection(
                 messages = chatState.messages,
                 chatState = chatState,
+                viewModel = chatViewModel,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .size(width = 500.dp, height = 120.dp)
@@ -141,6 +127,7 @@ fun ChatDialog(
 private fun ChatHistorySection(
     messages: List<ChatMessage>,
     chatState: ChatState,
+    viewModel: ChatViewModel,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -259,7 +246,7 @@ private fun ChatMessageItem(
 
 /**
  * 流式消息显示组件
- * 专门用于显示正在流式接收的AI回复
+ * 专门用于显示正在流式接收的AI回复，集成流式TTS功能
  */
 @Composable
 private fun StreamingChatMessageItem(
@@ -297,6 +284,7 @@ private fun StreamingChatMessageItem(
                 containerColor = SciFiCyan.copy(alpha = 0.8f) // AI消息使用青色
             )
         ) {
+            // 消息内容和光标
             Row(
                 modifier = Modifier.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically

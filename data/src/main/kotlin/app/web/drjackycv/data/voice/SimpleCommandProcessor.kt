@@ -98,10 +98,10 @@ class SimpleCommandProcessor @Inject constructor() : CommandProcessor {
                 "我是小宝，您的专属语音助手"
             }
             text.contains("介绍") || text.contains("功能") || text.contains("能做什么") -> {
-                "我可以为您查询时间、天气，还可以进行简单的对话交流"
+                "我可以为您查询时间、天气，还可以进行智能对话交流"
             }
             text.contains("帮助") -> {
-                "您可以问我时间、天气，或者和我简单聊天"
+                "您可以问我时间、天气，或者和我智能聊天"
             }
             else -> {
                 getRandomResponse()
@@ -113,15 +113,9 @@ class SimpleCommandProcessor @Inject constructor() : CommandProcessor {
     }
 
     private suspend fun processUnknownCommand(command: VoiceCommand.Unknown): VoiceResponse {
-        val responses = listOf(
-            "抱歉，我不太明白您的意思",
-            "能再说一遍吗？",
-            "我还在学习中，这个我暂时不懂",
-            "您可以问我时间或天气"
-        )
-        val response = responses.random()
-        Timber.d("未知命令响应: $response")
-        return VoiceResponse(text = response, shouldSpeak = true)
+        // 对于未知命令，返回特殊标记，表示需要转发到LLM
+        Timber.d("未知命令，转发到LLM: ${command.text}")
+        return VoiceResponse(text = VoiceResponse.FORWARD_TO_LLM, shouldSpeak = false)
     }
 
     private fun getRandomResponse(): String {

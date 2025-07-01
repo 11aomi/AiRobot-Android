@@ -839,6 +839,41 @@ class VoiceManagerImpl @Inject constructor(
         }
     }
 
+    override suspend fun speakText(text: String): Result<Unit> {
+        return try {
+            if (text.isEmpty()) {
+                Timber.d("TTS文本为空，跳过播报")
+                return Result.success(Unit)
+            }
+            
+            Timber.d("直接TTS播报: $text")
+            
+            // 检查TTS是否已初始化
+            if (!textToSpeechManager.isInitialized()) {
+                Timber.e("TTS未初始化，尝试重新初始化")
+                val initResult = textToSpeechManager.initialize()
+                if (initResult.isFailure) {
+                    Timber.e("TTS重新初始化失败")
+                    return Result.failure(Exception("TTS初始化失败"))
+                }
+            }
+            
+            // 直接调用TTS，不影响语音识别状态
+            val result = textToSpeechManager.speak(text)
+            
+            if (result.isSuccess) {
+                Timber.d("TTS播报成功")
+            } else {
+                Timber.e("TTS播报失败: ${result.exceptionOrNull()?.message}")
+            }
+            
+            result
+        } catch (e: Exception) {
+            Timber.e(e, "TTS播报异常")
+            Result.failure(e)
+        }
+    }
+
     override fun setRecordPermission(hasPermission: Boolean) {
         _hasRecordPermission.value = hasPermission
         Timber.d("设置录音权限: $hasPermission")

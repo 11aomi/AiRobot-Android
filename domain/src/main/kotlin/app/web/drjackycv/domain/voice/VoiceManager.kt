@@ -43,6 +43,11 @@ interface VoiceManager {
     suspend fun processTextCommand(text: String): Result<VoiceResponse>
     
     /**
+     * 直接TTS播报文本（不经过CommandProcessor）
+     */
+    suspend fun speakText(text: String): Result<Unit>
+    
+    /**
      * 设置录音权限状态
      */
     fun setRecordPermission(hasPermission: Boolean)
