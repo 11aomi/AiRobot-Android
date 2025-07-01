@@ -6,6 +6,9 @@ plugins {
     id("kotlin-parcelize")
     id("androidx.navigation.safeargs.kotlin")
     id("com.google.dagger.hilt.android")
+
+    id("dagger.hilt.android.plugin")
+
     alias(libs.plugins.compose.compiler)
     id("com.google.devtools.ksp")
     // 添加 Kotlin 序列化插件
@@ -16,6 +19,7 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
+        dataBinding = true
     }
     compileSdk = libs.versions.androidCompileSdkVersion.get().toInt()
 
@@ -24,7 +28,7 @@ android {
         vectorDrawables.useSupportLibrary = true
         minSdk = libs.versions.minSdkVersion.get().toInt()
         targetSdk = libs.versions.targetSdkVersion.get().toInt()
-        testInstrumentationRunner = libs.versions.testInstrumentationRunner.get()
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
     compileOptions {
@@ -50,6 +54,20 @@ android {
         }
     }
     namespace = "app.web.drjackycv.presentation"
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.8"
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+    }
 }
 
 tasks.withType<KotlinCompile> {
@@ -78,6 +96,10 @@ dependencies {
 //    kapt(libs.dagger.hilt.android.compiler)
 //    kapt(libs.hilt.androidx.compiler)
     implementation(libs.java.inject)
+    
+    // Permissions
+    implementation("com.google.accompanist:accompanist-permissions:0.32.0")
+
     //other
     implementation(libs.timber)
     //android
@@ -111,7 +133,8 @@ dependencies {
     implementation(libs.compose.runtime.livedata)
     implementation(libs.compose.paging)
     implementation(libs.compose.navigation)
-//    implementation(libs.compose.material.icons.extended)
+    // Material 3 图标
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation(libs.composeAnimationGraphics)
     implementation(libs.composeConstraintLayout)
     implementation(libs.accompanistPlaceholder)

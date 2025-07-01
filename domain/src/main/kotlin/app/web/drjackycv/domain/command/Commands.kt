@@ -1,0 +1,175 @@
+package app.web.drjackycv.domain.command
+
+/**
+ * 基础指令抽象类
+ */
+abstract class BaseCommand : Command {
+    override fun matches(input: String, context: CommandContext?): MatchResult {
+        val normalizedInput = input.lowercase().trim()
+        
+        // 检查触发词匹配
+        val triggerMatch = triggerPatterns.any { pattern ->
+            normalizedInput.contains(pattern.lowercase())
+        }
+        
+        if (!triggerMatch) {
+            return MatchResult(false, 0.0f)
+        }
+        
+        // 计算置信度
+        val confidence = getConfidence(normalizedInput, context)
+        return MatchResult(
+            matched = confidence > 0.3f, // 阈值可配置
+            confidence = confidence,
+            extractedParams = extractParameters(normalizedInput)
+        )
+    }
+    
+    override fun getConfidence(input: String, context: CommandContext?): Float {
+        val normalizedInput = input.lowercase().trim()
+        var confidence = 0.0f
+        
+        // 触发词匹配得分
+        val triggerScore = triggerPatterns.maxOfOrNull { pattern ->
+            if (normalizedInput.contains(pattern.lowercase())) {
+                pattern.length.toFloat() / normalizedInput.length
+            } else 0.0f
+        } ?: 0.0f
+        
+        confidence += triggerScore * 0.6f
+        
+        // 上下文关键词得分
+        val contextScore = contextKeywords.count { keyword ->
+            normalizedInput.contains(keyword.lowercase())
+        }.toFloat() / maxOf(contextKeywords.size, 1)
+        
+        confidence += contextScore * 0.4f
+        
+        return confidence.coerceIn(0.0f, 1.0f)
+    }
+    
+    /**
+     * 从输入中提取参数
+     */
+    protected open fun extractParameters(input: String): Map<String, Any> = emptyMap()
+}
+
+// ===================== F系列 - 功能性指令 =====================
+
+/**
+ * F0109 - 相机控制指令
+ */
+class CameraCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0109")
+    override val name = "相机控制"
+    override val description = "控制设备相机进行拍照等操作"
+    override val triggerPatterns = listOf("拍照", "照相", "打开相机", "拍摄")
+    override val contextKeywords = listOf("相机", "摄像头", "照片")
+    override val requiredPermissions = listOf("android.permission.CAMERA")
+}
+
+/**
+ * F0201 - 音量调大指令
+ */
+class VolumeUpCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0201")
+    override val name = "音量调大"
+    override val description = "提高设备音量"
+    override val triggerPatterns = listOf("音量调大", "声音大一点", "音量+")
+    override val contextKeywords = listOf("音量", "声音", "大声")
+    override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * F0202 - 音量调小指令
+ */
+class VolumeDownCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0202")
+    override val name = "音量调小"
+    override val description = "降低设备音量"
+    override val triggerPatterns = listOf("音量调小", "声音小一点", "音量-")
+    override val contextKeywords = listOf("音量", "声音", "小声")
+    override val requiredPermissions = emptyList<String>()
+}
+
+// ===================== G系列 - 交互性指令 =====================
+
+/**
+ * G0101 - 问候指令
+ */
+class GreetingCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.INTERACTION, "0101")
+    override val name = "基础问候"
+    override val description = "处理用户的问候语"
+    override val triggerPatterns = listOf("你好", "您好", "hi", "hello")
+    override val contextKeywords = listOf("问候", "打招呼")
+    override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * G0102 - 结束交互指令
+ */
+class FarewellCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.INTERACTION, "0102")
+    override val name = "结束交互"
+    override val description = "处理用户的告别语"
+    override val triggerPatterns = listOf("再见", "拜拜", "goodbye", "bye")
+    override val contextKeywords = listOf("告别", "结束", "离开")
+    override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * G0103 - 感谢回应指令
+ */
+class ThankYouCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.INTERACTION, "0103")
+    override val name = "感谢回应"
+    override val description = "回应用户的感谢"
+    override val triggerPatterns = listOf("谢谢", "感谢", "thank you", "thanks")
+    override val contextKeywords = listOf("感谢", "谢意")
+    override val requiredPermissions = emptyList<String>()
+}
+
+// ===================== H系列 - 查询性指令 =====================
+
+/**
+ * H0101 - 时间查询指令
+ */
+class TimeQueryCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.QUERY, "0101")
+    override val name = "时间查询"
+    override val description = "查询当前时间"
+    override val triggerPatterns = listOf("几点了", "现在时间", "当前时间")
+    override val contextKeywords = listOf("时间", "几点", "钟点")
+    override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * H0102 - 天气查询指令
+ */
+class WeatherQueryCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.QUERY, "0102")
+    override val name = "天气查询"
+    override val description = "查询天气信息"
+    override val triggerPatterns = listOf("今天天气", "天气怎么样", "下雨吗")
+    override val contextKeywords = listOf("天气", "温度", "雨", "晴", "阴")
+    override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * H0103 - 电量查询指令
+ */
+class BatteryQueryCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.QUERY, "0103")
+    override val name = "电量查询"
+    override val description = "查询设备电量"
+    override val triggerPatterns = listOf("电量还有多少", "还能用多久", "电池电量")
+    override val contextKeywords = listOf("电量", "电池", "耗电")
+    override val requiredPermissions = emptyList<String>()
+    
+    override fun extractParameters(input: String): Map<String, Any> {
+        // 可以提取额外参数，比如是否需要详细信息
+        val needDetail = input.contains("详细") || input.contains("具体")
+        return mapOf("needDetail" to needDetail)
+    }
+} 

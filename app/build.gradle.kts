@@ -13,7 +13,10 @@ plugins {
 
 android {
     buildFeatures {
+        buildConfig = true
+        compose = true
         viewBinding = true
+        dataBinding = true
     }
 
     compileSdk = libs.versions.androidCompileSdkVersion.get().toInt()
@@ -62,7 +65,18 @@ android {
     }
     packagingOptions {
         resources {
-            excludes += setOf("META-INF/ui-tooling_release.kotlin_module")
+            excludes += listOf(
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.kotlin_module",
+                "META-INF/versions/9/previous-compilation-data.bin"
+            )
+            pickFirsts += listOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties"
+            )
         }
     }
     //testOptions.unitTests.returnDefaultValues = true
@@ -71,11 +85,23 @@ android {
         abortOnError = false
         disable.addAll(listOf("Instantiatable"))
     }
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.3"
+    }
 }
 
 tasks.withType<KotlinCompile> {
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+        jvmTarget = "17"
+    }
+}
+
+configurations.all {
+    resolutionStrategy {
+        // 强制使用特定版本的JNA
+        force("net.java.dev.jna:jna:5.13.0")
+        // 排除可能冲突的模块
+        exclude(group = "net.java.dev.jna", module = "jna-platform")
     }
 }
 
@@ -139,10 +165,20 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
 
+    // 移除 Google Speech 依赖
+    // implementation("com.google.android.gms:play-services-speech:17.0.0")
+    
+    // 添加 Vosk 依赖
+    implementation("com.alphacephei:vosk-android:0.3.47") {
+        exclude(group = "net.java.dev.jna", module = "jna")
+    }
+    // 只使用AAR格式的JNA
+    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
-//    implementation(project(":rivekit"))
+    //    implementation(project(":rivekit"))
     implementation(libs.material3.android)
     implementation("androidx.startup:startup-runtime:1.1.1")
 }

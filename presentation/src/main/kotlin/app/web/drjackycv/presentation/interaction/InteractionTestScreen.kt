@@ -83,6 +83,17 @@ fun InteractionTestScreen(
             onVoiceInput = mainViewModel::handleVoiceInteraction
         )
         
+        // 新的语音指令系统测试 - 新增
+        VoiceCommandTestCard(
+            onVoiceInput = mainViewModel::handleVoiceInteraction
+        )
+        
+        // 系统恢复和TTS测试 - 新增
+        SystemRecoveryTestCard(
+            onTriggerRecovery = mainViewModel::triggerSystemRecovery,
+            onTestTts = mainViewModel::testTtsFunction
+        )
+        
         // 触摸交互测试
         TouchInteractionCard(
             onTouchInput = mainViewModel::handleTouchInteraction
@@ -430,7 +441,7 @@ fun VoiceInteractionCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "语音交互测试",
+                "传统语音交互测试",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -447,6 +458,7 @@ fun VoiceInteractionCard(
                 )
             )
             
+            // 基础测试按钮
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -456,27 +468,370 @@ fun VoiceInteractionCard(
                             onVoiceInput(voiceInput)
                             voiceInput = ""
                         }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("发送语音", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("你好") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("你好", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("现在几点") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("时间", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("今天天气怎么样") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("天气", fontSize = 10.sp)
+                }
+            }
+            
+            // 更多测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onVoiceInput("谢谢") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("谢谢", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("再见") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("再见", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("你是谁") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("介绍", fontSize = 10.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("帮助") },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("帮助", fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VoiceCommandTestCard(
+    onVoiceInput: (String) -> Unit
+) {
+    var voiceInput by remember { mutableStateOf("") }
+    var expandedCategory by remember { mutableStateOf<String?>(null) }
+    
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2D2D2D))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "智能语音指令系统测试 (F/G/H系列)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            
+            OutlinedTextField(
+                value = voiceInput,
+                onValueChange = { voiceInput = it },
+                label = { Text("输入智能语音指令") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+            
+            Button(
+                onClick = { 
+                    if (voiceInput.isNotEmpty()) {
+                        onVoiceInput(voiceInput)
+                        voiceInput = ""
                     }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("发送智能语音指令")
+            }
+            
+            // F系列 - 功能性指令测试
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E3A8A).copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "F系列 - 功能指令",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Button(
+                            onClick = { expandedCategory = if (expandedCategory == "F") null else "F" },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF1E3A8A)
+                            )
+                        ) {
+                            Text(if (expandedCategory == "F") "收起" else "展开", fontSize = 10.sp)
+                        }
+                    }
+                    
+                    if (expandedCategory == "F") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        // F01xx - 基础功能
+                        Text("F01xx - 基础功能", color = Color.Cyan, fontSize = 12.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onVoiceInput("拍照") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("拍照", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("打开相机") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("相机", fontSize = 9.sp)
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(4.dp))
+                        
+                        // F02xx - 音量控制
+                        Text("F02xx - 音量控制", color = Color.Cyan, fontSize = 12.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onVoiceInput("音量调大") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("音量+", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("声音小一点") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("音量-", fontSize = 9.sp)
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(4.dp))
+                        
+                        // F03xx - 系统控制
+                        Text("F03xx - 系统控制", color = Color.Cyan, fontSize = 12.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onVoiceInput("开启WiFi") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("WiFi", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("开启蓝牙") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("蓝牙", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("静音模式") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("静音", fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // G系列 - 交互性指令测试  
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF4CAF50).copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "G系列 - 交互指令",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Button(
+                            onClick = { expandedCategory = if (expandedCategory == "G") null else "G" },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF4CAF50)
+                            )
+                        ) {
+                            Text(if (expandedCategory == "G") "收起" else "展开", fontSize = 10.sp)
+                        }
+                    }
+                    
+                    if (expandedCategory == "G") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onVoiceInput("你好") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("问候", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("谢谢") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("感谢", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("再见") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("告别", fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // H系列 - 查询性指令测试
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFF9800).copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "H系列 - 查询指令",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Button(
+                            onClick = { expandedCategory = if (expandedCategory == "H") null else "H" },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFF9800)
+                            )
+                        ) {
+                            Text(if (expandedCategory == "H") "收起" else "展开", fontSize = 10.sp)
+                        }
+                    }
+                    
+                    if (expandedCategory == "H") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { onVoiceInput("现在几点") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("时间", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("天气怎么样") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("天气", fontSize = 9.sp)
+                            }
+                            Button(
+                                onClick = { onVoiceInput("电量多少") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("电量", fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SystemRecoveryTestCard(
+    onTriggerRecovery: () -> Unit,
+    onTestTts: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2D2D2D))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "系统恢复和TTS测试",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { onTriggerRecovery() },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("发送语音")
+                    Text("触发系统恢复")
                 }
                 
                 Button(
-                    onClick = { onVoiceInput("你好") }
+                    onClick = { onTestTts() },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("你好")
-                }
-                
-                Button(
-                    onClick = { onVoiceInput("前进") }
-                ) {
-                    Text("前进")
-                }
-                
-                Button(
-                    onClick = { onVoiceInput("停止") }
-                ) {
-                    Text("停止")
+                    Text("测试TTS功能")
                 }
             }
         }

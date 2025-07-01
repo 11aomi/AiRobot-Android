@@ -1,21 +1,26 @@
 package app.web.drjackycv.presentation.chat
 
+// 移除语音相关导入
+// import android.Manifest
+// import androidx.activity.ComponentActivity
+// import androidx.activity.compose.rememberLauncherForActivityResult
+// import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+// import androidx.compose.ui.platform.LocalContext  // 不再需要
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,30 +61,33 @@ fun ChatDialog(
         
         Log.d("ChatDialog", "监听到ChatState更新 - 消息数量: ${chatState.messages.size}")
         Log.d("ChatDialog", "当前消息: ${chatState.currentMessage}")
-        chatState.messages.forEachIndexed { index, message ->
-            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
-        }
+//        chatState.messages.forEachIndexed { index, message ->
+//            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
+//        }
         
-        Column(
-            modifier = modifier
-                .size(width = 500.dp, height = 300.dp)
-                .background(
-                    color = Color.Black.copy(alpha = 0.7f),
-                    shape = RoundedCornerShape(16.dp)
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // 聊天历史区域
+        // Column(
+        //     modifier = modifier
+        //         .size(width = 500.dp, height = 120.dp) // 增加高度以容纳语音控件
+        //         .background(
+        //             color = Color.Black.copy(alpha = 0.7f),
+        //             shape = RoundedCornerShape(16.dp)
+        //         )
+        //         .padding(16.dp),
+        //     verticalArrangement = Arrangement.spacedBy(8.dp),
+        // ) {
+        Box(modifier = modifier.fillMaxSize()) {
             ChatHistorySection(
                 messages = chatState.messages,
-                modifier = Modifier.weight(1f)
-            )
-            
-            // 当前消息/最新消息显示区域（支持流式响应）
-            CurrentMessageSectionWithStreaming(
                 chatState = chatState,
+                viewModel = chatViewModel,
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .size(width = 500.dp, height = 120.dp)
+                    .background(
+                        color = Color.Black.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .padding(16.dp)
             )
         }
     } else {
@@ -118,27 +126,50 @@ fun ChatDialog(
 @Composable
 private fun ChatHistorySection(
     messages: List<ChatMessage>,
+    chatState: ChatState,
+    viewModel: ChatViewModel,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     
-    Log.d("ChatHistorySection", "渲染聊天历史，消息数量: ${messages.size}")
+    Log.d("ChatHistorySection", "渲染聊天历史，消息数量: ${messages.size}, 流式状态: ${chatState.isStreaming}, 流式内容: ${chatState.currentStreamingMessage}")
     
-    // 自动滚动到最新消息
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            Log.d("ChatHistorySection", "自动滚动到最新消息 (${messages.size - 1})")
-            listState.animateScrollToItem(messages.size - 1)
+    // 计算总的项目数量（包括流式消息）
+    val totalItems = messages.size + if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) 1 else 0
+    
+    // 自动滚动到最新消息（包括流式消息）
+    LaunchedEffect(totalItems, chatState.currentStreamingMessage) {
+        if (totalItems > 0) {
+            Log.d("ChatHistorySection", "自动滚动到最新项目 (${totalItems - 1})")
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
+    
+    // 找到最新的用户消息
+    val latestUserMessage = messages.findLast { it.isFromUser }
+    val showCloudIcon = (chatState.isProcessing || chatState.isStreaming) && latestUserMessage != null
     
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // 显示已完成的历史消息
         items(messages) { message ->
-            ChatMessageItem(message = message)
+            ChatMessageItem(
+                message = message,
+                showCloudIcon = showCloudIcon && message.id == latestUserMessage?.id
+            )
+        }
+        
+        // 显示正在流式接收的消息
+        if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) {
+            item {
+                StreamingChatMessageItem(
+                    content = chatState.currentStreamingMessage,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
@@ -149,14 +180,25 @@ private fun ChatHistorySection(
 @Composable
 private fun ChatMessageItem(
     message: ChatMessage,
+    showCloudIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Log.d("ChatMessageItem", "渲染消息: ${message.content}")
+    Log.d("ChatMessageItem", "渲染消息: ${message.content}, 显示云朵图标: $showCloudIcon")
     
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (message.isFromUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // 用户消息前的云朵图标（LLM处理时显示）
+        if (message.isFromUser && showCloudIcon) {
+            CloudLoadingIcon(
+                modifier = Modifier
+                    .size(36.dp)
+                    .padding(end = 8.dp)
+            )
+        }
+        
         Card(
             modifier = Modifier.widthIn(max = 300.dp),
             shape = RoundedCornerShape(
@@ -197,6 +239,71 @@ private fun ChatMessageItem(
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 流式消息显示组件
+ * 专门用于显示正在流式接收的AI回复，集成流式TTS功能
+ */
+@Composable
+private fun StreamingChatMessageItem(
+    content: String,
+    modifier: Modifier = Modifier
+) {
+    Log.d("StreamingChatMessageItem", "显示流式消息: $content")
+    
+    // 添加一个闪烁的光标效果
+    val infiniteTransition = rememberInfiniteTransition(label = "streaming_cursor")
+    val cursorAlpha by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cursorAlpha"
+    )
+    
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start, // AI消息靠左显示
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Card(
+            modifier = Modifier.widthIn(max = 300.dp),
+            shape = RoundedCornerShape(
+                topStart = 12.dp,
+                topEnd = 12.dp,
+                bottomStart = 4.dp, // AI消息左下角圆角小一些
+                bottomEnd = 12.dp
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = SciFiCyan.copy(alpha = 0.8f) // AI消息使用青色
+            )
+        ) {
+            // 消息内容和光标
+            Row(
+                modifier = Modifier.padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = content,
+                    fontSize = 14.sp,
+                    color = Color.White,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f, false)
+                )
+                
+                // 流式输入光标
+                Text(
+                    text = "▊",
+                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = cursorAlpha),
+                    modifier = Modifier.padding(start = 2.dp)
+                )
             }
         }
     }
@@ -260,132 +367,9 @@ private fun CurrentMessageSection(
 }
 */
 
-/**
- * 当前消息显示区域（支持流式响应）
- */
-@Composable
-private fun CurrentMessageSectionWithStreaming(
-    chatState: ChatState,
-    modifier: Modifier = Modifier
-) {
-    Log.d("CurrentMessageSectionWithStreaming", """
-        当前消息: ${chatState.currentMessage}
-        流式消息: ${chatState.currentStreamingMessage}
-        最新消息: ${chatState.messages.lastOrNull()?.content}
-        是否流式中: ${chatState.isStreaming}
-        是否输入中: ${chatState.isTyping}
-        是否处理中: ${chatState.isProcessing}
-    """.trimIndent())
-    
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(50.dp)
-            .background(
-                color = Color.Transparent,
-                shape = RoundedCornerShape(16.dp)
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        when {
-            chatState.isProcessing -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示处理指示器")
-                ProcessingIndicator()
-            }
-            chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty() -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示流式响应: ${chatState.currentStreamingMessage}")
-                // 显示正在流式接收的消息，使用即时显示而不是打字机效果
-                StreamingMessageDisplay(chatState.currentStreamingMessage)
-            }
-            // 暂时注释掉打字机效果，使用流式模式
-            /*
-            chatState.isTyping && chatState.currentMessage.isNotEmpty() -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示打字机效果: ${chatState.currentMessage}")
-                TypewriterText(
-                    text = chatState.currentMessage,
-                    animationDuration = 50
-                )
-            }
-            chatState.messages.isNotEmpty() -> {
-                val latestMessage = chatState.messages.lastOrNull()
-                if (latestMessage != null && !latestMessage.isFromUser) {
-                    Log.d("CurrentMessageSectionWithStreaming", "显示最新AI回复: ${latestMessage.content}")
-                    // 显示最新的AI回复消息
-                    TypewriterText(
-                        text = latestMessage.content,
-                        animationDuration = 50
-                    )
-                } else {
-                    Log.d("CurrentMessageSectionWithStreaming", "显示默认初始文本")
-                    TypewriterText(
-                        text = INITIAL_CHAT_TEXT,
-                        animationDuration = 50
-                    )
-                }
-            }
-            */
-            else -> {
-                Log.d("CurrentMessageSectionWithStreaming", "显示默认状态")
-                // 显示静态默认文本，不使用打字机效果
-//                Text(
-//                    text = INITIAL_CHAT_TEXT,
-//                    fontSize = 16.sp,
-//                    textAlign = TextAlign.Center,
-//                    color = SciFiCyan,
-//                    modifier = Modifier.fillMaxWidth()
-//                )
-            }
-        }
-    }
-}
 
-/**
- * 流式消息显示组件
- */
-@Composable
-private fun StreamingMessageDisplay(
-    message: String,
-    modifier: Modifier = Modifier
-) {
-    // 添加一个闪烁的光标效果
-    val infiniteTransition = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
-    
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = message,
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-                color = SciFiCyan,
-                modifier = Modifier.weight(1f, false)
-            )
-            
-            // 流式输入光标
-            Text(
-                text = "▊",
-                fontSize = 16.sp,
-                color = SciFiCyan.copy(alpha = cursorAlpha),
-                modifier = Modifier.padding(start = 2.dp)
-            )
-        }
-    }
-}
+
+
 
 /**
  * 处理中指示器
@@ -467,4 +451,58 @@ private fun TypewriterText(
         )
     }
 }
-*/ 
+*/
+
+// 语音相关功能已移除，仅保留云朵图标功能
+
+/**
+ * 云朵加载图标
+ * 在LLM处理期间显示在用户消息前的动画云朵
+ */
+@Composable
+private fun CloudLoadingIcon(
+    modifier: Modifier = Modifier
+) {
+    // 创建无限动画
+    val infiniteTransition = rememberInfiniteTransition(label = "cloud_animation")
+    
+    // 透明度动画
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1000),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha"
+    )
+    
+    // 缩放动画
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 0.8f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "scale"
+    )
+    
+    Box(
+        modifier = modifier
+            .graphicsLayer(
+                alpha = alpha,
+                scaleX = scale,
+                scaleY = scale,
+                rotationZ = 0f // 固定为0度，不旋转
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        // 使用Unicode云朵符号
+        Text(
+            text = "☁️",
+            fontSize = 26.sp,
+            color = SciFiCyan
+        )
+    }
+} 
