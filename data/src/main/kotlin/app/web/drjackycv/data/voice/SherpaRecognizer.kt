@@ -72,16 +72,22 @@ class SherpaRecognizer @Inject constructor(
     private val humanVoiceFreqMax = 4000  // 从3400提高到4000
     private val humanVoiceGainFactor = 2.2f  // 从1.6提高到2.2
     
-    // 过滤常见的误识别结果
+    // 过滤常见的误识别结果 - 不再包含常见语气词结尾的短语
     private val ignoredResults = setOf(
         "嗯", "啊", "哦", "呃", "额", "对对对", "好好好", "是是是", "嗯嗯嗯", "啊啊啊", "哦哦哦",
         "我不知道你在说什么", "我知道的谢谢", "我不知道", "我不清楚", "我没有知道"
     )
     
-    // 过滤常见的无意义词汇和助词
+    // 过滤常见的无意义词汇和助词 - 保留句尾常见语气词
     private val noiseWords = setOf(
-        "的", "了", "吗", "呢", "啊", "哦", "嗯", "呃", "啦", "吧", "呀", "哎", "哟", "哼", "嘿",
-        "我不知道", "我不清楚", "我想要", "我想", "我需要", "我不要", "我不需要", "你好", "您好", "不是"
+        "的", "了", "吗", "呢", "呃", "哎", "哼",  // 保留句尾常用语气词如"啊"、"哦"、"嗯"、"呀"、"吧"等
+        "我不知道", "我不清楚", "我想要", "我想", "我需要", "我不要", "我不需要", "不是"
+    )
+    
+    // 定义句尾常用语气词
+    private val endingParticles = setOf(
+        "啊", "呀", "哦", "吧", "呢", "嗯", "哎", "嘛", "咯", "喔", "哇", 
+        "啦", "呗", "呐", "呀", "吖", "啵", "唷", "喽", "耶"
     )
     
     // 同音字修正映射
@@ -661,7 +667,7 @@ class SherpaRecognizer @Inject constructor(
     }
     
     /**
-     * 清理识别文本，去除重复和无意义内容
+     * 清理识别文本，去除重复和无意义内容，但保留句尾语气词
      */
     private fun cleanRecognitionText(text: String): String {
         if (text.isBlank()) return ""
@@ -685,14 +691,47 @@ class SherpaRecognizer @Inject constructor(
         // 应用同音字修正
         cleaned = correctHomophones(cleaned)
         
-        // 去除句末常见的无意义词汇
-        for (noise in noiseWords) {
-            if (cleaned.endsWith(noise)) {
-                cleaned = cleaned.substring(0, cleaned.length - noise.length).trim()
+        // 提取并保留所有可能的句尾语气词
+        var extractedParticle = ""
+        for (particle in endingParticles) {
+            if (cleaned.endsWith(particle)) {
+                extractedParticle = particle
+                cleaned = cleaned.substring(0, cleaned.length - particle.length).trim()
+                break
             }
         }
         
-        return cleaned
+        // 去除句中的无意义词汇
+        for (noise in noiseWords) {
+            // 避免移除整个短语，只替换独立词
+            val cleanedParts = cleaned.split(" ", "，", "。", "、", "：", "；", "！", "？")
+            for (part in cleanedParts) {
+                if (part == noise) {
+                    cleaned = cleaned.replace(part, "")
+                }
+            }
+            // 移除句中嵌入的噪声词
+            if (cleaned.contains(" $noise ")) {
+                cleaned = cleaned.replace(" $noise ", " ")
+            }
+        }
+        
+        // 如果有句尾语气词，恢复它
+        if (extractedParticle.isNotEmpty()) {
+            cleaned = cleaned.trim() + extractedParticle
+        }
+        
+        // 再次检查句尾，防止处理后新暴露出的语气词被忽略
+        for (particle in endingParticles) {
+            if (cleaned.endsWith(particle) && extractedParticle != particle) {
+                extractedParticle = particle
+                cleaned = cleaned.substring(0, cleaned.length - particle.length).trim() + extractedParticle
+                break
+            }
+        }
+        
+        // 清理多余空格并返回
+        return cleaned.replace("\\s+".toRegex(), " ").trim()
     }
     
     /**
@@ -1274,6 +1313,13 @@ class SherpaRecognizer @Inject constructor(
      */
     private fun processRecognitionResult(text: String, processingTimeMs: Long, maxAmplitude: Float): String? {
         if (text.isBlank()) return null
+        
+        // 检查是否只是一个简短的语气词
+        val isOnlyParticle = endingParticles.contains(text)
+        if (isOnlyParticle && text.length <= 1) {
+            Timber.d("检测到单独语气词，忽略: $text")
+            return null
+        }
         
         // 记录当前振幅
         if (speechAmplitudePattern.size >= amplitudeHistorySize) {

@@ -68,7 +68,7 @@ class VoiceManagerImpl @Inject constructor(
         private const val WAKE_SILENCE_TIMEOUT = 16000L // 唤醒状态下16秒无活动自动重置
         
         // TTS相关配置
-        private const val TTS_END_DELAY = 500L // TTS播放结束后的延迟
+        private const val TTS_END_DELAY = 200L // TTS播放结束后的延迟   500 to 200
         private const val TTS_STATE_RESTORE_DELAY = 200L // TTS状态恢复前的延迟
         
         // 语音识别相关配置
