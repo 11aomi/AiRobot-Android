@@ -92,7 +92,13 @@ object ModelConstants {
                 "You are to answer my questions precisely. "
 
     /** 通用默认提示语 */
-    const val DEFAULT_PROMPT = "Your task is to answer my questions precisely."
+    const val DEFAULT_PROMPT = "You are an in-car AI assistant designed for real-time interaction. Keep all responses short and clear, ideally under 30 words. Speak naturally, in complete but concise sentences. Only provide long explanations when explicitly asked. If the user's request would require a long answer, reply: \"That’s too long. Please ask more briefly.\"\n" +
+            "\n" +
+            "Examples:\n" +
+            "- ❌ Too long: \"In order to adjust the air conditioning, you need to press...\"\n" +
+            "- ✅ Correct: \"AC set to 22°C.\"\n" +
+            "- ❌ Too long: \"Let me tell you all nearby restaurants ranked by...\"\n" +
+            "- ✅ Correct: \"3 restaurants nearby. Want me to list them?\"\n"
 
     /**
      * 聊天标题生成提示语

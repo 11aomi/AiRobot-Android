@@ -11,7 +11,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @Singleton
 class DefaultCommandRegistry @Inject constructor(
-    private val systemCommandHandler: SystemCommandHandler
+    private val systemCommandHandler: SystemCommandHandler,
+    private val volumeCommandHandler: VolumeCommandHandler
 ) : CommandRegistry {
     
     private val commands = mutableListOf<Command>()
@@ -78,6 +79,9 @@ class DefaultCommandRegistry @Inject constructor(
         // F02xx - 音量控制指令
         registerCommand(VolumeUpCommand())
         registerCommand(VolumeDownCommand())
+        registerCommand(VolumeMuteCommand())
+        registerCommand(VolumeUnMuteCommand())
+        registerCommand(VolumeSetCommand())
         
         // F03xx - 系统控制指令
         registerCommand(BrightnessControlCommand())
@@ -110,10 +114,15 @@ class DefaultCommandRegistry @Inject constructor(
         val interactionHandler = InteractionCommandHandler()
         val queryHandler = QueryCommandHandler()
         
-        // 基础功能指令处理器 (F01xx, F02xx)
+        // 基础功能指令处理器 (F01xx)
         handlers[CameraCommand::class.java] = functionHandler
-        handlers[VolumeUpCommand::class.java] = functionHandler
-        handlers[VolumeDownCommand::class.java] = functionHandler
+        
+        // 音量控制指令处理器 (F02xx) - 使用专门的音量处理器
+        handlers[VolumeUpCommand::class.java] = volumeCommandHandler
+        handlers[VolumeDownCommand::class.java] = volumeCommandHandler
+        handlers[VolumeMuteCommand::class.java] = volumeCommandHandler
+        handlers[VolumeUnMuteCommand::class.java] = volumeCommandHandler
+        handlers[VolumeSetCommand::class.java] = volumeCommandHandler
         
         // 系统控制指令处理器 (F03xx) - 使用注入的systemCommandHandler
         handlers[BrightnessControlCommand::class.java] = systemCommandHandler
@@ -147,8 +156,6 @@ class FunctionCommandHandler : CommandHandler<Command> {
     override suspend fun handle(command: Command, input: String, context: CommandContext): CommandResult {
         return when (command.code.fullCode) {
             "F0109" -> handleCameraCommand(command, input, context)
-            "F0201" -> handleVolumeUpCommand(command, input, context)
-            "F0202" -> handleVolumeDownCommand(command, input, context)
             else -> CommandResult(false, "未知的功能指令: ${command.code.fullCode}")
         }
     }
@@ -167,25 +174,7 @@ class FunctionCommandHandler : CommandHandler<Command> {
         )
     }
     
-    private suspend fun handleVolumeUpCommand(command: Command, input: String, context: CommandContext): CommandResult {
-        // 这里可以集成实际的音量控制
-        return CommandResult(
-            success = true,
-            response = "音量已调大",
-            shouldSpeak = true,
-            nextAction = NextAction.ExecuteFunction("volume", mapOf("action" to "up"))
-        )
-    }
-    
-    private suspend fun handleVolumeDownCommand(command: Command, input: String, context: CommandContext): CommandResult {
-        // 这里可以集成实际的音量控制
-        return CommandResult(
-            success = true,
-            response = "音量已调小",
-            shouldSpeak = true,
-            nextAction = NextAction.ExecuteFunction("volume", mapOf("action" to "down"))
-        )
-    }
+
 }
 
 /**

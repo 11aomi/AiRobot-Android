@@ -1,5 +1,6 @@
 package app.web.drjackycv.data.voice
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -149,6 +150,7 @@ class VoiceManagerImpl @Inject constructor(
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun startAudioRecording() {
         try {
             // 检查录音权限

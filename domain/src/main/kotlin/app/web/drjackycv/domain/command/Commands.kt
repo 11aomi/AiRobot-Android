@@ -96,6 +96,44 @@ class VolumeDownCommand : BaseCommand() {
     override val requiredPermissions = emptyList<String>()
 }
 
+/**
+ * F0203 - 静音指令
+ */
+class VolumeMuteCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0203")
+    override val name = "静音"
+    override val description = "静音设备"
+    override val triggerPatterns = listOf("静音", "静音模式", "静音开关")
+    override val contextKeywords = listOf("静音", "静音模式", "静音开关")
+    override val requiredPermissions = emptyList<String>()
+}
+
+class VolumeUnMuteCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0204")
+    override val name = "取消静音"
+    override val description = "取消设备静音"
+    override val triggerPatterns = listOf("取消静音", "解除静音", "声音开")
+    override val contextKeywords = listOf("取消静音", "解除静音", "声音开")
+    override val requiredPermissions = emptyList<String>()}
+
+/**
+ * F0204 - 设置音量指令
+ */
+class VolumeSetCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0205")
+    override val name = "设置音量"
+    override val description = "设置设备音量到指定级别"
+    override val triggerPatterns = listOf("音量设为", "声音调到", "设置音量", "音量设置为", "设置音量为")
+    override val contextKeywords = listOf("音量", "声音", "设置")
+    override val requiredPermissions = emptyList<String>()
+
+    override fun extractParameters(input: String): Map<String, Any> {
+        val regex = """(\d+)""".toRegex()
+        val volumeLevel = regex.find(input)?.value?.toIntOrNull() ?: 50
+        return mapOf("volumeLevel" to volumeLevel.coerceIn(0, 100))
+    }
+}
+
 // ===================== G系列 - 交互性指令 =====================
 
 /**
