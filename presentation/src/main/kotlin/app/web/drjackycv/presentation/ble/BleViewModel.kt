@@ -1,5 +1,6 @@
 package app.web.drjackycv.presentation.ble
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.web.drjackycv.domain.base.ConnectionState
@@ -10,6 +11,7 @@ import app.web.drjackycv.domain.products.usecase.ScanBleDevicesUseCase
 import app.web.drjackycv.domain.products.usecase.SendBleDataUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -172,17 +174,41 @@ class BleViewModel @Inject constructor(
      * 开始接收数据
      */
     private fun startReceivingData(device: BleDevice) {
+        Log.d("BleViewModel", "🎬 开始设置数据接收...")
+        Log.d("BleViewModel", "🎬 目标设备: ${device.getDisplayName()} (${device.address})")
+        
         stopReceivingData() // 先停止之前的接收
         
         receiveJob = viewModelScope.launch {
+            Log.d("BleViewModel", "🔗 启动数据接收协程...")
             receiveDataUseCase(device)
                 .onEach { data ->
-                    _uiState.update { it.copy(
-                        receivedData = data,
-                        lastUpdateTime = System.currentTimeMillis()
-                    ) }
+                    Log.d("BleViewModel", "📨 ViewModel收到数据!")
+                    Log.d("BleViewModel", "📨 数据长度: ${data.size} 字节")
+                    Log.d("BleViewModel", "📨 数据内容(HEX): ${data.joinToString(" ") { "%02X".format(it) }}")
+                    
+                    val textData = try {
+                        String(data, Charsets.UTF_8)
+                    } catch (e: Exception) {
+                        data.joinToString(" ") { "%02X".format(it) }
+                    }
+                    
+                    Log.d("BleViewModel", "📨 数据内容(文本): $textData")
+                    Log.d("BleViewModel", "📨 更新UI状态...")
+                    
+                    _uiState.update { currentState ->
+                        val newState = currentState.copy(
+                            receivedData = data,
+                            lastUpdateTime = System.currentTimeMillis()
+                        )
+                        Log.d("BleViewModel", "📨 UI状态已更新，最新数据: ${newState.receivedData?.size ?: 0} 字节")
+                        newState
+                    }
                 }
                 .catch { error ->
+                    Log.e("BleViewModel", "❌ 数据接收异常: ${error.message}")
+                    Log.e("BleViewModel", "❌ 异常详情: ", error)
+                    
                     // 数据接收错误不应该影响连接状态，只显示错误信息
                     _uiState.update { it.copy(
                         error = "数据接收异常: ${error.message ?: "未知错误"}"
@@ -191,6 +217,27 @@ class BleViewModel @Inject constructor(
                     // startReceivingData(device) // 取消注释以自动重试
                 }
                 .launchIn(viewModelScope)
+        }
+        
+        // 连接成功后发送一个测试命令来触发设备发送数据
+        viewModelScope.launch {
+            delay(2000) // 等待2秒让通知设置完成
+            
+            // 发送一个状态查询命令来触发设备响应
+            Log.d("BleViewModel", "🚀 发送状态查询命令以触发设备数据传输...")
+            sendText("STATUS") // 发送状态查询命令
+            
+            delay(1000)
+            // 尝试发送其他可能的触发命令
+            Log.d("BleViewModel", "🚀 发送心跳命令...")
+            sendText("PING") // 发送心跳命令
+            
+            delay(1000)
+            // 如果设备支持JSON格式，尝试发送JSON命令
+            Log.d("BleViewModel", "🚀 发送JSON状态查询命令...")
+            sendText("{\"cmd\":\"get_status\"}")
+            
+            Log.d("BleViewModel", "🚀 所有触发命令已发送，等待ESP32响应...")
         }
     }
 

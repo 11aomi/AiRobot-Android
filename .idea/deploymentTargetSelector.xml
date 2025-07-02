@@ -4,7 +4,7 @@
     <selectionStates>
       <SelectionState runConfigName="MVVMTemplate.app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2025-06-18T08:27:29.621992300Z">
+        <DropdownSelection timestamp="2025-06-30T07:09:12.044036600Z">
           <Target type="DEFAULT_BOOT">
             <handle>
               <DeviceId pluginId="PhysicalDevice" identifier="serial=STSDU19C04004513" />

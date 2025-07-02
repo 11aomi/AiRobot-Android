@@ -561,6 +561,44 @@ private fun DataCommunicationSection(
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 
+                // 添加数据触发按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { 
+                            viewModel.sendText("STATUS")
+                        },
+                        enabled = !isSending,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("查询状态")
+                    }
+                    
+                    Button(
+                        onClick = { 
+                            viewModel.sendText("PING")
+                        },
+                        enabled = !isSending,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("发送心跳")
+                    }
+                    
+                    Button(
+                        onClick = { 
+                            viewModel.sendText("{\"cmd\":\"get_data\"}")
+                        },
+                        enabled = !isSending,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("获取数据")
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier.fillMaxWidth()
@@ -593,7 +631,7 @@ private fun DataCommunicationSection(
                         Spacer(modifier = Modifier.height(8.dp))
                         
                         Text(
-                            text = receivedData ?: "暂无数据",
+                            text = receivedData ?: "暂无数据 - 尝试点击上方按钮触发数据传输",
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (receivedData != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                             modifier = Modifier.fillMaxWidth()
