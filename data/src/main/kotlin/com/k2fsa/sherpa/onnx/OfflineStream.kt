@@ -26,7 +26,13 @@ class OfflineStream(var ptr: Long) {
 
     companion object {
         init {
-            System.loadLibrary("sherpa-onnx-jni")
+            // 库加载主要在SherpaRecognizer中处理
+            // 这里做一个备用的加载尝试，确保类被使用时库已加载
+            try {
+                System.loadLibrary("sherpa-onnx-jni")
+            } catch (e: UnsatisfiedLinkError) {
+                // 静默忽略，主要的错误处理在SherpaRecognizer中
+            }
         }
     }
 }
