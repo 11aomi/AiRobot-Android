@@ -229,6 +229,23 @@ class VoiceManagerImpl @Inject constructor(
                         if (readSize > 0) {
                             // 确保读取的数据足够长
                             if (readSize >= frameSize * 0.5) { // 要求至少读取到预期长度的50%
+                                // 计算当前音频帧的平均振幅，用于日志记录
+                                var sumAmplitude = 0.0f
+                                var maxAmplitude = 0.0f
+                                for (i in 0 until readSize) {
+                                    val amplitude = Math.abs(buffer[i] / 32768.0f)
+                                    sumAmplitude += amplitude
+                                    if (amplitude > maxAmplitude) {
+                                        maxAmplitude = amplitude
+                                    }
+                                }
+                                val avgAmplitude = sumAmplitude / readSize
+                                
+                                // 每隔10帧(约2秒)记录一次音频统计信息
+                                if (Math.random() < 0.1) {
+                                    Timber.d("音频帧统计: 平均振幅=${avgAmplitude.format(4)}, 最大振幅=${maxAmplitude.format(4)}, 帧大小=$readSize")
+                                }
+                                
                                 // 将short转换为float，范围从[-32768, 32767]转换为[-1.0, 1.0]
                                 val samples = FloatArray(readSize) { buffer[it] / 32768.0f }
                                 
@@ -846,21 +863,36 @@ class VoiceManagerImpl @Inject constructor(
     
     private fun stopAudioRecording() {
         try {
-            Timber.d("停止音频录制")
+            Timber.d("停止录音")
+            
+            // 取消音频处理协程
             audioRecordJob?.cancel()
             audioRecordJob = null
             
-            audioRecord?.let {
-                if (it.state == AudioRecord.STATE_INITIALIZED) {
-                    it.stop()
-                    it.release()
-                    Timber.d("AudioRecord已停止并释放")
-                }
+            if (audioRecord == null) {
+                Timber.d("AudioRecord已经是null，无需停止")
+                return
             }
-            audioRecord = null
             
+            // 停止录音
+            try {
+                audioRecord?.stop()
+                Timber.d("AudioRecord已停止")
+            } catch (e: Exception) {
+                Timber.e(e, "停止AudioRecord失败: ${e.message}")
+            }
+            
+            // 释放资源
+            try {
+                audioRecord?.release()
+                Timber.d("AudioRecord已释放")
+            } catch (e: Exception) {
+                Timber.e(e, "释放AudioRecord资源失败: ${e.message}")
+            } finally {
+                audioRecord = null
+            }
         } catch (e: Exception) {
-            Timber.e(e, "停止音频录制失败: ${e.message}")
+            Timber.e(e, "停止录音失败: ${e.message}")
         }
     }
 
@@ -1015,6 +1047,11 @@ class VoiceManagerImpl @Inject constructor(
         audioRecordJob = null
         audioRecord = null
     }
+
+    /**
+     * Float格式化为指定小数位数的字符串
+     */
+    private fun Float.format(digits: Int) = String.format("%.${digits}f", this)
 }
 
  
