@@ -35,7 +35,7 @@ fun ClickableRiveAnimation(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onStateChanged: (ExampleAnimationState) -> Unit = {},
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     val stateController = remember { RiveStateController() }
 
     // Rive does not work in Previews so we will draw a grey box instead for reference
@@ -124,23 +124,29 @@ private suspend fun RiveStateController.applyClickState(state: ExampleAnimationT
     isLoadedAndPlaying()
 
     // 必须先调用play才能设置状态
-    play("Login Machine")
+    play("Face_state_machine")
 
     when (state) {
-        ExampleAnimationType.Idle -> {
-            setState("Login Machine", "Level", 0f)
+        ExampleAnimationType.Blink -> {
+            // Blink是循环动画，可能不需要特殊触发
         }
-        ExampleAnimationType.HandsUp -> {
-            setState("Login Machine", "isHandsUp", true)
+        ExampleAnimationType.LookLeft -> {
+            fireState("Face_state_machine", "isLook-left")
         }
-        ExampleAnimationType.HandsDown -> {
-            setState("Login Machine", "isHandsUp", false)
+        ExampleAnimationType.LookRight -> {
+            fireState("Face_state_machine", "isLook-right")
         }
-        ExampleAnimationType.Fail -> {
-            fireState("Login Machine", "trigFail")
+        ExampleAnimationType.Satisfied -> {
+            fireState("Face_state_machine", "isSatisfied")
         }
-        ExampleAnimationType.Success -> {
-            fireState("Login Machine", "trigSuccess")
+        ExampleAnimationType.Panic -> {
+            fireState("Face_state_machine", "isPanic")
+        }
+        ExampleAnimationType.Sad -> {
+            fireState("Face_state_machine", "isSad")
+        }
+        ExampleAnimationType.Repair -> {
+            fireState("Face_state_machine", "isRepair")
         }
     }
 }

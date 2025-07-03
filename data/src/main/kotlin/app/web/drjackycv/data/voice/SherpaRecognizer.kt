@@ -70,12 +70,79 @@ class SherpaRecognizer @Inject constructor(
     companion object {
         private const val TAG = "SherpaRecognizer"
         private const val MODEL_DIR = "sherpa-onnx-paraformer-zh-small-2024-03-09"
+        
+        // 静态库可用性标志
+        @JvmStatic
+        private var isLibraryAvailable: Boolean? = null
+        
+        /**
+         * 检查Sherpa-ONNX库是否可用
+         * 这个方法会缓存结果，避免重复检查
+         */
+        @JvmStatic
+        private fun checkLibraryAvailability(): Boolean {
+            if (isLibraryAvailable != null) {
+                return isLibraryAvailable!!
+            }
+            
+            val cpuAbi = android.os.Build.SUPPORTED_ABIS[0]
+            Timber.d("当前设备CPU架构: $cpuAbi")
+            
+            try {
+                Timber.d("尝试加载Sherpa-ONNX库...")
+                
+                // 尝试加载核心库
+                System.loadLibrary("onnxruntime")
+                Timber.d("✅ onnxruntime库加载成功")
+                
+                // 尝试加载JNI桥接库（可选）
+                try {
+                    System.loadLibrary("onnxruntime4j_jni")
+                    Timber.d("✅ onnxruntime4j_jni库加载成功")
+                } catch (e: UnsatisfiedLinkError) {
+                    Timber.w("⚠️ onnxruntime4j_jni库加载失败，但继续: ${e.message}")
+                }
+                
+                // 尝试加载Sherpa-ONNX主库
+                System.loadLibrary("sherpa-onnx-jni")
+                Timber.d("✅ sherpa-onnx-jni库加载成功")
+                
+                // 验证类是否可用
+                Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
+                Timber.d("✅ Sherpa-ONNX类验证成功")
+                
+                isLibraryAvailable = true
+                Timber.i("🎉 Sherpa-ONNX库完全可用 (架构: $cpuAbi)")
+                return true
+                
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.w("⚠️ Sherpa-ONNX库加载失败: ${e.message}")
+                Timber.w("ℹ️ 这通常发生在模拟器或不支持的架构上 (当前架构: $cpuAbi)")
+                isLibraryAvailable = false
+                return false
+            } catch (e: ClassNotFoundException) {
+                Timber.w("⚠️ Sherpa-ONNX类验证失败: ${e.message}")
+                isLibraryAvailable = false
+                return false
+            } catch (e: Exception) {
+                Timber.e(e, "❌ 检查Sherpa-ONNX库可用性时发生未知异常")
+                isLibraryAvailable = false
+                return false
+            }
+        }
     }
 
     override suspend fun initialize(): Result<Unit> {
         return try {
             if (isInitializedFlag) {
                 return Result.success(Unit)
+            }
+            
+            // 首先检查Sherpa库是否可用
+            if (!checkLibraryAvailability()) {
+                Timber.w("⚠️ Sherpa-ONNX库不可用，跳过语音识别初始化")
+                Timber.w("ℹ️ 这通常发生在模拟器或不支持的架构上")
+                return Result.failure(Exception("Sherpa-ONNX库不可用，当前架构可能不支持"))
             }
             
             Timber.d("初始化Sherpa-ONNX语音识别引擎")
@@ -119,16 +186,16 @@ class SherpaRecognizer @Inject constructor(
                 lastRecognizedText = ""
                 
                 isInitializedFlag = true
-                Timber.d("Sherpa-ONNX初始化成功")
+                Timber.d("✅ Sherpa-ONNX初始化成功")
                 Result.success(Unit)
             } catch (e: Exception) {
-                Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
+                Timber.e(e, "❌ Sherpa-ONNX初始化失败: ${e.message}")
                 e.printStackTrace()
                 Result.failure(e)
             }
             
         } catch (e: Exception) {
-            Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
+            Timber.e(e, "❌ Sherpa-ONNX初始化失败: ${e.message}")
             e.printStackTrace()
             Result.failure(e)
         }
@@ -136,6 +203,11 @@ class SherpaRecognizer @Inject constructor(
 
     override suspend fun startListening(): Result<Unit> {
         return try {
+            // 检查Sherpa库是否可用
+            if (!checkLibraryAvailability()) {
+                return Result.failure(Exception("Sherpa-ONNX库不可用，无法启动语音识别"))
+            }
+            
             if (!isInitializedFlag) {
                 return Result.failure(Exception("语音识别未初始化"))
             }

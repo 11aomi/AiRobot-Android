@@ -27,10 +27,8 @@ public fun ExampleAnimation(
     RiveAnimation(
         animation = remember {
             RiveAnimationData.Resource(
-                // NOTE: this resource was pulled from the rive-android sample app on April 3, 2024
-                // All ownership and rights belong to Rive
-                // https://github.com/rive-app/rive-android/blob/master/app/src/main/res/raw/skills.riv
-                resId = R.raw.remix_of_login_machine,
+                // Using the new face animation with multiple expressions
+                resId = R.raw.face,
                 artboardName = ART_BOARD,
                 stateMachineName = STATE_MACHINE,
                 autoplay = false // applyState handles playing
@@ -94,68 +92,67 @@ private suspend fun RiveStateController.applyState(state: ExampleAnimationType) 
     play(STATE_MACHINE)
 
     when (state) {
-        is ExampleAnimationType.Idle -> {
-            setState(STATE_MACHINE, AnimationInput.Level.name, 0f)
+        is ExampleAnimationType.Blink -> {
+            // Blink is the default state, no special trigger needed
         }
-        is ExampleAnimationType.HandsUp -> {
-            setState(STATE_MACHINE, "isHandsUp", true)
+        is ExampleAnimationType.LookLeft -> {
+            fireState(STATE_MACHINE, "isLook-left")
         }
-        is ExampleAnimationType.HandsDown -> {
-            setState(STATE_MACHINE, "isHandsUp", false)
+        is ExampleAnimationType.LookRight -> {
+            fireState(STATE_MACHINE, "isLook-right")
         }
-        is ExampleAnimationType.Fail -> {
-            fireState(STATE_MACHINE, "trigFail")
+        is ExampleAnimationType.Satisfied -> {
+            fireState(STATE_MACHINE, "isSatisfied")
         }
-        is ExampleAnimationType.Success -> {
-            fireState(STATE_MACHINE, "trigSuccess")
+        is ExampleAnimationType.Panic -> {
+            fireState(STATE_MACHINE, "isPanic")
         }
-
-//        is ExampleAnimationType.Picking -> {
-//            setState(STATE_MACHINE, AnimationInput.Level.name, 2f)
-//        }
-//        is ExampleAnimationType.Press -> {
-//            fireState(STATE_MACHINE, "On_Press")
-//        }
+        is ExampleAnimationType.Sad -> {
+            fireState(STATE_MACHINE, "isSad")
+        }
+        is ExampleAnimationType.Repair -> {
+            fireState(STATE_MACHINE, "isRepair")
+        }
     }
 }
 
-private const val ART_BOARD = "Teddy"
-private const val STATE_MACHINE = "Login Machine"
+private const val ART_BOARD = "Faces"
+private const val STATE_MACHINE = "Face_state_machine"
 
 @Immutable
 public enum class ExampleAnimationState(val stateName: String) {
-    Idle("idle"),
-    HandsUp("Hands_up"),
-    HandsDown("Hands_down"),
-    Picking("picking"),
-    Fail("Fail"),
-    Success("Success"),
-    Press("On_Press"),
+    Blink("Blink"),
+    LookLeft("Look_left"),
+    LookRight("Look_right"),
+    Satisfied("Satisfied"),
+    Panic("Panic"),
+    Sad("Sad"),
+    Repair("Repair"),
     UNKNOWN("")
 }
 
 @Immutable
 public sealed interface ExampleAnimationType {
     @Immutable
-    data object Idle: ExampleAnimationType
+    data object Blink: ExampleAnimationType
 
     @Immutable
-    data object HandsUp: ExampleAnimationType
+    data object LookLeft: ExampleAnimationType
 
     @Immutable
-    data object HandsDown: ExampleAnimationType
-
-//    @Immutable
-//    data object Picking: ExampleAnimationType
+    data object LookRight: ExampleAnimationType
 
     @Immutable
-    data object Fail: ExampleAnimationType
+    data object Satisfied: ExampleAnimationType
 
     @Immutable
-    data object Success: ExampleAnimationType
+    data object Panic: ExampleAnimationType
 
-//    @Immutable
-//    data object Press: ExampleAnimationType
+    @Immutable
+    data object Sad: ExampleAnimationType
+
+    @Immutable
+    data object Repair: ExampleAnimationType
 }
 
 @JvmInline

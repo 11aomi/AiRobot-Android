@@ -29,6 +29,10 @@ class MVVMTemplateApplication : MultiDexApplication() {
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    
+    companion object {
+        private const val TAG = "MVVMTemplateApplication"
+    }
 
     // 定义一个应用级别的协程作用域，使用SupervisorJob和主线程调度器
     // - private: 私有属性，仅在当前类中可见
@@ -47,11 +51,6 @@ class MVVMTemplateApplication : MultiDexApplication() {
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(base)
         MultiDex.install(this)
-    }
-
-
-    companion object {
-        private const val TAG = "MVVMTemplateApplication"
     }
 
     override fun onCreate() {
@@ -73,30 +72,38 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     /**
-     * (来自A分支) 加载本地库
-     * 注意：必须按照依赖顺序加载库文件
+     * 预加载本地库 - 简化版本，实际库加载在SherpaRecognizer中处理
+     * 这里只做一个简单的尝试，避免在某些设备上的延迟
      */
     private fun loadNativeLibraries() {
+        val cpuAbi = android.os.Build.SUPPORTED_ABIS[0]
+        Timber.d("当前设备CPU架构: $cpuAbi")
+        
         try {
+            // 尝试预加载核心库，如果失败不影响应用启动
+            // 实际的库加载和验证逻辑在SherpaRecognizer中处理
             System.loadLibrary("onnxruntime")
-            Timber.d("onnxruntime库加载成功")
-
-            System.loadLibrary("onnxruntime4j_jni")
-            Timber.d("onnxruntime4j_jni库加载成功")
-
-            System.loadLibrary("sherpa-onnx-jni")
-            Timber.d("sherpa-onnx-jni库加载成功")
-
-            // 验证Sherpa Onnx类是否存在
-            Class.forName("com.k2fsa.sherpa.onnx.OfflineRecognizer")
-            Timber.d("成功验证sherpa-onnx-jni库加载")
-
-        } catch (e: UnsatisfiedLinkError) {
-            Timber.e(e, "加载本地库失败: ${e.message}")
-            // 在这里只记录错误，不抛出异常，避免应用崩溃
+            Timber.d("预加载onnxruntime库成功")
+            
+            try {
+                System.loadLibrary("onnxruntime4j_jni")
+                Timber.d("预加载onnxruntime4j_jni库成功")
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.d("onnxruntime4j_jni库预加载跳过")
+            }
+            
+            try {
+                System.loadLibrary("sherpa-onnx-jni")
+                Timber.d("预加载sherpa-onnx-jni库成功")
+            } catch (e: UnsatisfiedLinkError) {
+                Timber.d("sherpa-onnx-jni库预加载跳过")
+            }
+            
         } catch (e: Exception) {
-            Timber.e(e, "加载本地库时发生未知异常: ${e.message}")
+            Timber.d("本地库预加载跳过，将在使用时按需加载")
         }
+        
+        Timber.i("应用初始化完成，语音功能将在使用时自动检测可用性")
     }
 
     private fun setupStrictMode() {

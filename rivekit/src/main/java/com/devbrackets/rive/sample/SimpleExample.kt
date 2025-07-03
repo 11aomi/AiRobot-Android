@@ -22,7 +22,7 @@ import com.devbrackets.rive.R
 
 @Composable
 fun SimpleExample(animationType: MutableState<ExampleAnimationType>) {
-//    val animationType = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Success) }
+//    val animationType = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Satisfied) }
 
     Box(
         modifier = Modifier
@@ -59,10 +59,12 @@ fun SimpleExample(animationType: MutableState<ExampleAnimationType>) {
  */
 private fun ExampleAnimationType.next(): ExampleAnimationType {
     return when (this) {
-        is ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-        is ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-        is ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-        is ExampleAnimationType.Success -> ExampleAnimationType.Fail
-        is ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
     }
 }

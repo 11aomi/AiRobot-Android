@@ -47,29 +47,33 @@ fun ClickableExample() {
             ClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
                 onTapStateChange = { currentState ->
                     // 定义点击时的状态循环逻辑
                     val nextState = when (currentState) {
-                        ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-                        ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-                        ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-                        ExampleAnimationType.Success -> ExampleAnimationType.Fail
-                        ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     // 更新显示状态
                     currentStateDisplay = when (nextState) {
-                        ExampleAnimationType.Idle -> "空闲状态"
-                        ExampleAnimationType.HandsUp -> "举手状态"
-                        ExampleAnimationType.HandsDown -> "放手状态"
-                        ExampleAnimationType.Success -> "成功状态"
-                        ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("ClickableExample", "状态切换: $currentState -> $nextState")
@@ -127,9 +131,9 @@ fun AdvancedClickableExample() {
             ClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -142,16 +146,16 @@ fun AdvancedClickableExample() {
                     // 根据点击间隔和次数决定状态
                     when {
                         timeDelta < 500 -> { // 快速点击
-                            ExampleAnimationType.Success
+                            ExampleAnimationType.Satisfied
                         }
-                        tapCount % 5 == 0 -> { // 每5次点击触发失败
-                            ExampleAnimationType.Fail
+                        tapCount % 5 == 0 -> { // 每5次点击触发恐慌
+                            ExampleAnimationType.Panic
                         }
                         tapCount % 2 == 0 -> { // 偶数次点击
-                            ExampleAnimationType.HandsUp
+                            ExampleAnimationType.LookLeft
                         }
                         else -> { // 奇数次点击
-                            ExampleAnimationType.HandsDown
+                            ExampleAnimationType.LookRight
                         }
                     }
                 },

@@ -54,24 +54,26 @@ fun RiveAnimationWithController(
 // 将我们的动画类型映射到真正的 ExampleAnimationType
 private fun mapToExampleAnimationType(animationType: RiveAnimationType): ExampleAnimationType {
     return when (animationType) {
-        RiveAnimationType.Idle -> ExampleAnimationType.Idle
-        RiveAnimationType.HandsUp -> ExampleAnimationType.HandsUp
-        RiveAnimationType.HandsDown -> ExampleAnimationType.HandsDown
-        RiveAnimationType.Success -> ExampleAnimationType.Success
-        RiveAnimationType.Fail -> ExampleAnimationType.Fail
+        RiveAnimationType.Blink -> ExampleAnimationType.Blink
+        RiveAnimationType.LookLeft -> ExampleAnimationType.LookLeft
+        RiveAnimationType.LookRight -> ExampleAnimationType.LookRight
+        RiveAnimationType.Satisfied -> ExampleAnimationType.Satisfied
+        RiveAnimationType.Panic -> ExampleAnimationType.Panic
+        RiveAnimationType.Sad -> ExampleAnimationType.Sad
+        RiveAnimationType.Repair -> ExampleAnimationType.Repair
     }
 }
 
 // 反向映射：从真正的 ExampleAnimationState 到我们的 RiveAnimationState
 private fun mapFromExampleAnimationState(state: ExampleAnimationState): RiveAnimationState {
     return when (state) {
-        ExampleAnimationState.Idle -> RiveAnimationState.Idle
-        ExampleAnimationState.HandsUp -> RiveAnimationState.HandsUp
-        ExampleAnimationState.HandsDown -> RiveAnimationState.HandsDown
-        ExampleAnimationState.Success -> RiveAnimationState.Success
-        ExampleAnimationState.Fail -> RiveAnimationState.Fail
-        ExampleAnimationState.Picking -> RiveAnimationState.Unknown // 没有对应的类型
-        ExampleAnimationState.Press -> RiveAnimationState.Unknown // 没有对应的类型
+        ExampleAnimationState.Blink -> RiveAnimationState.Blink
+        ExampleAnimationState.LookLeft -> RiveAnimationState.LookLeft
+        ExampleAnimationState.LookRight -> RiveAnimationState.LookRight
+        ExampleAnimationState.Satisfied -> RiveAnimationState.Satisfied
+        ExampleAnimationState.Panic -> RiveAnimationState.Panic
+        ExampleAnimationState.Sad -> RiveAnimationState.Sad
+        ExampleAnimationState.Repair -> RiveAnimationState.Repair
         ExampleAnimationState.UNKNOWN -> RiveAnimationState.Unknown
     }
 }

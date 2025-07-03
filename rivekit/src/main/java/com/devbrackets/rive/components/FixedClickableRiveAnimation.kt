@@ -33,7 +33,7 @@ fun FixedClickableRiveAnimation(
     enabled: Boolean = true,
     onStateChanged: (ExampleAnimationState) -> Unit = {},
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     var isRiveLoaded by remember { mutableStateOf(false) }
     val stateController = remember { RiveStateController() }
 
@@ -98,7 +98,7 @@ fun FixedDebouncedClickableRiveAnimation(
     debounceDelayMs: Long = 300L,
     onStateChanged: (ExampleAnimationState) -> Unit = {},
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     var lastClickTime by remember { mutableLongStateOf(0L) }
     var isProcessingClick by remember { mutableStateOf(false) }
     var isRiveLoaded by remember { mutableStateOf(false) }
@@ -182,7 +182,7 @@ fun FixedMultiClickRiveAnimation(
     onStateChanged: (ExampleAnimationState) -> Unit = {},
     onClickProgress: (current: Int, required: Int) -> Unit = { _, _ -> }
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     var clickTimestamps by remember { mutableStateOf(listOf<Long>()) }
     var isRiveLoaded by remember { mutableStateOf(false) }
     val stateController = remember { RiveStateController() }
@@ -323,26 +323,32 @@ private suspend fun RiveStateController.applyFixedState(state: ExampleAnimationT
         }
 
         // 必须先调用play才能设置状态
-        play("Login Machine")
+        play("Face_state_machine")
         
         // 再次等待确保播放开始
         delay(50)
 
         when (state) {
-            ExampleAnimationType.Idle -> {
-                setState("Login Machine", "Level", 0f)
+            ExampleAnimationType.Blink -> {
+                // Blink是循环动画，可能不需要特殊触发
             }
-            ExampleAnimationType.HandsUp -> {
-                setState("Login Machine", "isHandsUp", true)
+            ExampleAnimationType.LookLeft -> {
+                fireState("Face_state_machine", "isLook-left")
             }
-            ExampleAnimationType.HandsDown -> {
-                setState("Login Machine", "isHandsUp", false)
+            ExampleAnimationType.LookRight -> {
+                fireState("Face_state_machine", "isLook-right")
             }
-            ExampleAnimationType.Fail -> {
-                fireState("Login Machine", "trigFail")
+            ExampleAnimationType.Satisfied -> {
+                fireState("Face_state_machine", "isSatisfied")
             }
-            ExampleAnimationType.Success -> {
-                fireState("Login Machine", "trigSuccess")
+            ExampleAnimationType.Panic -> {
+                fireState("Face_state_machine", "isPanic")
+            }
+            ExampleAnimationType.Sad -> {
+                fireState("Face_state_machine", "isSad")
+            }
+            ExampleAnimationType.Repair -> {
+                fireState("Face_state_machine", "isRepair")
             }
         }
     } catch (e: Exception) {
