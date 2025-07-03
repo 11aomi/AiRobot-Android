@@ -170,7 +170,7 @@ class MainPageViewModel @Inject constructor (
                 if (bluetoothConnected && _mainPageState.value.robotState.connectionStatus != ConnectionStatus.CONNECTING) {
                     Log.d("MainPageViewModel", ">>><<<>>><<<>>><<< 蓝牙连接成功，发送欢迎消息")
                     sendChatMessage("蓝牙连接成功，机器人已就绪！", false)
-                    triggerAnimation(RiveAnimationType.Success)
+                    triggerAnimation(RiveAnimationType.Satisfied)
                 }
             }
         }
@@ -213,17 +213,17 @@ class MainPageViewModel @Inject constructor (
         // 根据语音内容触发相应动画
 //        when {
 //            voiceInput.contains("你好") || voiceInput.contains("hello") -> {
-//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
 //            }
 //            voiceInput.contains("成功") || voiceInput.contains("好的") -> {
-//                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+//                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
 //            }
 //            voiceInput.contains("失败") || voiceInput.contains("错误") -> {
-//                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+//                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
 //            }
 //            else -> {
 //                // 默认监听动画
-//                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+//                triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.NORMAL)
 //            }
 //        }
     }
@@ -245,25 +245,25 @@ class MainPageViewModel @Inject constructor (
                 viewModelBridge.triggerGreeting()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("greeting"))
                 // 直接触发Rive动画
-                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
             }
             "chest" -> {
                 viewModelBridge.triggerSuccess()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("success"))
                 // 直接触发Rive动画
-                triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
             }
             "screen" -> {
                 // 屏幕其他区域的点击 - 添加这个处理
                 Log.d("MainPageViewModel", "屏幕点击 - 触发问候动画")
-                triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
                 sendChatMessage("你好！点击了屏幕", false)
             }
             else -> {
                 viewModelBridge.triggerHandsUp()
                 robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
                 // 直接触发Rive动画
-                triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
             }
         }
     }
@@ -494,19 +494,19 @@ class MainPageViewModel @Inject constructor (
         
         viewModelScope.launch {
             // 依次触发不同动画，每个间隔2秒
-            triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+            triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
             delay(2000)
             
-            triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+            triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
             delay(2000)
 
-            triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+            triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
             delay(2000)
             
-            triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+            triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
             delay(2000)
             
-            triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+            triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
             
             Log.d("MainPageViewModel", "动画序列测试完成")
         }
@@ -623,7 +623,7 @@ class MainPageViewModel @Inject constructor (
                 robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
                 
                 // 触发错误动画
-                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
                 
                 // 延迟2秒模拟恢复过程
                 delay(2000)
@@ -639,7 +639,7 @@ class MainPageViewModel @Inject constructor (
                 viewModelBridge.executeVoiceInteraction("系统恢复成功，我又回来了！")
                 
                 // 触发成功动画
-                triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
                 
                 Log.d("MainPageViewModel", "系统恢复测试完成")
                 
@@ -692,10 +692,10 @@ class MainPageViewModel @Inject constructor (
                     
                     // 根据进度触发不同动画
                     when (index) {
-                        0 -> triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.NORMAL)
-                        1 -> triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
-                        2 -> triggerAnimation(RiveAnimationType.Success, AnimationPriority.NORMAL)
-                        3 -> triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                        0 -> triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.NORMAL)
+                        1 -> triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.NORMAL)
+                        2 -> triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
+                        3 -> triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
                     }
                 }
                 
@@ -704,7 +704,7 @@ class MainPageViewModel @Inject constructor (
             } catch (e: Exception) {
                 Log.e("MainPageViewModel", "TTS功能测试失败", e)
                 sendChatMessage("TTS功能测试失败: ${e.message}", false)
-                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
             }
         }
     }
@@ -735,26 +735,26 @@ class MainPageViewModel @Inject constructor (
                 // 根据指令类型触发相应动画
                 when {
                     command.contains("你好") || command.contains("问候") -> {
-                        triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.HIGH)
+                        triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
                         delay(1000)
-                        triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.NORMAL)
                     }
                     command.contains("再见") || command.contains("告别") -> {
-                        triggerAnimation(RiveAnimationType.HandsDown, AnimationPriority.HIGH)
+                        triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
                     }
                     command.contains("拍照") || command.contains("相机") -> {
-                        triggerAnimation(RiveAnimationType.Success, AnimationPriority.HIGH)
+                        triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
                     }
                     command.contains("时间") || command.contains("天气") || command.contains("电量") -> {
-                        triggerAnimation(RiveAnimationType.HandsUp, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.NORMAL)
                         delay(1000)
-                        triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
                     }
                     command.contains("音量") || command.contains("WiFi") || command.contains("蓝牙") -> {
-                        triggerAnimation(RiveAnimationType.Success, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
                     }
                     else -> {
-                        triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
                     }
                 }
                 
@@ -763,7 +763,7 @@ class MainPageViewModel @Inject constructor (
             } catch (e: Exception) {
                 Log.e("MainPageViewModel", "语音指令测试失败", e)
                 sendChatMessage("指令测试失败: ${e.message}", false)
-                triggerAnimation(RiveAnimationType.Fail, AnimationPriority.HIGH)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
             }
         }
     }

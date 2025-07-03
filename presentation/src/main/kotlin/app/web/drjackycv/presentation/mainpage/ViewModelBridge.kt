@@ -190,14 +190,23 @@ class ViewModelBridge @Inject constructor() {
      * 执行语音交互的完整流程
      */
     fun executeVoiceInteraction(voiceInput: String) {
-        // 触发语音交互动画
-        triggerReaction(ReactionTrigger.VoiceInteraction)
-        
         // 发送到聊天模块处理
         sendVoiceMessage(voiceInput)
         
         // 分析语音命令并执行底盘操作
         analyzeAndExecuteVoiceCommand(voiceInput)
+        
+        // 只有在非底盘控制命令时才触发语音交互动画
+        val command = voiceInput.lowercase()
+        val isChassisCommand = command.contains("前进") || command.contains("向前") || 
+                              command.contains("后退") || command.contains("向后") ||
+                              command.contains("左转") || command.contains("右转") ||
+                              command.contains("停止")
+        
+        if (!isChassisCommand) {
+            // 只有非底盘控制命令才触发满意表情
+            triggerReaction(ReactionTrigger.VoiceInteraction)
+        }
     }
     
     /**
@@ -209,7 +218,13 @@ class ViewModelBridge @Inject constructor() {
         when {
             command.contains("前进") || command.contains("向前") -> {
                 updateJoystickPosition(0f, 1f)
-//                triggerReaction(ReactionTrigger.ChassisMovement)
+                // 向前按钮触发向左看动画
+                queueAnimation(
+                    AnimationQueueItem(
+                        animationType = RiveAnimationType.LookLeft,
+                        priority = AnimationPriority.NORMAL
+                    )
+                )
             }
             command.contains("后退") || command.contains("向后") -> {
                 updateJoystickPosition(0f, -1f)
@@ -225,6 +240,13 @@ class ViewModelBridge @Inject constructor() {
             }
             command.contains("停止") -> {
                 resetControl()
+                // 停止按钮触发向右看动画
+                queueAnimation(
+                    AnimationQueueItem(
+                        animationType = RiveAnimationType.LookRight,
+                        priority = AnimationPriority.NORMAL
+                    )
+                )
             }
             command.contains("开灯") || command.contains("头灯") -> {
                 toggleHeadlight()
@@ -275,12 +297,12 @@ class ViewModelBridge @Inject constructor() {
     }
     
     /**
-     * 触发举手动画
+     * 触发向左看动画
      */
     fun triggerHandsUp() {
         queueAnimation(
             AnimationQueueItem(
-                animationType = RiveAnimationType.HandsUp,
+                animationType = RiveAnimationType.LookLeft,
                 priority = AnimationPriority.NORMAL
             )
         )

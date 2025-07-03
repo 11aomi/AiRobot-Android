@@ -36,7 +36,7 @@ fun DebouncedClickableRiveAnimation(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     onStateChanged: (ExampleAnimationState) -> Unit = {},
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     var lastClickTime by remember { mutableLongStateOf(0L) }
     var isProcessingClick by remember { mutableStateOf(false) }
     val stateController = remember { RiveStateController() }
@@ -134,7 +134,7 @@ fun MultiClickRiveAnimation(
     onStateChanged: (ExampleAnimationState) -> Unit = {},
     onClickProgress: (current: Int, required: Int) -> Unit = { _, _ -> }
 ) {
-    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    var currentAnimationType by remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
     var clickTimestamps by remember { mutableStateOf(listOf<Long>()) }
     val stateController = remember { RiveStateController() }
 
@@ -254,28 +254,16 @@ private fun SyncDebouncedState(
  * 为防抖动/多击动画应用状态的扩展函数
  */
 private suspend fun RiveStateController.applyDebouncedState(state: ExampleAnimationType) {
-    // 等待状态机加载完成
     isLoadedAndPlaying()
-
-    // 必须先调用play才能设置状态
-    play("Login Machine")
-
+    play("Face_state_machine")
     when (state) {
-        ExampleAnimationType.Idle -> {
-            setState("Login Machine", "Level", 0f)
-        }
-        ExampleAnimationType.HandsUp -> {
-            setState("Login Machine", "isHandsUp", true)
-        }
-        ExampleAnimationType.HandsDown -> {
-            setState("Login Machine", "isHandsUp", false)
-        }
-        ExampleAnimationType.Fail -> {
-            fireState("Login Machine", "trigFail")
-        }
-        ExampleAnimationType.Success -> {
-            fireState("Login Machine", "trigSuccess")
-        }
+        ExampleAnimationType.Blink -> {}
+        ExampleAnimationType.LookLeft -> { fireState("Face_state_machine", "isLook-left") }
+        ExampleAnimationType.LookRight -> { fireState("Face_state_machine", "isLook-right") }
+        ExampleAnimationType.Satisfied -> { fireState("Face_state_machine", "isSatisfied") }
+        ExampleAnimationType.Panic -> { fireState("Face_state_machine", "isPanic") }
+        ExampleAnimationType.Sad -> { fireState("Face_state_machine", "isSad") }
+        ExampleAnimationType.Repair -> { fireState("Face_state_machine", "isRepair") }
     }
 }
 

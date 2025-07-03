@@ -67,7 +67,7 @@ private fun IssueScreen(
     modifier: Modifier = Modifier,
     screenId: Int = 0
 ) {
-    val type = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    val type = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
 
     Box(
         modifier = modifier
@@ -96,7 +96,7 @@ private fun IssueScreen(
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 fun Issue324V2() {
-    val type = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Idle) }
+    val type = remember { mutableStateOf<ExampleAnimationType>(ExampleAnimationType.Blink) }
 
     val targetState = remember { mutableFloatStateOf(1f) }
     val exampleCount = remember { mutableIntStateOf(0) }

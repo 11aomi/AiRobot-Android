@@ -60,9 +60,9 @@ fun FixedClickExample() {
             FixedClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -70,19 +70,23 @@ fun FixedClickExample() {
                     clickCount++
                     
                     val nextState = when (currentState) {
-                        ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-                        ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-                        ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-                        ExampleAnimationType.Success -> ExampleAnimationType.Fail
-                        ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
-                        ExampleAnimationType.Idle -> "空闲状态"
-                        ExampleAnimationType.HandsUp -> "举手状态"
-                        ExampleAnimationType.HandsDown -> "放手状态"
-                        ExampleAnimationType.Success -> "成功状态"
-                        ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("FixedClick", "状态切换: $currentState -> $nextState (点击#$clickCount)")
@@ -165,9 +169,9 @@ fun FixedDebouncedExample() {
             FixedDebouncedClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -175,19 +179,23 @@ fun FixedDebouncedExample() {
                     validClickCount++
                     
                     val nextState = when (currentState) {
-                        ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-                        ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-                        ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-                        ExampleAnimationType.Success -> ExampleAnimationType.Fail
-                        ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
-                        ExampleAnimationType.Idle -> "空闲状态"
-                        ExampleAnimationType.HandsUp -> "举手状态"
-                        ExampleAnimationType.HandsDown -> "放手状态"
-                        ExampleAnimationType.Success -> "成功状态"
-                        ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("FixedDebounced", "有效点击: $currentState -> $nextState (#$validClickCount)")
@@ -279,9 +287,9 @@ fun FixedMultiClickExample() {
             FixedMultiClickRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -289,19 +297,23 @@ fun FixedMultiClickExample() {
                     validMultiClickCount++
                     
                     val nextState = when (currentState) {
-                        ExampleAnimationType.Idle -> ExampleAnimationType.Success
-                        ExampleAnimationType.HandsUp -> ExampleAnimationType.Fail
-                        ExampleAnimationType.HandsDown -> ExampleAnimationType.HandsUp
-                        ExampleAnimationType.Success -> ExampleAnimationType.HandsDown
-                        ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.Panic
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Blink
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
-                        ExampleAnimationType.Idle -> "空闲状态"
-                        ExampleAnimationType.HandsUp -> "举手状态"
-                        ExampleAnimationType.HandsDown -> "放手状态"
-                        ExampleAnimationType.Success -> "成功状态"
-                        ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("FixedMultiClick", "有效多击: $currentState -> $nextState (#$validMultiClickCount)")

@@ -152,31 +152,43 @@ fun EnhancedMainPageScreen(
                             // 直接测试动画控制器
                             animationController.queueAnimation(
                                 app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.HandsUp,
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookLeft,
                                     priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
                                 )
                             )
                             animationController.queueAnimation(
                                 app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.HandsDown,
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookRight,
                                     priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
                                 )
                             )
                             animationController.queueAnimation(
                                 app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Success,
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Satisfied,
                                     priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
                                 )
                             )
                             animationController.queueAnimation(
                                 app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Fail,
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Panic,
                                     priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
                                 )
                             )
                             animationController.queueAnimation(
                                 app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Idle,
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Blink,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Sad,
+                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                                )
+                            )
+                            animationController.queueAnimation(
+                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Repair,
                                     priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
                                 )
                             )

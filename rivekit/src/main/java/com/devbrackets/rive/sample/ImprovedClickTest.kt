@@ -58,9 +58,9 @@ fun ImprovedClickTest() {
             ImprovedClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -68,19 +68,23 @@ fun ImprovedClickTest() {
                     clickCount++
                     
                     val nextState = when (currentState) {
-                        is ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-                        is ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-                        is ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-                        is ExampleAnimationType.Success -> ExampleAnimationType.Fail
-                        is ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
-                        is ExampleAnimationType.Idle -> "空闲状态"
-                        is ExampleAnimationType.HandsUp -> "举手状态"
-                        is ExampleAnimationType.HandsDown -> "放手状态"
-                        is ExampleAnimationType.Success -> "成功状态"
-                        is ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("ImprovedClickTest", "状态切换: $currentState -> $nextState (点击#$clickCount)")
@@ -144,9 +148,9 @@ fun ImprovedDebouncedTest() {
             ImprovedDebouncedClickableRiveAnimation(
                 animation = remember {
                     RiveAnimationData.Resource(
-                        resId = R.raw.remix_of_login_machine,
-                        artboardName = "Teddy",
-                        stateMachineName = "Login Machine",
+                        resId = R.raw.face,
+                        artboardName = "Faces",
+                        stateMachineName = "Face_state_machine",
                         autoplay = false
                     )
                 },
@@ -154,19 +158,23 @@ fun ImprovedDebouncedTest() {
                     validClickCount++
                     
                     val nextState = when (currentState) {
-                        is ExampleAnimationType.Idle -> ExampleAnimationType.HandsUp
-                        is ExampleAnimationType.HandsUp -> ExampleAnimationType.HandsDown
-                        is ExampleAnimationType.HandsDown -> ExampleAnimationType.Success
-                        is ExampleAnimationType.Success -> ExampleAnimationType.Fail
-                        is ExampleAnimationType.Fail -> ExampleAnimationType.Idle
+                        ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
+                        ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
+                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
-                        is ExampleAnimationType.Idle -> "空闲状态"
-                        is ExampleAnimationType.HandsUp -> "举手状态"
-                        is ExampleAnimationType.HandsDown -> "放手状态"
-                        is ExampleAnimationType.Success -> "成功状态"
-                        is ExampleAnimationType.Fail -> "失败状态"
+                        ExampleAnimationType.Blink -> "眨眼状态"
+                        ExampleAnimationType.LookLeft -> "向左看"
+                        ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Satisfied -> "满意状态"
+                        ExampleAnimationType.Panic -> "恐慌状态"
+                        ExampleAnimationType.Sad -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("ImprovedDebouncedTest", "有效点击: $currentState -> $nextState (#$validClickCount)")

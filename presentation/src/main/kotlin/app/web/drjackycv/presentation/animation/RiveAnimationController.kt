@@ -15,27 +15,31 @@ import javax.inject.Inject
 
 // Rive动画类型（基于ExampleAnimation）
 sealed class RiveAnimationType {
-    object Idle : RiveAnimationType()
-    object HandsUp : RiveAnimationType()
-    object HandsDown : RiveAnimationType()
-    object Success : RiveAnimationType()
-    object Fail : RiveAnimationType()
+    object Blink : RiveAnimationType()
+    object LookLeft : RiveAnimationType()
+    object LookRight : RiveAnimationType()
+    object Satisfied : RiveAnimationType()
+    object Panic : RiveAnimationType()
+    object Sad : RiveAnimationType()
+    object Repair : RiveAnimationType()
 }
 
 // 动画状态
 enum class RiveAnimationState {
-    Idle,
-    HandsUp,
-    HandsDown,
-    Success,
-    Fail,
+    Blink,
+    LookLeft,
+    LookRight,
+    Satisfied,
+    Panic,
+    Sad,
+    Repair,
     Unknown
 }
 
 // 动画队列项
 data class AnimationQueueItem(
     val animationType: RiveAnimationType,
-    val duration: Long = 2000L, // 动画持续时间（毫秒）
+    val duration: Long = 5000L, // 动画持续时间（毫秒）
     val priority: AnimationPriority = AnimationPriority.NORMAL
 )
 
@@ -61,7 +65,7 @@ sealed class ReactionTrigger {
 }
 
 data class AnimationControllerState(
-    val currentAnimation: RiveAnimationType = RiveAnimationType.Idle,
+    val currentAnimation: RiveAnimationType = RiveAnimationType.Blink,
     val animationQueue: List<AnimationQueueItem> = emptyList(),
     val isPlaying: Boolean = false,
     val lastReaction: ReactionTrigger? = null,
@@ -70,7 +74,7 @@ data class AnimationControllerState(
 
 // 状态数据类，用于MainPageViewModel
 data class RiveAnimationControllerState(
-    val currentAnimation: RiveAnimationType = RiveAnimationType.Idle,
+    val currentAnimation: RiveAnimationType = RiveAnimationType.Blink,
     val queueLength: Int = 0,
     val isPlaying: Boolean = false,
     val lastTrigger: ReactionTrigger? = null
@@ -83,7 +87,7 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     val controllerState: StateFlow<AnimationControllerState> = _controllerState.asStateFlow()
     
     // 当前动画类型的状态（用于ExampleAnimation）
-    private val _currentAnimationType = mutableStateOf<RiveAnimationType>(RiveAnimationType.Idle)
+    private val _currentAnimationType = mutableStateOf<RiveAnimationType>(RiveAnimationType.Blink)
     val currentAnimationType: State<RiveAnimationType> = _currentAnimationType
     
     // 添加动画到队列
@@ -153,9 +157,9 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
             // 队列为空，回到默认状态
             _controllerState.value = _controllerState.value.copy(
                 isPlaying = false,
-                currentAnimation = RiveAnimationType.Idle
+                currentAnimation = RiveAnimationType.Blink
             )
-            _currentAnimationType.value = RiveAnimationType.Idle
+            _currentAnimationType.value = RiveAnimationType.Blink
             return
         }
         
@@ -181,26 +185,29 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     // 映射触发器到动画类型
     private fun mapTriggerToAnimation(trigger: ReactionTrigger): RiveAnimationType {
         return when (trigger) {
-            ReactionTrigger.VoiceInteraction -> RiveAnimationType.Success
-            ReactionTrigger.TouchInteraction -> RiveAnimationType.Success
-            ReactionTrigger.FaceDetected -> RiveAnimationType.Success
-            ReactionTrigger.Success -> RiveAnimationType.Success
-            ReactionTrigger.Error -> RiveAnimationType.Fail
-            ReactionTrigger.Greeting -> RiveAnimationType.HandsUp
-            ReactionTrigger.Farewell -> RiveAnimationType.HandsDown
-            ReactionTrigger.ChassisMovement -> RiveAnimationType.HandsDown
-            ReactionTrigger.EnvironmentChange -> RiveAnimationType.Idle
+            ReactionTrigger.VoiceInteraction -> RiveAnimationType.Satisfied
+            ReactionTrigger.TouchInteraction -> RiveAnimationType.Satisfied
+            ReactionTrigger.FaceDetected -> RiveAnimationType.Satisfied
+            ReactionTrigger.Success -> RiveAnimationType.Satisfied
+            ReactionTrigger.Error -> RiveAnimationType.Panic
+            ReactionTrigger.Greeting -> RiveAnimationType.LookLeft
+            ReactionTrigger.Farewell -> RiveAnimationType.LookRight
+            ReactionTrigger.ChassisMovement -> RiveAnimationType.Repair
+            ReactionTrigger.EnvironmentChange -> RiveAnimationType.Blink
         }
     }
     
     // 获取动画持续时间
     private fun getAnimationDuration(animationType: RiveAnimationType): Long {
         return when (animationType) {
-            RiveAnimationType.Success -> 3000L
-            RiveAnimationType.Fail -> 2500L
-            RiveAnimationType.HandsUp -> 2000L
-            RiveAnimationType.HandsDown -> 2000L
-            RiveAnimationType.Idle -> 1000L
+            RiveAnimationType.Satisfied -> 2000L
+            RiveAnimationType.Panic -> 1000L
+            RiveAnimationType.LookLeft -> 3000L
+            RiveAnimationType.LookRight -> 3000L
+            RiveAnimationType.Blink -> 2000L
+            RiveAnimationType.Sad -> 4500L
+            RiveAnimationType.Repair -> 3000L
+            else -> 2000L
         }
     }
     
@@ -215,9 +222,9 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     fun stopCurrentAnimation() {
         _controllerState.value = _controllerState.value.copy(
             isPlaying = false,
-            currentAnimation = RiveAnimationType.Idle
+            currentAnimation = RiveAnimationType.Blink
         )
-        _currentAnimationType.value = RiveAnimationType.Idle
+        _currentAnimationType.value = RiveAnimationType.Blink
     }
     
     // 获取队列状态信息
