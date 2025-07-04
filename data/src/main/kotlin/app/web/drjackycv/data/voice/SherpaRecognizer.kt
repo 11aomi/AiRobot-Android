@@ -324,17 +324,14 @@ class SherpaRecognizer @Inject constructor(
         if (!isListeningFlag || offlineRecognizer == null) return null
         
         try {
-            // 应用音量增益调整
-            val gainAdjustedSamples = applyGainAdjustment(samples)
+            // 先计算原始样本的能量，用于初步判断
+            val originalEnergy = calculateEnergy(samples)
             
-            // 计算当前样本的能量
-            val currentEnergy = calculateEnergy(gainAdjustedSamples)
-            
-            // 静默检测和缓冲区管理
+            // 静默检测和缓冲区管理 - 基于原始样本能量
             val currentSystemTime = System.currentTimeMillis()
             
             // 静默检测：连续静默达到阈值时重置缓冲区
-            if (currentEnergy < silenceThreshold) {
+            if (originalEnergy < silenceThreshold) {
                 consecutiveSilenceFrames++
                 if (consecutiveSilenceFrames >= silenceFramesToReset) {
                     // 连续静默，重置缓冲区但保留最近的一小部分数据
@@ -357,13 +354,13 @@ class SherpaRecognizer @Inject constructor(
             // 定期清理：即使没有连续静默，也定期检查并清理缓冲区
             if (currentSystemTime - lastBufferCleanupTime > bufferCleanupInterval) {
                 lastBufferCleanupTime = currentSystemTime
-                
-                // 计算当前缓冲区中的样本总数
+            
+            // 计算当前缓冲区中的样本总数
                 var totalBufferSamples = 0
-                for (sampleArray in audioBuffer) {
+            for (sampleArray in audioBuffer) {
                     totalBufferSamples += sampleArray.size
-                }
-                
+            }
+            
                 // 如果缓冲区大小超过最大缓冲区的50%，进行预防性清理
                 if (totalBufferSamples > maxBufferSize * 0.5) {
                     // 保留最近的3秒数据（约48000样本）
@@ -372,23 +369,28 @@ class SherpaRecognizer @Inject constructor(
                         retainRecentBufferData(samplesToKeep)
                         Timber.d("定期清理：缓冲区大小 ${totalBufferSamples}样本，已重置为最近${samplesToKeep}样本")
                     }
+                    }
                 }
-            }
-            
-            // 能量检测 - 如果能量太低，直接跳过处理，但仍添加到缓冲区以保持连续性
-            if (currentEnergy < energyThreshold * 0.2 && audioBuffer.isEmpty()) {
+                
+            // 能量检测 - 如果原始能量太低，直接跳过处理，但仍添加到缓冲区以保持连续性
+            if (originalEnergy < energyThreshold * 0.2 && audioBuffer.isEmpty()) {
+                // 即使能量低，也添加到缓冲区，但不进行后续处理
+                audioBuffer.add(samples)
                 return null
             }
             
-            // 将样本添加到缓冲区
-            audioBuffer.add(gainAdjustedSamples)
+            // 应用音量增益调整 - 只有能量足够时才进行增益调整
+            val gainAdjustedSamples = applyGainAdjustment(samples)
             
+            // 将增益调整后的样本添加到缓冲区
+            audioBuffer.add(gainAdjustedSamples)
+                    
             // 计算当前缓冲区中的样本总数
             var totalSamples = 0
-            for (sampleArray in audioBuffer) {
-                totalSamples += sampleArray.size
-            }
-            
+                    for (sampleArray in audioBuffer) {
+                        totalSamples += sampleArray.size
+                    }
+                    
             // 缓冲区管理 - 如果缓冲区过大，保留后半部分
             if (totalSamples > maxBufferSize) {
                 Timber.d("缓冲区过大(${totalSamples}样本)，进行裁剪")
@@ -400,6 +402,13 @@ class SherpaRecognizer @Inject constructor(
                 return null
             }
             
+            // 检查识别频率，避免过于频繁的识别
+            val currentTime = System.currentTimeMillis()
+            if (currentTime - lastRecognitionTime < minRecognitionInterval) {
+                // 距离上次识别时间太短，跳过本次识别
+                return null
+            }
+            
             // 合并样本
             val mergedSamples = FloatArray(totalSamples)
             var offset = 0
@@ -408,27 +417,20 @@ class SherpaRecognizer @Inject constructor(
                 offset += sampleArray.size
             }
             
-            // 检查识别频率，避免过于频繁的识别
-            val currentTime = System.currentTimeMillis()
-            if (currentTime - lastRecognitionTime < minRecognitionInterval) {
-                // 距离上次识别时间太短，跳过本次识别
-                return null
+            // 应用噪声抑制 - 先进行噪声抑制，再检查样本有效性
+            val processedSamples = if (noiseSuppressionEnabled) {
+                applyNoiseSupression(mergedSamples)
+            } else {
+                mergedSamples
             }
             
-            // 对合并后的样本进行综合验证
-            val (isValid, nonZeroCount, avgEnergy, maxAmplitude) = analyzeAudioSamples(mergedSamples)
+            // 对噪声抑制后的样本进行综合验证
+            val (isValid, nonZeroCount, avgEnergy, maxAmplitude) = analyzeAudioSamples(processedSamples)
             
             // 如果样本无效，继续收集更多样本
             if (!isValid) {
                 Timber.d("音频样本验证失败: 非零样本=$nonZeroCount, 平均能量=$avgEnergy, 最大振幅=$maxAmplitude")
                 return null
-            }
-            
-            // 应用噪声抑制
-            val processedSamples = if (noiseSuppressionEnabled) {
-                applyNoiseSupression(mergedSamples)
-            } else {
-                mergedSamples
             }
             
             // 更新最后识别时间
@@ -499,83 +501,83 @@ class SherpaRecognizer @Inject constructor(
      */
     private fun retainBufferOverlap(bufferOverlapSize: Int, totalSamples: Int) {
         val samplesToKeep = minOf(bufferOverlapSize, totalSamples)
-        val newBuffer = ArrayList<FloatArray>()
-        
+                    val newBuffer = ArrayList<FloatArray>()
+                    
         // 从后向前查找保留的起始点
-        var accumulatedSize = 0
-        var startIndex = audioBuffer.size - 1
-        
-        for (i in audioBuffer.size - 1 downTo 0) {
-            accumulatedSize += audioBuffer[i].size
-            if (accumulatedSize >= samplesToKeep) {
-                startIndex = i
-                break
-            }
-        }
-        
+                    var accumulatedSize = 0
+                    var startIndex = audioBuffer.size - 1
+                    
+                    for (i in audioBuffer.size - 1 downTo 0) {
+                        accumulatedSize += audioBuffer[i].size
+                        if (accumulatedSize >= samplesToKeep) {
+                            startIndex = i
+                            break
+                        }
+                    }
+                    
         // 只保留需要的部分
         newBuffer.addAll(audioBuffer.subList(startIndex, audioBuffer.size))
-        audioBuffer.clear()
-        audioBuffer.addAll(newBuffer)
-        
+                    audioBuffer.clear()
+                    audioBuffer.addAll(newBuffer)
+                    
         Timber.d("保留缓冲区末尾 $samplesToKeep 样本，确保连续性")
-    }
-    
+                }
+                
     /**
      * 处理识别的原始文本
      * @return 处理后的文本，如果无效则返回null
      */
     private fun processRecognizedText(text: String, processingTimeMs: Long, maxAmplitude: Float): String? {
-        // 过滤空白结果
+                // 过滤空白结果
         if (text.isBlank()) return null
-        
-        // 清理文本，去除重复和无意义内容
-        val cleanedText = cleanRecognitionText(text)
-        if (cleanedText.isBlank() || cleanedText.length < 2) {
-            Timber.d("清理后文本为空或过短，忽略: 原文=$text, 清理后=$cleanedText")
-            return null
-        }
-        
-        // 噪声检测：使用处理时间、振幅和识别结果判断是否为噪声触发
-        val processedText = processRecognitionResult(cleanedText, processingTimeMs, maxAmplitude)
-        if (processedText == null) {
-            Timber.d("噪声状态下收到识别结果，重置静音检测: $cleanedText")
-            return null
-        }
-        
+                
+                // 清理文本，去除重复和无意义内容
+                val cleanedText = cleanRecognitionText(text)
+                if (cleanedText.isBlank() || cleanedText.length < 2) {
+                    Timber.d("清理后文本为空或过短，忽略: 原文=$text, 清理后=$cleanedText")
+                    return null
+                }
+                
+                // 噪声检测：使用处理时间、振幅和识别结果判断是否为噪声触发
+                val processedText = processRecognitionResult(cleanedText, processingTimeMs, maxAmplitude)
+                if (processedText == null) {
+                    Timber.d("噪声状态下收到识别结果，重置静音检测: $cleanedText")
+                    return null
+                }
+                
         return processedText
     }
-    
+                
     /**
      * 累积或更新识别文本
      */
     private fun accumulateText(processedText: String, recognitionTimeMs: Long): String {
-        // 如果是新的语音段落，重置累积文本
+                // 如果是新的语音段落，重置累积文本
         if (recognitionTimeMs - lastProcessTime > accumulationTimeout || accumulatedText.isEmpty()) {
-            Timber.d("新语音段落，重置累积文本: $processedText")
+                    Timber.d("新语音段落，重置累积文本: $processedText")
             return processedText
         }
         
         // 如果新结果与累积结果完全相同，保持原样
-        if (processedText == accumulatedText) {
-            Timber.d("新结果与累积结果完全相同，忽略: $processedText")
-            return accumulatedText
-        }
-        
+                    if (processedText == accumulatedText) {
+                        Timber.d("新结果与累积结果完全相同，忽略: $processedText")
+                        return accumulatedText
+                    }
+                    
         // 判断文本关系并决定如何合并
         return when {
             // 新结果包含旧结果，或相似度高
             processedText.length > accumulatedText.length && 
-            (processedText.contains(accumulatedText) || 
+                        (processedText.contains(accumulatedText) || 
              levenshteinDistance(processedText, accumulatedText) < accumulatedText.length * 0.25) -> {
-                Timber.d("新结果包含旧结果，替换: 旧=$accumulatedText, 新=$processedText")
+                        Timber.d("新结果包含旧结果，替换: 旧=$accumulatedText, 新=$processedText")
                 processedText
-            }
+                    } 
             
             // 旧结果包含新结果，或新结果是旧结果的一部分
             accumulatedText.contains(processedText) || 
             levenshteinDistance(processedText, accumulatedText) < processedText.length * 0.25 -> {
-                Timber.d("新结果是旧结果的一部分，保留旧结果: $accumulatedText")
+                        Timber.d("新结果是旧结果的一部分，保留旧结果: $accumulatedText")
                 accumulatedText
             }
             
@@ -587,14 +589,14 @@ class SherpaRecognizer @Inject constructor(
      * 处理文本重叠合并情况
      */
     private fun mergeTextWithOverlap(oldText: String, newText: String): String {
-        // 检查是否有重复内容
+                        // 检查是否有重复内容
         val overlap = findLargestOverlap(oldText, newText)
         
         // 有明显重叠，去除重叠部分再拼接
         if (overlap.length > 2 && overlap.length > newText.length * 0.15) {
             val newPart = newText.substring(overlap.length)
-            if (newPart.isNotBlank() && newPart.length > 1) {
-                Timber.d("检测到重叠($overlap)，拼接新部分: $newPart")
+                            if (newPart.isNotBlank() && newPart.length > 1) {
+                                Timber.d("检测到重叠($overlap)，拼接新部分: $newPart")
                 return oldText + newPart
             }
             Timber.d("重叠后新部分过短，保留原文本: $oldText")
@@ -603,7 +605,7 @@ class SherpaRecognizer @Inject constructor(
         
         // 无明显重叠，但相似度较高
         if (levenshteinDistance(newText, oldText) < (newText.length + oldText.length) * 0.4) {
-            // 智能合并，避免重复
+                                // 智能合并，避免重复
             val merged = smartMergeTexts(oldText, newText)
             Timber.d("智能合并文本: 旧=$oldText, 新=$newText, 合并=$merged")
             return merged
@@ -647,28 +649,65 @@ class SherpaRecognizer @Inject constructor(
         // 仅当不是唤醒词且长度过短时才忽略
         if (!isCleanedWakeWord && finalResult.length < 3) {
             Timber.d("非唤醒词且文本过短，忽略: 原文=$text, 清理后=$finalResult")
-            return null
-        }
-        
+                    return null
+                }
+                
         // 噪声词比例检查 - 唤醒词除外
         if (!isCleanedWakeWord) {
             val noiseWordRatio = calculateNoiseWordRatio(finalResult)
             if (noiseWordRatio > 0.7) { // 如果超过70%是噪声词，拒绝结果
                 Timber.d("噪声词比例过高(${String.format("%.2f", noiseWordRatio)}): $finalResult")
-                return null
-            }
+                    return null
+                }
         }
         
-        // 处理结果稳定性 - 唤醒词需要较少的稳定性确认
-        val isStable = if (isCleanedWakeWord) {
-            // 唤醒词只需要较低的稳定性计数
-            handleResultStability(finalResult, stabilityThreshold - 1)
+        // 处理结果稳定性 - 降低稳定性要求
+        
+        // 检查结果是否与上次识别结果相似
+        val isSimilarToPrevious = if (lastRecognizedText.isNotEmpty()) {
+            val similarity = 1.0f - (levenshteinDistance(finalResult, lastRecognizedText).toFloat() / 
+                              Math.max(finalResult.length, lastRecognizedText.length))
+            similarity > 0.7f // 如果相似度超过70%，认为是相似结果
         } else {
-            handleResultStability(finalResult)
+            false
         }
         
-        if (!isStable) return null
+        // 如果结果与上次相似，直接返回当前结果
+        if (isSimilarToPrevious) {
+            Timber.d("结果与上次相似，直接返回: $finalResult")
+            lastRecognizedText = finalResult
+            return finalResult
+        }
         
+        // 如果是问答型结果，降低稳定性要求
+        val isQuestionOrAnswer = finalResult.contains("吗") || 
+                                 finalResult.contains("?") || 
+                                 finalResult.contains("？") ||
+                                 finalResult.endsWith("呢") ||
+                                 finalResult.startsWith("是") ||
+                                 finalResult.startsWith("不是")
+        
+        // 如果是唤醒词或问答型结果，降低稳定性要求
+        val requiredStability = when {
+            isCleanedWakeWord -> 1 // 唤醒词只需出现一次
+            isQuestionOrAnswer -> stabilityThreshold - 1 // 问答型结果降低要求
+            finalResult.length > 10 -> 1 // 长句子只需出现一次
+            else -> stabilityThreshold // 其他情况使用标准稳定性阈值
+        }
+        
+        // 处理结果稳定性
+        val isStable = handleResultStability(finalResult, requiredStability)
+        
+        if (!isStable) {
+            // 如果是较长的句子，即使不稳定也尝试返回
+            if (finalResult.length > 8) {
+                Timber.d("较长句子，虽然不够稳定但仍返回: $finalResult")
+                lastRecognizedText = finalResult
+                return finalResult
+            }
+                    return null
+                }
+                
         // 记录当前识别结果，避免重复
         lastRecognizedText = finalResult
         
@@ -682,37 +721,37 @@ class SherpaRecognizer @Inject constructor(
      */
     private fun handleResultStability(result: String, requiredStability: Int = stabilityThreshold): Boolean {
         if (result == lastRecognizedText) {
-            // 结果与上次相同，增加稳定性计数
-            resultStabilityCounter++
+                    // 结果与上次相同，增加稳定性计数
+                    resultStabilityCounter++
             Timber.d("结果与上次相同，稳定性计数: $resultStabilityCounter/$requiredStability")
-            
-            // 如果还未达到稳定阈值，继续收集
+                    
+                    // 如果还未达到稳定阈值，继续收集
             if (resultStabilityCounter < requiredStability) {
                 return false
-            }
-            
-            // 达到稳定阈值，重置计数器
-            resultStabilityCounter = 0
-        } else {
-            // 结果与上次不同，检查是否在稳定结果列表中
+                    }
+                    
+                    // 达到稳定阈值，重置计数器
+                    resultStabilityCounter = 0
+                } else {
+                    // 结果与上次不同，检查是否在稳定结果列表中
             resultStabilityCounter = if (stableResults.contains(result)) {
                 Timber.d("结果在稳定结果列表中: $result")
                 requiredStability
-            } else {
-                // 新结果，重置稳定性计数
+                    } else {
+                        // 新结果，重置稳定性计数
                 Timber.d("新结果，重置稳定性计数: $result")
                 1
-            }
-        }
-        
-        // 更新稳定结果列表
+                    }
+                }
+                
+                // 更新稳定结果列表
         if (!stableResults.contains(result)) {
             stableResults.add(result)
-            if (stableResults.size > maxStableResults) {
-                stableResults.removeAt(0)
-            }
-        }
-        
+                    if (stableResults.size > maxStableResults) {
+                        stableResults.removeAt(0)
+                    }
+                }
+                
         return resultStabilityCounter >= requiredStability
     }
     
@@ -1302,7 +1341,7 @@ class SherpaRecognizer @Inject constructor(
 
     /**
      * 应用噪声抑制
-     * 实现RNNoise风格的噪声抑制算法
+     * 实现增强版噪声抑制算法
      */
     private fun applyNoiseSupression(samples: FloatArray): FloatArray {
         if (samples.isEmpty()) return samples
@@ -1310,7 +1349,7 @@ class SherpaRecognizer @Inject constructor(
         // 创建结果数组
         val result = FloatArray(samples.size)
         
-        // 应用简化版的噪声抑制算法
+        // 应用增强版的噪声抑制算法
         // 1. 计算信号能量和噪声估计
         val frameSize = 320 // 从480降低到320，减少延迟
         val frames = samples.size / frameSize + (if (samples.size % frameSize > 0) 1 else 0)
@@ -1332,52 +1371,202 @@ class SherpaRecognizer @Inject constructor(
         }
         
         // 估计噪声水平 - 使用最低能量帧的加权值作为噪声估计
-        var noiseEstimate = Float.MAX_VALUE
-        for (energy in frameEnergies) {
-            if (energy > 0 && energy < noiseEstimate) {
-                noiseEstimate = energy
-            }
+        // 改进：使用多个低能量帧的平均值作为噪声估计，更稳定
+        val sortedEnergies = frameEnergies.filter { it > 0 }.sorted()
+        val noiseEstimate = if (sortedEnergies.isNotEmpty()) {
+            // 取最低10%能量帧的平均值作为噪声估计
+            val numFramesToUse = maxOf(1, (sortedEnergies.size * 0.1).toInt())
+            sortedEnergies.take(numFramesToUse).average().toFloat() * 1.2f // 增加20%作为安全边界
+        } else {
+            0.00005f // 默认噪声估计值
         }
         
-        // 如果没有找到有效的噪声估计，使用更低的默认值
-        if (noiseEstimate == Float.MAX_VALUE) {
-            noiseEstimate = 0.00005f  // 降低默认噪声估计值
-        }
-        
-        // 2. 应用噪声抑制 - 更保守的噪声抑制
+        // 2. 应用噪声抑制 - 自适应抑制
         val suppressionFactor = when (noiseSuppressLevel) {
             0 -> 1.0f  // 不抑制
-            1 -> 1.2f  // 从1.5降低到1.2，轻微抑制
-            2 -> 1.5f  // 从2.0降低到1.5，中等抑制
-            3 -> 2.0f  // 从3.0降低到2.0，强抑制
-            else -> 1.2f // 默认轻微抑制
+            1 -> 1.3f  // 从1.2提高到1.3，轻微抑制
+            2 -> 1.8f  // 从1.5提高到1.8，中等抑制
+            3 -> 2.5f  // 从2.0提高到2.5，强抑制
+            else -> 1.3f // 默认轻微抑制
         }
         
         // 计算抑制阈值
         val threshold = noiseEstimate * suppressionFactor
         
+        // 3. 频率选择性抑制 - 新增
+        // 创建频率选择性抑制矩阵 - 低频和高频噪声通常更明显
+        val frequencyWeights = FloatArray(frameSize / 2) { i ->
+            val normalizedFreq = i.toFloat() / (frameSize / 2)
+            when {
+                normalizedFreq < 0.05f -> 0.6f // 抑制低频噪声
+                normalizedFreq > 0.8f -> 0.7f  // 抑制高频噪声
+                normalizedFreq > 0.4f && normalizedFreq < 0.6f -> 1.0f // 保留人声频段
+                else -> 0.85f // 中等抑制其他频段
+            }
+        }
+        
+        // 4. 平滑窗口处理 - 改进版
+        // 使用重叠帧处理，减少帧边界效应
+        val overlapRatio = 0.5f
+        val stepSize = (frameSize * (1 - overlapRatio)).toInt()
+        val smoothedFrames = ((samples.size - frameSize) / stepSize) + 1
+        
+        // 初始化增益矩阵
+        val gains = FloatArray(samples.size) { 1.0f }
+        val gainCounts = IntArray(samples.size) { 0 }
+        
         // 应用平滑窗口进行抑制
+        for (i in 0 until smoothedFrames) {
+            val startIdx = i * stepSize
+            val endIdx = minOf(startIdx + frameSize, samples.size)
+            
+            // 如果帧长度不足，跳过
+            if (endIdx - startIdx < frameSize / 2) continue
+            
+            // 计算当前帧的能量
+            var frameEnergy = 0.0f
+            for (j in startIdx until endIdx) {
+                frameEnergy += samples[j] * samples[j]
+            }
+            frameEnergy /= (endIdx - startIdx)
+            
+            // 计算抑制系数 - 平滑曲线
+            val snr = if (noiseEstimate > 0) frameEnergy / noiseEstimate else 10.0f
+            val gain = when {
+                snr < 1.0f -> 0.2f + 0.3f * snr // 低信噪比区域，强抑制
+                snr < 2.0f -> 0.5f + 0.25f * (snr - 1.0f) // 中低信噪比区域，中等抑制
+                snr < 4.0f -> 0.75f + 0.125f * (snr - 2.0f) // 中高信噪比区域，轻微抑制
+                else -> 1.0f // 高信噪比区域，不抑制
+            }
+            
+            // 应用汉宁窗，减少边界效应
+            for (j in startIdx until endIdx) {
+                val windowPos = (j - startIdx).toFloat() / (endIdx - startIdx)
+                val windowWeight = 0.5f * (1 - Math.cos(2 * Math.PI * windowPos)).toFloat()
+                
+                // 累加增益，后续取平均
+                gains[j] += gain * windowWeight
+                gainCounts[j]++
+            }
+        }
+        
+        // 5. 应用频谱减法 - 新增
+        // 对较长帧执行频谱减法，进一步抑制持续噪声
+        if (samples.size >= frameSize * 2) {
+            // 选择几个较长的帧进行处理
+            val longFrameSize = frameSize * 2
+            val longFrames = samples.size / longFrameSize
+            
+            for (i in 0 until longFrames) {
+                val startIdx = i * longFrameSize
+                val endIdx = minOf(startIdx + longFrameSize, samples.size)
+                
+                // 提取子数组
+                val subArray = FloatArray(endIdx - startIdx)
+                System.arraycopy(samples, startIdx, subArray, 0, endIdx - startIdx)
+                
+                // 应用频谱减法
+                val processedSubArray = applySpectralSubtraction(subArray, noiseEstimate)
+                
+                // 将处理后的数据写回结果数组
+                for (j in startIdx until endIdx) {
+                    // 混合原始信号和处理后的信号，保留更多语音特征
+                    val mixRatio = 0.7f // 70%处理后的信号，30%原始信号
+                    result[j] = mixRatio * processedSubArray[j - startIdx] + (1 - mixRatio) * samples[j]
+                }
+            }
+        } else {
+            // 对于短样本，直接复制
+            System.arraycopy(samples, 0, result, 0, samples.size)
+        }
+        
+        // 6. 最终应用平均增益
+        for (i in samples.indices) {
+            // 确保每个样本至少有一个增益值
+            val finalGain = if (gainCounts[i] > 0) gains[i] / gainCounts[i] else 0.8f
+            
+            // 如果没有应用频谱减法，直接应用增益
+            if (result[i] == 0f) {
+                result[i] = samples[i] * finalGain
+            } else {
+                // 否则，进一步调整已处理的结果
+                result[i] *= finalGain
+            }
+        }
+        
+        // 7. 最终信号增强 - 新增
+        // 轻微提升中频段，增强语音清晰度
+        enhanceVocalClarity(result)
+        
+        return result
+    }
+    
+    /**
+     * 应用频谱减法进行噪声抑制
+     */
+    private fun applySpectralSubtraction(samples: FloatArray, noiseEstimate: Float): FloatArray {
+        val result = FloatArray(samples.size)
+        System.arraycopy(samples, 0, result, 0, samples.size)
+        
+        // 对于小样本，简化处理
+        if (samples.size < 64) return result
+        
+        // 简化版频谱减法，基于时域处理
+        val frameSize = minOf(256, samples.size)
+        val frames = samples.size / frameSize
+        
         for (i in 0 until frames) {
             val startIdx = i * frameSize
             val endIdx = minOf(startIdx + frameSize, samples.size)
-            val frameEnergy = frameEnergies[i]
             
-            // 计算抑制系数 - 更平滑的抑制曲线
-            val gain = if (frameEnergy <= threshold) {
-                // 低于阈值的信号被视为噪声，应用抑制
-                val ratio = (frameEnergy / threshold).coerceIn(0.2f, 1.0f)  // 从0.1提高到0.2，保留更多信号
-                ratio * ratio * 1.2f  // 增加1.2倍补偿，避免过度抑制
-            } else {
-                1.0f // 高于阈值的信号保持不变
-            }
-            
-            // 应用增益
+            // 计算帧能量
+            var frameEnergy = 0.0f
             for (j in startIdx until endIdx) {
-                result[j] = samples[j] * gain
+                frameEnergy += samples[j] * samples[j]
+            }
+            frameEnergy /= (endIdx - startIdx)
+            
+            // 如果帧能量低于噪声估计的一定倍数，应用抑制
+            if (frameEnergy < noiseEstimate * 3.0f) {
+                val suppressionFactor = Math.max(0.2f, frameEnergy / (noiseEstimate * 3.0f))
+                
+            for (j in startIdx until endIdx) {
+                    result[j] *= suppressionFactor
+                }
             }
         }
         
         return result
+    }
+    
+    /**
+     * 增强语音清晰度
+     * 轻微提升中频段，增强语音清晰度
+     */
+    private fun enhanceVocalClarity(samples: FloatArray) {
+        // 对于小样本，跳过处理
+        if (samples.size < 320) return
+        
+        // 使用简单的FIR滤波器增强中频
+        val filterSize = 9 // 滤波器大小
+        val halfSize = filterSize / 2
+        
+        // 定义简单的中频增强滤波器系数
+        val filter = floatArrayOf(-0.01f, -0.02f, 0.0f, 0.1f, 0.25f, 0.1f, 0.0f, -0.02f, -0.01f)
+        
+        // 创建临时数组存储原始样本
+        val temp = FloatArray(samples.size)
+        System.arraycopy(samples, 0, temp, 0, samples.size)
+        
+        // 应用滤波器
+        for (i in halfSize until samples.size - halfSize) {
+            var sum = 0.0f
+            for (j in -halfSize..halfSize) {
+                sum += temp[i + j] * filter[j + halfSize]
+            }
+            // 混合原始信号和增强信号
+            samples[i] = 0.7f * samples[i] + 0.3f * sum
+        }
     }
 
     /**
