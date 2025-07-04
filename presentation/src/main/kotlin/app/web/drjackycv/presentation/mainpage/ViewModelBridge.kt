@@ -320,4 +320,25 @@ class ViewModelBridge @Inject constructor() {
                 "底盘: ${if (chassisConnected) "已连接" else "断开"}, " +
                 "动画: 队列${animationQueueSize}项"
     }
+    
+    /**
+     * 测试命令处理器类型，验证依赖注入是否正确
+     */
+    fun testCommandProcessor(testCommand: String): String {
+        return try {
+            // 通过ChatViewModel访问命令处理器
+            val chatViewModel = getChatViewModel()
+            if (chatViewModel != null) {
+                // 这里我们可以通过日志来检查依赖注入
+                Log.d("ViewModelBridge", "ChatViewModel已注入")
+                "ChatViewModel可用，准备测试命令: $testCommand"
+            } else {
+                Log.e("ViewModelBridge", "ChatViewModel未注入")
+                "错误：ChatViewModel未注入"
+            }
+        } catch (e: Exception) {
+            Log.e("ViewModelBridge", "测试命令处理器失败", e)
+            "测试失败: ${e.message}"
+        }
+    }
 } 

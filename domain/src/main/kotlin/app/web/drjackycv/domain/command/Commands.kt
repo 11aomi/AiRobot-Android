@@ -9,7 +9,10 @@ abstract class BaseCommand : Command {
         
         // 检查触发词匹配
         val triggerMatch = triggerPatterns.any { pattern ->
-            normalizedInput.contains(pattern.lowercase())
+            val matches = normalizedInput.contains(pattern.lowercase())
+            // 添加调试日志
+            // Timber.d("检查触发词 '$pattern' 是否匹配 '$normalizedInput': $matches")
+            matches
         }
         
         if (!triggerMatch) {
@@ -18,8 +21,9 @@ abstract class BaseCommand : Command {
         
         // 计算置信度
         val confidence = getConfidence(normalizedInput, context)
+        val threshold = 0.2f // 降低阈值，提高匹配成功率
         return MatchResult(
-            matched = confidence > 0.3f, // 阈值可配置
+            matched = confidence > threshold,
             confidence = confidence,
             extractedParams = extractParameters(normalizedInput)
         )
@@ -90,6 +94,44 @@ class VolumeDownCommand : BaseCommand() {
     override val triggerPatterns = listOf("音量调小", "声音小一点", "音量-")
     override val contextKeywords = listOf("音量", "声音", "小声")
     override val requiredPermissions = emptyList<String>()
+}
+
+/**
+ * F0203 - 静音指令
+ */
+class VolumeMuteCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0203")
+    override val name = "静音"
+    override val description = "静音设备"
+    override val triggerPatterns = listOf("静音", "静音模式", "静音开关")
+    override val contextKeywords = listOf("静音", "静音模式", "静音开关")
+    override val requiredPermissions = emptyList<String>()
+}
+
+class VolumeUnMuteCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0204")
+    override val name = "取消静音"
+    override val description = "取消设备静音"
+    override val triggerPatterns = listOf("取消静音", "解除静音", "声音开")
+    override val contextKeywords = listOf("取消静音", "解除静音", "声音开")
+    override val requiredPermissions = emptyList<String>()}
+
+/**
+ * F0204 - 设置音量指令
+ */
+class VolumeSetCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0205")
+    override val name = "设置音量"
+    override val description = "设置设备音量到指定级别"
+    override val triggerPatterns = listOf("音量设为", "声音调到", "设置音量", "音量设置为", "设置音量为")
+    override val contextKeywords = listOf("音量", "声音", "设置")
+    override val requiredPermissions = emptyList<String>()
+
+    override fun extractParameters(input: String): Map<String, Any> {
+        val regex = """(\d+)""".toRegex()
+        val volumeLevel = regex.find(input)?.value?.toIntOrNull() ?: 50
+        return mapOf("volumeLevel" to volumeLevel.coerceIn(0, 100))
+    }
 }
 
 // ===================== G系列 - 交互性指令 =====================

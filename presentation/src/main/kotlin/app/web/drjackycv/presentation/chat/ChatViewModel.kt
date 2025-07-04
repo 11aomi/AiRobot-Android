@@ -327,8 +327,49 @@ class ChatViewModel @Inject constructor(
             )
         )
         
-        // 语音消息也可以发送到LLM
-        sendToLLM(content)
+        // 首先尝试使用命令处理器处理语音输入
+        viewModelScope.launch {
+            try {
+                val result = voiceManager.processTextCommand(content)
+                
+                if (result.isSuccess) {
+                    val voiceResponse = result.getOrNull()
+                    if (voiceResponse != null) {
+                        // 检查是否需要转发到LLM
+                        if (voiceResponse.text == app.web.drjackycv.domain.voice.VoiceResponse.FORWARD_TO_LLM) {
+                            Log.d("ChatViewModel", "语音命令转发到LLM: $content")
+                            // 转发到LLM处理
+                            sendToLLM(content)
+                        } else {
+                            // 系统指令处理成功
+                            Log.d("ChatViewModel", "语音命令系统处理: $content -> ${voiceResponse.text}")
+                            
+                            addMessage(
+                                ChatMessage(
+                                    content = voiceResponse.text,
+                                    isFromUser = false,
+                                    type = MessageType.VOICE
+                                )
+                            )
+                            // 这里不再调用speakText，避免TTS重复
+                        }
+                    } else {
+                        // 如果返回null，默认转发到LLM
+                        Log.d("ChatViewModel", "语音命令处理返回null，转发到LLM: $content")
+                        sendToLLM(content)
+                    }
+                } else {
+                    // 如果处理失败，默认转发到LLM
+                    Log.d("ChatViewModel", "语音命令处理失败，转发到LLM: $content")
+                    sendToLLM(content)
+                }
+                
+            } catch (e: Exception) {
+                Log.e("ChatViewModel", "语音命令处理异常，转发到LLM: $content", e)
+                // 如果发生异常，默认转发到LLM
+                sendToLLM(content)
+            }
+        }
     }
     
     // 更新当前显示的消息（用于打字机效果）

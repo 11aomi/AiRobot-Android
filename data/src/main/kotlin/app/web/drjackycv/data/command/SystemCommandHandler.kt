@@ -1,5 +1,6 @@
 package app.web.drjackycv.data.command
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.Settings
 import android.net.wifi.WifiManager
@@ -137,6 +138,7 @@ class SystemCommandHandler @Inject constructor(
     /**
      * 处理蓝牙控制
      */
+    @SuppressLint("MissingPermission")
     private suspend fun handleBluetoothControl(command: Command, input: String, context: CommandContext): CommandResult {
         return try {
             val matchResult = command.matches(input, context)
@@ -152,25 +154,41 @@ class SystemCommandHandler @Inject constructor(
                     if (bluetoothAdapter.isEnabled) {
                         "蓝牙已经是开启状态"
                     } else {
-                        bluetoothAdapter.enable()
-                        "正在开启蓝牙..."
+                        try {
+                            bluetoothAdapter.enable()
+                            "正在开启蓝牙..."
+                        } catch (securityException: SecurityException) {
+                            "开启蓝牙需要权限，请在设置中手动开启"
+                        }
                     }
                 }
                 "disable" -> {
                     if (!bluetoothAdapter.isEnabled) {
                         "蓝牙已经是关闭状态"
                     } else {
-                        bluetoothAdapter.disable()
-                        "正在关闭蓝牙..."
+                        try {
+                            bluetoothAdapter.disable()
+                            "正在关闭蓝牙..."
+                        } catch (securityException: SecurityException) {
+                            "关闭蓝牙需要权限，请在设置中手动关闭"
+                        }
                     }
                 }
                 else -> {
                     if (bluetoothAdapter.isEnabled) {
-                        bluetoothAdapter.disable()
-                        "正在关闭蓝牙..."
+                        try {
+                            bluetoothAdapter.disable()
+                            "正在关闭蓝牙..."
+                        } catch (securityException: SecurityException) {
+                            "关闭蓝牙需要权限，请在设置中手动关闭"
+                        }
                     } else {
-                        bluetoothAdapter.enable()
-                        "正在开启蓝牙..."
+                        try {
+                            bluetoothAdapter.enable()
+                            "正在开启蓝牙..."
+                        } catch (securityException: SecurityException) {
+                            "开启蓝牙需要权限，请在设置中手动开启"
+                        }
                     }
                 }
             }

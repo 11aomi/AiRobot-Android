@@ -729,6 +729,11 @@ class MainPageViewModel @Inject constructor (
                 // 添加测试命令到聊天
                 sendChatMessage("测试指令: $command", true)
                 
+                // 直接测试命令处理器类型
+                Log.d("MainPageViewModel", "开始测试指令处理器...")
+                val testResult = viewModelBridge.testCommandProcessor(command)
+                Log.d("MainPageViewModel", "指令处理器测试结果: $testResult")
+                
                 // 执行语音交互，这会通过新的SmartCommandProcessor处理
                 viewModelBridge.executeVoiceInteraction(command)
                 

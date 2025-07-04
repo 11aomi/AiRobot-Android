@@ -21,12 +21,13 @@ class SmartCommandProcessor @Inject constructor(
     override fun parseCommand(text: String): VoiceCommand {
         // 首先尝试使用新的指令系统
         try {
+            Timber.d("SmartCommandProcessor开始解析: $text")
             val context = CommandContext()
             val bestMatch = (commandSystem as? DefaultCommandSystem)?.registry?.getBestMatch(text, context)
             
             if (bestMatch != null && bestMatch.second.matched) {
                 val command = bestMatch.first
-                Timber.d("新指令系统匹配: ${command.code.fullCode} - ${command.name}")
+                Timber.d("新指令系统匹配成功: ${command.code.fullCode} - ${command.name}, 置信度: ${bestMatch.second.confidence}")
                 
                 // 根据指令类型返回相应的VoiceCommand
                 return when (command.code.category) {
@@ -37,23 +38,35 @@ class SmartCommandProcessor @Inject constructor(
                             else -> VoiceCommand.SimpleQuery(text)
                         }
                     }
-                    CommandCategory.INTERACTION -> VoiceCommand.SimpleQuery(text)
-                    CommandCategory.FUNCTION -> VoiceCommand.Unknown(text) // 功能型指令暂时归为Unknown
+                    CommandCategory.INTERACTION -> {
+                        Timber.d("识别为交互指令: ${command.code.fullCode}")
+                        VoiceCommand.SimpleQuery(text)
+                    }
+                    CommandCategory.FUNCTION -> {
+                        Timber.d("识别为功能指令: ${command.code.fullCode}")
+                        VoiceCommand.Unknown(text) // 功能型指令暂时归为Unknown
+                    }
                 }
+            } else {
+                Timber.d("新指令系统匹配失败，bestMatch=$bestMatch")
             }
         } catch (e: Exception) {
             Timber.e(e, "新指令系统解析失败，回退到旧系统")
         }
         
         // 回退到原有的简单处理器
+        Timber.d("回退到SimpleCommandProcessor处理: $text")
         return legacyProcessor.parseCommand(text)
     }
 
     override suspend fun processCommand(command: VoiceCommand): VoiceResponse {
         // 首先尝试使用新的指令系统处理
         try {
+            Timber.d("SmartCommandProcessor开始处理: ${command::class.simpleName}")
             val context = CommandContext()
             val result = commandSystem.processInput(command.getCommandText(), context)
+            
+            Timber.d("新指令系统处理结果: success=${result.success}, response=${result.response}")
             
             if (result.success) {
                 Timber.d("新指令系统处理成功: ${result.response}")
@@ -61,12 +74,15 @@ class SmartCommandProcessor @Inject constructor(
                     text = result.response,
                     shouldSpeak = result.shouldSpeak
                 )
+            } else {
+                Timber.w("新指令系统处理失败，回退到旧系统")
             }
         } catch (e: Exception) {
-            Timber.e(e, "新指令系统处理失败，回退到旧系统")
+            Timber.e(e, "新指令系统处理异常，回退到旧系统")
         }
         
         // 回退到原有的处理器
+        Timber.d("使用SimpleCommandProcessor处理: ${command::class.simpleName}")
         return legacyProcessor.processCommand(command)
     }
     

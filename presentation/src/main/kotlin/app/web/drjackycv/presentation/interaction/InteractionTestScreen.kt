@@ -565,16 +565,75 @@ fun VoiceCommandTestCard(
                 )
             )
             
-            Button(
-                onClick = { 
-                    if (voiceInput.isNotEmpty()) {
-                        onVoiceInput(voiceInput)
-                        voiceInput = ""
-                    }
-                },
+            // 快捷测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("发送智能语音指令")
+                Button(
+                    onClick = { 
+                        if (voiceInput.isNotEmpty()) {
+                            onVoiceInput(voiceInput)
+                            voiceInput = ""
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("发送智能语音指令")
+                }
+                
+                // 新增：指令系统测试按钮
+                Button(
+                    onClick = { onVoiceInput("测试F/G/H指令系统") },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF6B35) // 橙色突出显示
+                    )
+                ) {
+                    Text("系统测试", fontSize = 10.sp, color = Color.White)
+                }
+            }
+            
+            // 专门测试G系列指令的按钮组
+            Text(
+                "G系列指令测试 (应该被指令系统处理，不转发LLM):",
+                color = Color.Yellow,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = { onVoiceInput("谢谢") },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF4CAF50) // 绿色表示应该被指令系统处理
+                    )
+                ) {
+                    Text("谢谢", fontSize = 9.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("你好") },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF4CAF50)
+                    )
+                ) {
+                    Text("你好", fontSize = 9.sp)
+                }
+                
+                Button(
+                    onClick = { onVoiceInput("再见") },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF4CAF50)
+                    )
+                ) {
+                    Text("再见", fontSize = 9.sp)
+                }
             }
             
             // F系列 - 功能性指令测试

@@ -3,11 +3,13 @@ package app.web.drjackycv.mvvmtemplate.di.module
 import app.web.drjackycv.data.command.DefaultCommandRegistry
 import app.web.drjackycv.data.command.DefaultCommandSystem
 import app.web.drjackycv.data.command.SmartCommandProcessor
+import app.web.drjackycv.data.voice.SimpleCommandProcessor
 import app.web.drjackycv.domain.command.CommandRegistry
 import app.web.drjackycv.domain.command.CommandSystem
 import app.web.drjackycv.domain.voice.CommandProcessor
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -40,14 +42,23 @@ abstract class CommandModule {
     
     /**
      * 绑定智能指令处理器
-     * 这里可以选择使用新的SmartCommandProcessor或者保持原来的SimpleCommandProcessor
-     * 如果要启用新的指令系统，取消下面的注释，并注释掉VoiceModule中的CommandProcessor绑定
+     * 启用新的F/G/H指令系统，支持功能性、交互性和查询性指令
      */
-    /*
     @Binds
     @Singleton
     abstract fun bindCommandProcessor(
         smartCommandProcessor: SmartCommandProcessor
     ): CommandProcessor
-    */
+    
+    companion object {
+        /**
+         * 提供SimpleCommandProcessor作为fallback处理器
+         * SmartCommandProcessor需要它作为依赖
+         */
+        @Provides
+        @Singleton
+        fun provideSimpleCommandProcessor(): SimpleCommandProcessor {
+            return SimpleCommandProcessor()
+        }
+    }
 } 
