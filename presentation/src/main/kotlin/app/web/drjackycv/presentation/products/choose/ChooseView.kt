@@ -29,13 +29,13 @@ fun ChooseRoute(
     themeFAB: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     navigateToProductsList: (ChoosePathType) -> Unit,
-    navigateToVoice: () -> Unit = {}
+    navigateToBle: () -> Unit = {}
 ) {
     ChooseView(
         themeFAB = themeFAB,
         modifier = modifier,
         navigateToProductsList = navigateToProductsList,
-        navigateToVoice = navigateToVoice
+        navigateToBle = navigateToBle
     )
 }
 
@@ -44,7 +44,7 @@ fun ChooseView(
     themeFAB: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     navigateToProductsList: (ChoosePathType) -> Unit,
-    navigateToVoice: () -> Unit = {}
+    navigateToBle: () -> Unit = {}
 ) {
     Scaffold(
         floatingActionButton = themeFAB,
@@ -54,7 +54,7 @@ fun ChooseView(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                val (chooseAnimation, rxButton, coroutineButton, voiceButton) = createRefs()
+                val (chooseAnimation, rxButton, coroutineButton, bleButton) = createRefs()
 
                 ChooseArrowAnimation(
                     modifier = Modifier
@@ -71,7 +71,7 @@ fun ChooseView(
                             start.linkTo(parent.start, margin = 20.dp)
                             end.linkTo(coroutineButton.start, margin = 10.dp)
                             top.linkTo(parent.top)
-                            bottom.linkTo(parent.bottom)
+                            bottom.linkTo(bleButton.top, margin = 10.dp)
                         },
                     onClick = { navigateToProductsList(ChoosePathType.RX) }
                 ) {
@@ -88,7 +88,7 @@ fun ChooseView(
                             start.linkTo(rxButton.end, margin = 10.dp)
                             end.linkTo(parent.end, margin = 20.dp)
                             top.linkTo(parent.top)
-                            bottom.linkTo(parent.bottom)
+                            bottom.linkTo(bleButton.top, margin = 10.dp)
                         },
                     onClick = { navigateToProductsList(ChoosePathType.COROUTINE) }
                 ) {
@@ -100,18 +100,19 @@ fun ChooseView(
                 }
                 Button(
                     modifier = Modifier
-                        .requiredWidth(100.dp)
-                        .constrainAs(voiceButton) {
+                        .requiredWidth(220.dp)
+                        .constrainAs(bleButton) {
                             start.linkTo(parent.start, margin = 20.dp)
                             end.linkTo(parent.end, margin = 20.dp)
-                            top.linkTo(coroutineButton.bottom, margin = 20.dp)
+                            top.linkTo(rxButton.bottom, margin = 10.dp)
+                            bottom.linkTo(parent.bottom)
                         },
-                    onClick = navigateToVoice
+                    onClick = { navigateToBle() }
                 ) {
                     Text(
-                        text = "语音助手",
+                        text = "蓝牙设备管理",
                         modifier = Modifier.padding(4.dp),
-                        style = TextStyle(fontSize = 11.sp)
+                        style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
@@ -155,9 +156,9 @@ enum class ChoosePathType : Serializable {
 @Composable
 private fun ChooseViewPreview() {
     ChooseView(
-        themeFAB = {},
-        modifier = Modifier,
-        navigateToProductsList = { /* Preview不需要实际导航 */ },
-        navigateToVoice = { /* Preview不需要实际导航 */ }
+        themeFAB = {}, 
+        modifier = Modifier, 
+        navigateToProductsList = { _ -> },
+        navigateToBle = {}
     )
 }
