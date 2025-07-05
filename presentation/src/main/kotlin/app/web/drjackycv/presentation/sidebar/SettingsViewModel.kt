@@ -3,6 +3,8 @@ package app.web.drjackycv.presentation.sidebar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
+import app.web.drjackycv.domain.controller.RobotController
+import app.web.drjackycv.domain.controller.RobotConnectionState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,7 +14,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val settingsUseCase: SettingsUseCase
+    private val settingsUseCase: SettingsUseCase,
+    private val robotController: RobotController
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -20,6 +23,7 @@ class SettingsViewModel @Inject constructor(
     
     init {
         observeSettings()
+        observeConnectionState()
     }
     
     private fun observeSettings() {
@@ -32,6 +36,25 @@ class SettingsViewModel @Inject constructor(
                     userName = settingsState.userName,
                     robotVoiceVolume = settingsState.robotVoiceVolume
                 )
+            }
+        }
+    }
+    
+    private fun observeConnectionState() {
+        viewModelScope.launch {
+            robotController.connectionState.collect { state ->
+                val connected = state is RobotConnectionState.Connected
+                val connecting = state is RobotConnectionState.Connecting || state is RobotConnectionState.Scanning
+                val errorMsg = if (state is RobotConnectionState.Error) state.message else null
+
+                _uiState.value = _uiState.value.copy(
+                    isBluetoothConnected = connected,
+                    isBluetoothConnecting = connecting,
+                    errorMessage = errorMsg
+                )
+
+                // Persist to settings so that other view-models can consume
+                settingsUseCase.setBluetoothConnected(connected)
             }
         }
     }
@@ -58,25 +81,20 @@ class SettingsViewModel @Inject constructor(
     }
     
     fun connectBluetooth() {
-        if (_uiState.value.isBluetoothConnected) {
-            // 断开连接
-            setBluetoothConnected(false)
-            _uiState.value = _uiState.value.copy(
-                isBluetoothConnecting = false
-            )
-        } else {
-            // 开始连接
-            _uiState.value = _uiState.value.copy(
-                isBluetoothConnecting = true
-            )
-            
-            viewModelScope.launch {
-                // 模拟连接过程
-                kotlinx.coroutines.delay(2000)
-                setBluetoothConnected(true)
-                _uiState.value = _uiState.value.copy(
-                    isBluetoothConnecting = false
-                )
+        viewModelScope.launch {
+            if (_uiState.value.isBluetoothConnected) {
+                // 已连接 -> 断开
+                robotController.disconnect()
+            } else {
+                // 触发连接流程（自动扫描并连接）
+                _uiState.value = _uiState.value.copy(isBluetoothConnecting = true)
+                val result = robotController.initialize()
+                if (result.isFailure) {
+                    _uiState.value = _uiState.value.copy(
+                        isBluetoothConnecting = false,
+                        errorMessage = result.exceptionOrNull()?.message
+                    )
+                }
             }
         }
     }
@@ -114,7 +132,7 @@ class SettingsViewModel @Inject constructor(
     }
     
     fun clearImportResult() {
-        _uiState.value = _uiState.value.copy(importResult = null)
+        _uiState.value = _uiState.value.copy(importResult = null, errorMessage = null)
     }
 }
 
@@ -129,5 +147,6 @@ data class SettingsUiState(
     val userName: String = "用户",
     val robotVoiceVolume: Int = 50,
     val importResult: String? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null
 ) 

@@ -305,6 +305,16 @@ fun SettingsScreen(
                     Text(if (uiState.isBluetoothConnected) "断开连接" else "连接")
                 }
             }
+
+            // 显示连接错误信息（如果有）
+            uiState.errorMessage?.let { msg ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = msg,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
 
         // 通知设置
