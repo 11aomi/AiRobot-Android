@@ -1,5 +1,10 @@
 package app.web.drjackycv.presentation.sidebar
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.web.drjackycv.presentation.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 
 
 private val Icons.Filled.Description: ImageVector
@@ -164,6 +171,39 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // ======== 蓝牙权限处理 ========
+    val context = LocalContext.current
+    val requiredPermissions = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT
+            )
+        } else {
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        }
+    }
+
+    fun hasBlePermissions(): Boolean = requiredPermissions.all { perm ->
+        ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+    }
+
+    var pendingConnectAction by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { resultMap ->
+        val allGranted = resultMap.values.all { it }
+        if (allGranted && pendingConnectAction) {
+            pendingConnectAction = false
+            viewModel.connectBluetooth()
+        }
+    }
+
+    // ============================
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -243,14 +283,27 @@ fun SettingsScreen(
                     )
                 }
                 Button(
-                    onClick = viewModel::connectBluetooth,
+                    onClick = {
+                        if (uiState.isBluetoothConnected) {
+                            // 直接断开连接
+                            viewModel.connectBluetooth()
+                        } else {
+                            // 连接前检查权限
+                            if (hasBlePermissions()) {
+                                viewModel.connectBluetooth()
+                            } else {
+                                pendingConnectAction = true
+                                permissionLauncher.launch(requiredPermissions)
+                            }
+                        }
+                    },
                     enabled = !uiState.isBluetoothConnecting,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (uiState.isBluetoothConnected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 ) {
                     Text(if (uiState.isBluetoothConnected) "断开连接" else "连接")
-                        }
+                }
             }
         }
 

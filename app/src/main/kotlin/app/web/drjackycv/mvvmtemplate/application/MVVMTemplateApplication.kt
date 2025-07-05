@@ -9,6 +9,7 @@ import androidx.multidex.MultiDex
 import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
+import app.web.drjackycv.domain.controller.RobotController
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
     
     @Inject
     lateinit var apiConfigurationInitializer: ApiConfigurationInitializer
+    
+    @Inject
+    lateinit var robotController: RobotController
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -69,6 +73,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
 
         // 异步初始化非关键组件
         initializeAsync()
+        
+        // 初始化机器人控制器
+        initializeRobotController()
     }
 
     /**
@@ -162,6 +169,39 @@ class MVVMTemplateApplication : MultiDexApplication() {
             apiConfigurationInitializer.initializeApiConfigurations()
             
             Timber.d("异步初始化完成")
+        }
+    }
+    
+    /**
+     * 初始化机器人控制器，自动扫描并连接机器人设备
+     * 
+     * 注意：如果蓝牙权限未授予，初始化会失败。
+     * 用户需要在应用设置中授予权限后，可以在BLE界面手动连接设备。
+     */
+    private fun initializeRobotController() {
+        applicationScope.launch {
+            try {
+                Timber.d("开始初始化机器人控制器...")
+                
+                // 延迟一段时间再初始化，给应用启动留出时间
+                kotlinx.coroutines.delay(2000)
+                
+                val result = robotController.initialize()
+                if (result.isSuccess) {
+                    Timber.d("✅ 机器人控制器初始化成功")
+                } else {
+                    val error = result.exceptionOrNull()
+                    Timber.w("⚠️ 机器人控制器初始化失败: ${error?.message}")
+                    
+                    // 如果是权限问题，给出友好提示
+                    if (error?.message?.contains("权限") == true) {
+                        Timber.i("💡 提示：请在应用设置中授予蓝牙权限，然后在BLE界面手动连接机器人设备")
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "❌ 机器人控制器初始化异常: ${e.message}")
+                Timber.i("💡 应用启动不受影响，用户可稍后手动连接机器人设备")
+            }
         }
     }
 

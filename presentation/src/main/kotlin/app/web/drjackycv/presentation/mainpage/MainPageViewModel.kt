@@ -260,8 +260,9 @@ class MainPageViewModel @Inject constructor (
                 sendChatMessage("你好！点击了屏幕", false)
             }
             else -> {
-                viewModelBridge.triggerHandsUp()
-                robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
+                // todo : 处理其他触摸点
+//                viewModelBridge.triggerHandsUp()
+//                robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("handsup"))
                 // 直接触发Rive动画
                 triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
             }
@@ -739,35 +740,197 @@ class MainPageViewModel @Inject constructor (
                 
                 // 根据指令类型触发相应动画
                 when {
-                    command.contains("你好") || command.contains("问候") -> {
+                    command.lowercase().contains("f") -> {
                         triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
-                        delay(1000)
-                        triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.NORMAL)
                     }
-                    command.contains("再见") || command.contains("告别") -> {
+                    command.lowercase().contains("g") -> {
                         triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
                     }
-                    command.contains("拍照") || command.contains("相机") -> {
-                        triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
-                    }
-                    command.contains("时间") || command.contains("天气") || command.contains("电量") -> {
-                        triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.NORMAL)
-                        delay(1000)
-                        triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
-                    }
-                    command.contains("音量") || command.contains("WiFi") || command.contains("蓝牙") -> {
-                        triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
+                    command.lowercase().contains("h") -> {
+                        triggerAnimation(RiveAnimationType.Blink, AnimationPriority.HIGH)
                     }
                     else -> {
-                        triggerAnimation(RiveAnimationType.Blink, AnimationPriority.NORMAL)
+                        triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
                     }
                 }
                 
-                Log.d("MainPageViewModel", "语音指令测试完成: $command")
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "语音指令系统测试失败", e)
+                sendChatMessage("语音指令系统测试失败: ${e.message}", false)
+            }
+        }
+    }
+    
+    // ============ 新增：小车控制集成测试方法 ============
+    
+    /**
+     * 测试小车控制集成功能
+     * 全面测试joystick和语音控制小车功能
+     */
+    fun testRobotControlIntegration() {
+        Log.d("MainPageViewModel", "开始小车控制集成测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "小车控制集成测试"
+                    )
+                )
+                
+                // 调用ChatViewModel的完整测试
+                val chatViewModel = viewModelBridge.getChatViewModel()
+                chatViewModel.testRobotControlIntegration()
+                
+                // 触发测试动画
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
+                
+                Log.d("MainPageViewModel", "小车控制集成测试已启动")
                 
             } catch (e: Exception) {
-                Log.e("MainPageViewModel", "语音指令测试失败", e)
-                sendChatMessage("指令测试失败: ${e.message}", false)
+                Log.e("MainPageViewModel", "小车控制集成测试启动失败", e)
+                sendChatMessage("测试启动失败: ${e.message}", false)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
+            }
+        }
+    }
+    
+    /**
+     * 快速测试小车基本功能
+     */
+    fun quickTestRobotControl() {
+        Log.d("MainPageViewModel", "开始快速小车测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "快速小车测试"
+                    )
+                )
+                
+                // 调用ChatViewModel的快速测试
+                val chatViewModel = viewModelBridge.getChatViewModel()
+                chatViewModel.quickTestRobotControl()
+                
+                Log.d("MainPageViewModel", "快速小车测试已启动")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "快速小车测试启动失败", e)
+                sendChatMessage("快速测试启动失败: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 测试摇杆控制功能
+     */
+    fun testJoystickControl() {
+        Log.d("MainPageViewModel", "开始摇杆控制测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "摇杆控制测试"
+                    )
+                )
+                
+                sendChatMessage("开始摇杆控制测试", false)
+                
+                // 模拟摇杆操作序列
+                val joystickTests = listOf(
+                    "前进" to Pair(0f, 1f),
+                    "停止" to Pair(0f, 0f),
+                    "后退" to Pair(0f, -1f),
+                    "停止" to Pair(0f, 0f),
+                    "左转" to Pair(-1f, 0f),
+                    "停止" to Pair(0f, 0f),
+                    "右转" to Pair(1f, 0f),
+                    "停止" to Pair(0f, 0f)
+                )
+                
+                for ((testName, position) in joystickTests) {
+                    Log.d("MainPageViewModel", "执行摇杆测试: $testName (${position.first}, ${position.second})")
+                    
+                    // 通过ViewModelBridge控制摇杆
+                    controlChassisMovement(position.first, position.second)
+                    
+                    sendChatMessage("摇杆测试: $testName", false)
+                    
+                    // 等待2秒
+                    delay(2000)
+                }
+                
+                sendChatMessage("✅ 摇杆控制测试完成", false)
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
+                
+                Log.d("MainPageViewModel", "摇杆控制测试完成")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "摇杆控制测试失败", e)
+                sendChatMessage("摇杆控制测试失败: ${e.message}", false)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
+            }
+        }
+    }
+    
+    /**
+     * 测试语音控制功能
+     */
+    fun testVoiceControl() {
+        Log.d("MainPageViewModel", "开始语音控制测试")
+        
+        viewModelScope.launch {
+            try {
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.VOICE,
+                        description = "语音控制测试"
+                    )
+                )
+                
+                sendChatMessage("开始语音控制测试", false)
+                
+                // 测试语音命令
+                val voiceCommands = listOf(
+                    "前进",
+                    "停止",
+                    "后退", 
+                    "停止",
+                    "左转",
+                    "停止",
+                    "右转",
+                    "停止",
+                    "开灯",
+                    "关灯"
+                )
+                
+                for (command in voiceCommands) {
+                    Log.d("MainPageViewModel", "执行语音测试命令: $command")
+                    
+                    // 通过语音交互处理
+                    handleVoiceInteraction(command)
+                    
+                    // 等待3秒
+                    delay(3000)
+                }
+                
+                sendChatMessage("✅ 语音控制测试完成", false)
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
+                
+                Log.d("MainPageViewModel", "语音控制测试完成")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "语音控制测试失败", e)
+                sendChatMessage("语音控制测试失败: ${e.message}", false)
                 triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
             }
         }

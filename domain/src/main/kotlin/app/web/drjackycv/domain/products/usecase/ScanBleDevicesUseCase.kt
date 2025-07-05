@@ -7,8 +7,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class ScanBleDevicesUseCase @Inject constructor(
-    private val repository: BleRepository
-) {
+class ScanBleDevicesUseCase @Inject constructor( private val repository: BleRepository ) {
     operator fun invoke(): Flow<List<BleDevice>> = repository.scanDevices()
 } 

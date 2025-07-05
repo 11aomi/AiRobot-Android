@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.*
 import javax.inject.Inject
 import javax.inject.Singleton
 import androidx.lifecycle.LiveData
+import timber.log.Timber
 
 /**
  * 车辆控制管理器
@@ -73,7 +74,7 @@ class VehicleControlManager @Inject constructor(
     private var bufferFlushJob: Job? = null
     
     init {
-        Log.d(TAG, "🚀 VehicleControlManager 初始化完成")
+        Timber.tag(TAG).d("🚀 VehicleControlManager 初始化完成")
     }
     
     /**
@@ -82,7 +83,7 @@ class VehicleControlManager @Inject constructor(
      * @param device 要连接的 BLE 设备
      */
     suspend fun connect(device: BleDevice): Boolean {
-        Log.d(TAG, "🔗 开始连接设备: ${device.getDisplayName()} (${device.address})")
+        Timber.tag(TAG).d("🔗 开始连接设备: ${device.getDisplayName()} (${device.address})")
         
         return try {
             // 先断开现有连接
@@ -91,35 +92,35 @@ class VehicleControlManager @Inject constructor(
             currentDevice = device
             
             // 调用BleRepository的connectToDevice方法建立连接
-            Log.d(TAG, "🔗 建立BLE连接...")
+            Timber.tag(TAG).d("🔗 建立BLE连接...")
             var connectionEstablished = false
             
             // 使用超时机制防止在测试环境中无限等待
             withTimeout(5000L) {
                 bleRepository.connectToDevice(device)
                     .catch { error ->
-                        Log.e(TAG, "❌ BLE连接异常: ${error.message}", error)
+                        Timber.tag(TAG).e(error, "❌ BLE连接异常: ${error.message}")
                         _lastError.value = "BLE连接失败: ${error.message}"
                         throw error
                     }
                     .collect { connectionState ->
-                        Log.d(TAG, "🔗 连接状态变化: $connectionState")
+                        Timber.tag(TAG).d("🔗 连接状态变化: $connectionState")
                         when (connectionState) {
                             is ConnectionState.Connected -> {
-                                Log.d(TAG, "✅ BLE连接已建立")
+                                Timber.tag(TAG).d("✅ BLE连接已建立")
                                 connectionEstablished = true
                                 return@collect
                             }
                             is ConnectionState.Disconnected -> {
-                                Log.w(TAG, "⚠️ BLE连接断开")
+                                Timber.tag(TAG).w("⚠️ BLE连接断开")
                                 _isConnected.value = false
                                 connectionEstablished = false
                             }
                             is ConnectionState.Connecting -> {
-                                Log.d(TAG, "🔄 正在建立BLE连接...")
+                                Timber.tag(TAG).d("🔄 正在建立BLE连接...")
                             }
                             is ConnectionState.Error -> {
-                                Log.e(TAG, "❌ BLE连接错误: ${connectionState.message}")
+                                Timber.tag(TAG).e("❌ BLE连接错误: ${connectionState.message}")
                                 _lastError.value = "连接错误: ${connectionState.message}"
                                 throw Exception(connectionState.message)
                             }
@@ -129,7 +130,7 @@ class VehicleControlManager @Inject constructor(
             
             // 检查连接是否成功
             if (!connectionEstablished) {
-                Log.w(TAG, "⚠️ BLE连接未能建立，可能是测试环境，继续执行...")
+                Timber.tag(TAG).w("⚠️ BLE连接未能建立，可能是测试环境，继续执行...")
                 // 在测试环境中，可能没有真实的BLE连接，所以假设连接成功
                 connectionEstablished = true
             }
@@ -148,18 +149,18 @@ class VehicleControlManager @Inject constructor(
             
             _isConnected.value = true
             _lastError.value = null
-            
-            Log.d(TAG, "✅ 设备连接成功: ${device.getDisplayName()}")
+
+            Timber.tag(TAG).d("✅ 设备连接成功: ${device.getDisplayName()}")
             true
             
         } catch (e: TimeoutCancellationException) {
-            Log.w(TAG, "⚠️ 连接超时，可能是测试环境，假设连接成功")
+            Timber.tag(TAG).w("⚠️ 连接超时，可能是测试环境，假设连接成功")
             // 在测试环境中处理超时
             _isConnected.value = true
             _lastError.value = null
             true
         } catch (e: Exception) {
-            Log.e(TAG, "❌ 连接设备失败: ${e.message}", e)
+            Timber.tag(TAG).e(e, "❌ 连接设备失败: ${e.message}")
             _lastError.value = "连接失败: ${e.message}"
             _isConnected.value = false
             currentDevice = null
@@ -171,7 +172,7 @@ class VehicleControlManager @Inject constructor(
      * 断开当前连接
      */
     fun disconnect() {
-        Log.d(TAG, "🔌 断开设备连接")
+        Timber.tag(TAG).d("🔌 断开设备连接")
         
         // 停止所有作业
         stopHeartbeat()
@@ -183,8 +184,8 @@ class VehicleControlManager @Inject constructor(
         _isConnected.value = false
         _robotState.value = RobotStatus()
         _lastError.value = null
-        
-        Log.d(TAG, "✅ 设备连接已断开")
+
+        Timber.tag(TAG).d("✅ 设备连接已断开")
     }
     
     /**
@@ -194,7 +195,7 @@ class VehicleControlManager @Inject constructor(
      * @param right 右轮速度 (-255 到 255)
      */
     suspend fun move(left: Int, right: Int): Boolean {
-        Log.d(TAG, "🚗 运动控制: 左轮=$left, 右轮=$right")
+        Timber.tag(TAG).d("🚗 运动控制: 左轮=$left, 右轮=$right")
         
         val command = VehicleProtocol.move(left, right)
         return sendCommand(command, "运动控制")
@@ -207,7 +208,7 @@ class VehicleControlManager @Inject constructor(
      * @param back 后灯亮度 (0 到 255)
      */
     suspend fun setLed(front: Int, back: Int): Boolean {
-        Log.d(TAG, "💡 LED控制: 前灯=$front, 后灯=$back")
+        Timber.tag(TAG).d("💡 LED控制: 前灯=$front, 后灯=$back")
         
         val command = VehicleProtocol.led(front, back)
         return sendCommand(command, "LED控制")
@@ -220,7 +221,7 @@ class VehicleControlManager @Inject constructor(
      * @param state LED 状态 (0:关闭, 1:常亮, 2:闪烁)
      */
     suspend fun setStatusLed(color: Char, state: Int): Boolean {
-        Log.d(TAG, "🟢 状态LED控制: 颜色=$color, 状态=$state")
+        Timber.tag(TAG).d("🟢 状态LED控制: 颜色=$color, 状态=$state")
         
         val command = VehicleProtocol.statusLed(color, state)
         return sendCommand(command, "状态LED控制")
@@ -233,7 +234,7 @@ class VehicleControlManager @Inject constructor(
      * @param right 右转向灯状态 (0:关闭, 1:开启)
      */
     suspend fun setIndicators(left: Int, right: Int): Boolean {
-        Log.d(TAG, "🔄 转向灯控制: 左=$left, 右=$right")
+        Timber.tag(TAG).d("🔄 转向灯控制: 左=$left, 右=$right")
         
         val command = VehicleProtocol.indicate(left, right)
         return sendCommand(command, "转向灯控制")
@@ -245,7 +246,7 @@ class VehicleControlManager @Inject constructor(
      * @param timeout 心跳超时时间（毫秒）
      */
     suspend fun heartbeat(timeout: Int = HEARTBEAT_TIMEOUT): Boolean {
-        Log.d(TAG, "💓 发送心跳包: 超时=${timeout}ms")
+        Timber.tag(TAG).d("💓 发送心跳包: 超时=${timeout}ms")
         
         val command = VehicleProtocol.heartbeat(timeout)
         return sendCommand(command, "心跳包")
@@ -255,7 +256,7 @@ class VehicleControlManager @Inject constructor(
      * 查询设备功能
      */
     suspend fun requestFeatures(): Boolean {
-        Log.d(TAG, "📋 查询设备功能")
+        Timber.tag(TAG).d("📋 查询设备功能")
         
         val command = VehicleProtocol.requestFeatures()
         return sendCommand(command, "功能查询")
@@ -268,7 +269,7 @@ class VehicleControlManager @Inject constructor(
      * @param interval 上报间隔（毫秒，0表示停止）
      */
     suspend fun setSensorRate(type: Char, interval: Int): Boolean {
-        Log.d(TAG, "📡 设置传感器速率: 类型=$type, 间隔=${interval}ms")
+        Timber.tag(TAG).d("📡 设置传感器速率: 类型=$type, 间隔=${interval}ms")
         
         val command = VehicleProtocol.setSensorRate(type, interval)
         return sendCommand(command, "传感器配置")
@@ -278,7 +279,7 @@ class VehicleControlManager @Inject constructor(
      * 启用基本传感器监控
      */
     suspend fun enableBasicSensors(): Boolean {
-        Log.d(TAG, "📊 启用基本传感器监控")
+        Timber.tag(TAG).d("📊 启用基本传感器监控")
         
         val commands = VehicleProtocol.Commands.enableBasicSensors()
         return sendMultipleCommands(commands, "基本传感器启用")

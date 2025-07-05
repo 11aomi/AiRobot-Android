@@ -384,17 +384,17 @@ class BleRepositoryImpl @Inject constructor(
                     
                     private fun completeConnection(device: BleDevice) {
                         if (connectionCompleted) return
-                            
-                            Log.d(TAG, "连接成功！")
-                            
-                            // 连接成功后停止扫描
-                            Log.d(TAG, "连接成功，停止蓝牙扫描以节省资源")
-                            stopCurrentScan()
-                            
-                            // 标记连接完成并发送成功状态
-                            connectionCompleted = true
-                            if (continuation.isActive) {
-                                continuation.resume(ConnectionState.Connected)
+
+                        Log.d(TAG, "连接成功！")
+
+                        // 连接成功后停止扫描
+                        Log.d(TAG, "连接成功，停止蓝牙扫描以节省资源")
+                        stopCurrentScan()
+
+                        // 标记连接完成并发送成功状态
+                        connectionCompleted = true
+                        if (continuation.isActive) {
+                            continuation.resume(ConnectionState.Connected)
                         }
                     }
                 }

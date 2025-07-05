@@ -41,6 +41,7 @@ sealed class VoiceCommand {
     data class SimpleQuery(val text: String) : VoiceCommand()
     data class TimeQuery(val text: String) : VoiceCommand()
     data class WeatherQuery(val text: String) : VoiceCommand()
+    data class VehicleControl(val text: String) : VoiceCommand()
     data class Unknown(val text: String) : VoiceCommand()
 }
 
