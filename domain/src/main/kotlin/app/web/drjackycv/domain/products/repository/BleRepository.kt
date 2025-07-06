@@ -32,4 +32,9 @@ interface BleRepository {
      * @return 返回接收到的数据流
      */
     fun receiveData(device: BleDevice): Flow<ByteArray>
+
+    /**
+     * 断开所有已连接的蓝牙设备（或当前设备）
+     */
+    suspend fun disconnectAll()
 } 

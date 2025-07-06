@@ -16,6 +16,7 @@ import app.web.drjackycv.domain.products.usecase.ConnectBleDeviceUseCase
 import app.web.drjackycv.domain.products.usecase.ReceiveBleDataUseCase
 import app.web.drjackycv.domain.products.usecase.ScanBleDevicesUseCase
 import app.web.drjackycv.domain.products.usecase.SendBleDataUseCase
+import app.web.drjackycv.domain.products.usecase.DisconnectBleDevicesUseCase
 import app.web.drjackycv.domain.base.ConnectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,8 @@ class RobotControllerImpl @Inject constructor(
     private val connectBleDeviceUseCase: ConnectBleDeviceUseCase,
     private val sendBleDataUseCase: SendBleDataUseCase,
     private val receiveBleDataUseCase: ReceiveBleDataUseCase,
-    private val scanBleDevicesUseCase: ScanBleDevicesUseCase
+    private val scanBleDevicesUseCase: ScanBleDevicesUseCase,
+    private val disconnectBleDevicesUseCase: DisconnectBleDevicesUseCase
 ) : RobotController {
     
     companion object {
@@ -351,6 +353,13 @@ class RobotControllerImpl @Inject constructor(
         
         // 停止扫描
         stopScanning()
+        
+        // 断开底层GATT连接
+        try {
+            disconnectBleDevicesUseCase()
+        } catch (e: Exception) {
+            Log.e(TAG, "断开底层设备异常: ${e.message}")
+        }
         
         currentDevice = null
         stopReceivingData()

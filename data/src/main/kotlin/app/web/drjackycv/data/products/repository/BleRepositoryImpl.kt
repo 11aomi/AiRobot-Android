@@ -1039,4 +1039,9 @@ class BleRepositoryImpl @Inject constructor(
             callback(false)
         }
     }
+
+    override suspend fun disconnectAll() {
+        // 可以直接调用现有的同步方法
+        disconnectAllDevices()
+    }
 } 
