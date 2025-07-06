@@ -34,6 +34,9 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.ui.tooling.preview.Preview
+import app.web.drjackycv.domain.voice.VoiceState
+import app.web.drjackycv.domain.voice.VoiceError
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -477,5 +480,264 @@ private fun DialogItemView(
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             modifier = Modifier.padding(4.dp)
         )
+    }
+}
+
+// ===== Preview =====
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceAssistantScreenPreview() {
+    MaterialTheme {
+        VoiceAssistantScreenContent(
+            uiState = VoiceAssistantUiState(
+                isInitialized = true,
+                hasRecordPermission = true,
+                isListening = true,
+                isWakeWordDetected = false,
+                isProcessing = false,
+                isSpeaking = false,
+                statusMessage = "正在监听...",
+                dialogHistory = listOf(
+                    DialogItem(
+                        text = "你好，小宝",
+                        isUser = true,
+                        timestamp = System.currentTimeMillis() - 60000
+                    ),
+                    DialogItem(
+                        text = "你好！我是通宝，有什么可以帮助您的吗？",
+                        isUser = false,
+                        timestamp = System.currentTimeMillis() - 50000
+                    ),
+                    DialogItem(
+                        text = "现在几点了？",
+                        isUser = true,
+                        timestamp = System.currentTimeMillis() - 30000
+                    ),
+                    DialogItem(
+                        text = "现在是下午3点15分",
+                        isUser = false,
+                        timestamp = System.currentTimeMillis() - 20000
+                    )
+                ),
+                errorMessage = ""
+            ),
+            onBackClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceAssistantScreenWakeWordDetectedPreview() {
+    MaterialTheme {
+        VoiceAssistantScreenContent(
+            uiState = VoiceAssistantUiState(
+                isInitialized = true,
+                hasRecordPermission = true,
+                isListening = true,
+                isWakeWordDetected = true,
+                isProcessing = false,
+                isSpeaking = false,
+                statusMessage = "已唤醒，请说出您的指令",
+                dialogHistory = listOf(
+                    DialogItem(
+                        text = "小宝",
+                        isUser = true,
+                        timestamp = System.currentTimeMillis() - 5000
+                    ),
+                    DialogItem(
+                        text = "我在，请说",
+                        isUser = false,
+                        timestamp = System.currentTimeMillis() - 3000
+                    )
+                ),
+                errorMessage = ""
+            ),
+            onBackClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceAssistantScreenProcessingPreview() {
+    MaterialTheme {
+        VoiceAssistantScreenContent(
+            uiState = VoiceAssistantUiState(
+                isInitialized = true,
+                hasRecordPermission = true,
+                isListening = false,
+                isWakeWordDetected = true,
+                isProcessing = true,
+                isSpeaking = false,
+                statusMessage = "正在处理您的指令...",
+                dialogHistory = listOf(
+                    DialogItem(
+                        text = "帮我开灯",
+                        isUser = true,
+                        timestamp = System.currentTimeMillis() - 2000
+                    )
+                ),
+                errorMessage = ""
+            ),
+            onBackClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceAssistantScreenErrorPreview() {
+    MaterialTheme {
+        VoiceAssistantScreenContent(
+            uiState = VoiceAssistantUiState(
+                isInitialized = false,
+                hasRecordPermission = false,
+                isListening = false,
+                isWakeWordDetected = false,
+                isProcessing = false,
+                isSpeaking = false,
+                statusMessage = "需要麦克风权限",
+                dialogHistory = emptyList(),
+                errorMessage = "缺少录音权限，请在设置中开启麦克风权限"
+            ),
+            onBackClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceAssistantScreenEmptyPreview() {
+    MaterialTheme {
+        VoiceAssistantScreenContent(
+            uiState = VoiceAssistantUiState(
+                isInitialized = true,
+                hasRecordPermission = true,
+                isListening = false,
+                isWakeWordDetected = false,
+                isProcessing = false,
+                isSpeaking = false,
+                statusMessage = "点击按钮开始语音对话",
+                dialogHistory = emptyList(),
+                errorMessage = ""
+            ),
+            onBackClick = {}
+        )
+    }
+}
+
+// 提取内容组件以便预览
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceAssistantScreenContent(
+    uiState: VoiceAssistantUiState,
+    onBackClick: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("语音助手") },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "返回"
+                        )
+                    }
+                },
+                actions = {
+                    if (uiState.dialogHistory.isNotEmpty()) {
+                        IconButton(onClick = { }) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "清空对话历史"
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // 系统状态卡片
+            SystemStatusCard(uiState = uiState)
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 主要状态显示区域
+            MainStatusArea(uiState = uiState)
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 对话历史区域
+            DialogHistoryArea(
+                dialogHistory = uiState.dialogHistory,
+                listState = listState,
+                modifier = Modifier.weight(1f)
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 控制按钮
+            VoiceControlButton(
+                uiState = uiState,
+                onStartListening = { },
+                onStopListening = { }
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // 测试按钮（开发阶段使用）
+            if (uiState.isInitialized) {
+                TestButtonsPreview()
+            }
+            
+            // 错误显示
+            if (uiState.errorMessage.isNotEmpty()) {
+                ErrorMessage(
+                    message = uiState.errorMessage,
+                    onDismiss = { }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TestButtonsPreview() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "测试命令",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = { }) {
+                Text("时间")
+            }
+            
+            OutlinedButton(onClick = { }) {
+                Text("天气")
+            }
+            
+            OutlinedButton(onClick = { }) {
+                Text("问候")
+            }
+        }
     }
 }
