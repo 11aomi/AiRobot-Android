@@ -86,9 +86,9 @@ class SettingsViewModel @Inject constructor(
                 // 已连接 -> 断开
                 robotController.disconnect()
             } else {
-                // 触发连接流程（自动扫描并连接）
+                // 触发扫描并连接流程
                 _uiState.value = _uiState.value.copy(isBluetoothConnecting = true)
-                val result = robotController.initialize()
+                val result = robotController.scanAndConnectToOpenBot()
                 if (result.isFailure) {
                     _uiState.value = _uiState.value.copy(
                         isBluetoothConnecting = false,

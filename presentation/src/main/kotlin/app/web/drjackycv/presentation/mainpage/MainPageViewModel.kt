@@ -20,6 +20,8 @@ import app.web.drjackycv.presentation.animation.AnimationQueueItem
 import app.web.drjackycv.presentation.animation.AnimationPriority
 import app.web.drjackycv.presentation.animation.RiveAnimationType
 import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
+import app.web.drjackycv.domain.controller.RobotController
+import app.web.drjackycv.domain.controller.RobotConnectionState
 import app.web.drjackycv.presentation.chat.ChatViewModel
 
 // 全局交互类型
@@ -78,7 +80,8 @@ data class InteractionEvent(
 class MainPageViewModel @Inject constructor (
     private val robotCoordinator: RobotCoordinator,
     private val viewModelBridge: ViewModelBridge,
-    private val settingsUseCase: SettingsUseCase
+    private val settingsUseCase: SettingsUseCase,
+    private val robotController: RobotController
 ) : ViewModel() {
     
     private val _mainPageState = MutableStateFlow(MainPageState())
@@ -144,34 +147,35 @@ class MainPageViewModel @Inject constructor (
             }
         }
         
-        // 监听蓝牙连接状态变化
+        // 监听 RobotController 连接状态
         viewModelScope.launch {
-            settingsUseCase.isBluetoothConnected().collect { bluetoothConnected ->
-                
-                val newConnectionStatus = mapBluetoothToConnectionStatus(
-                    bluetoothConnected, 
-                    _mainPageState.value.robotState.connectionStatus
-                )
-                
-                // 更新协调器的连接状态
-                robotCoordinator.updateConnectionStatus(newConnectionStatus)
-                
-                // 记录连接状态变化事件
+            robotController.connectionState.collect { state ->
+                val newStatus = when (state) {
+                    is RobotConnectionState.Connected -> ConnectionStatus.CONNECTED
+                    is RobotConnectionState.Connecting, is RobotConnectionState.Scanning -> ConnectionStatus.CONNECTING
+                    is RobotConnectionState.Disconnected -> ConnectionStatus.DISCONNECTED
+                    is RobotConnectionState.Error -> ConnectionStatus.ERROR
+                }
+
+                robotCoordinator.updateConnectionStatus(newStatus)
+
+                // 记录交互事件
                 recordInteraction(
                     InteractionEvent(
                         type = InteractionType.SYSTEM,
-                        description = "蓝牙状态变化: ${if (bluetoothConnected) "已连接" else "断开连接"}",
-                        triggerSource = "settings"
+                        description = "蓝牙状态变化: $newStatus",
+                        triggerSource = "controller"
                     )
                 )
 
-                // 如果蓝牙连接成功，发送欢迎消息
-                Log.d("MainPageViewModel", "蓝牙状态变化: $bluetoothConnected ,  main page state: ${_mainPageState.value.robotState.connectionStatus}, connection status: ${ConnectionStatus.CONNECTED}" )
-                if (bluetoothConnected && _mainPageState.value.robotState.connectionStatus != ConnectionStatus.CONNECTING) {
-                    Log.d("MainPageViewModel", ">>><<<>>><<<>>><<< 蓝牙连接成功，发送欢迎消息")
+                // 在成功连接时发送欢迎消息
+                if (newStatus == ConnectionStatus.CONNECTED) {
                     sendChatMessage("蓝牙连接成功，机器人已就绪！", false)
                     triggerAnimation(RiveAnimationType.Satisfied)
                 }
+
+                // 同步持久化设置
+                settingsUseCase.setBluetoothConnected(newStatus == ConnectionStatus.CONNECTED)
             }
         }
     }
@@ -527,31 +531,20 @@ class MainPageViewModel @Inject constructor (
      */
     fun connectBluetooth() {
         viewModelScope.launch {
-            // 设置连接中状态
             robotCoordinator.updateConnectionStatus(ConnectionStatus.CONNECTING)
-            
+
             recordInteraction(
                 InteractionEvent(
                     type = InteractionType.SYSTEM,
                     description = "开始连接蓝牙设备"
                 )
             )
-            
-            try {
-                sendChatMessage("正在连接蓝牙设备...", false)
-                
-                // 模拟连接过程
-                delay(2000)
 
-                // 通过设置用例连接蓝牙
-                settingsUseCase.setBluetoothConnected(true)
-
-                Log.d("MainPageViewModel", "蓝牙连接成功")
-                
-            } catch (e: Exception) {
-                Log.e("MainPageViewModel", "蓝牙连接失败", e)
+            val result = robotController.scanAndConnectToOpenBot()
+            if (result.isFailure) {
+                val msg = result.exceptionOrNull()?.message ?: "连接失败"
                 robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
-                sendChatMessage("蓝牙连接失败：${e.message}", false)
+                sendChatMessage("蓝牙连接失败：$msg", false)
             }
         }
     }
@@ -562,16 +555,15 @@ class MainPageViewModel @Inject constructor (
     fun disconnectBluetooth() {
         viewModelScope.launch {
             try {
-                settingsUseCase.setBluetoothConnected(false)
+                robotController.disconnect()
                 sendChatMessage("蓝牙连接已断开", false)
-                
+
                 recordInteraction(
                     InteractionEvent(
                         type = InteractionType.SYSTEM,
                         description = "蓝牙连接已断开"
                     )
                 )
-                
             } catch (e: Exception) {
                 Log.e("MainPageViewModel", "断开蓝牙失败", e)
                 robotCoordinator.updateConnectionStatus(ConnectionStatus.ERROR)
