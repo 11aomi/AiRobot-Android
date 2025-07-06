@@ -94,6 +94,7 @@ class SmartCommandProcessor @Inject constructor(
             is VoiceCommand.SimpleQuery -> this.text
             is VoiceCommand.TimeQuery -> this.text
             is VoiceCommand.WeatherQuery -> this.text
+            is VoiceCommand.VehicleControl -> this.text
             is VoiceCommand.Unknown -> this.text
         }
     }

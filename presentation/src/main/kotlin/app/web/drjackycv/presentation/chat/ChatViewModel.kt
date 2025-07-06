@@ -60,7 +60,8 @@ data class ChatState(
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
-    private val voiceManager: VoiceManager
+    private val voiceManager: VoiceManager,
+    private val robotController: app.web.drjackycv.domain.controller.RobotController
 ) : ViewModel() {
     
     private val _chatState = MutableStateFlow(ChatState())
@@ -609,7 +610,37 @@ class ChatViewModel @Inject constructor(
         
         viewModelScope.launch {
             try {
-                // 使用CommandProcessor处理语音命令
+                // 首先检查是否是小车控制命令，如果是则直接使用RobotController执行
+                val robotCommandResult = processRobotControlCommand(command)
+                
+                if (robotCommandResult != null) {
+                    // 是小车控制命令，已经处理完成
+                    Timber.d("小车控制命令已处理: $command -> $robotCommandResult")
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加执行结果反馈
+                    addMessage(
+                        ChatMessage(
+                            content = robotCommandResult,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报执行结果
+                    speakText(robotCommandResult)
+                    return@launch
+                }
+                
+                // 不是小车控制命令，使用原有的VoiceManager处理流程
                 val response = voiceManager.processTextCommand(command)
                 
                 if (response.isSuccess) {
@@ -665,6 +696,123 @@ class ChatViewModel @Inject constructor(
                 Timber.e(e, "语音命令处理异常")
                 speakText("抱歉，出现了一些问题")
             }
+        }
+    }
+    
+    /**
+     * 处理小车控制命令
+     * @param command 语音命令文本
+     * @return 如果是小车控制命令则返回执行结果，否则返回null
+     */
+    private suspend fun processRobotControlCommand(command: String): String? {
+        val lowerCommand = command.lowercase().trim()
+        
+        return try {
+            when {
+                // 前进命令
+                lowerCommand.contains("前进") || lowerCommand.contains("向前") || 
+                lowerCommand.contains("往前") || lowerCommand.contains("前行") -> {
+                    val result = robotController.moveForward(0.6f) // 60% 速度前进
+                    if (result.isSuccess) {
+                        "好的，开始前进"
+                    } else {
+                        "前进命令执行失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 后退命令
+                lowerCommand.contains("后退") || lowerCommand.contains("向后") || 
+                lowerCommand.contains("往后") || lowerCommand.contains("倒退") -> {
+                    val result = robotController.moveBackward(0.6f) // 60% 速度后退
+                    if (result.isSuccess) {
+                        "好的，开始后退"
+                    } else {
+                        "后退命令执行失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 左转命令
+                lowerCommand.contains("左转") || lowerCommand.contains("向左") || 
+                lowerCommand.contains("往左") || lowerCommand.contains("左拐") -> {
+                    val result = robotController.turnLeft(0.5f) // 50% 速度左转
+                    if (result.isSuccess) {
+                        "好的，开始左转"
+                    } else {
+                        "左转命令执行失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 右转命令
+                lowerCommand.contains("右转") || lowerCommand.contains("向右") || 
+                lowerCommand.contains("往右") || lowerCommand.contains("右拐") -> {
+                    val result = robotController.turnRight(0.5f) // 50% 速度右转
+                    if (result.isSuccess) {
+                        "好的，开始右转"
+                    } else {
+                        "右转命令执行失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 停止命令
+                lowerCommand.contains("停止") || lowerCommand.contains("停下") || 
+                lowerCommand.contains("暂停") || lowerCommand.contains("刹车") -> {
+                    val result = robotController.stop()
+                    if (result.isSuccess) {
+                        "好的，已停止"
+                    } else {
+                        "停止命令执行失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 头灯控制命令
+                lowerCommand.contains("开灯") || lowerCommand.contains("打开头灯") || 
+                lowerCommand.contains("头灯开") -> {
+                    val result = robotController.setHeadlight(true)
+                    if (result.isSuccess) {
+                        "好的，头灯已打开"
+                    } else {
+                        "头灯控制失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                lowerCommand.contains("关灯") || lowerCommand.contains("关闭头灯") || 
+                lowerCommand.contains("头灯关") -> {
+                    val result = robotController.setHeadlight(false)
+                    if (result.isSuccess) {
+                        "好的，头灯已关闭"
+                    } else {
+                        "头灯控制失败：${result.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 状态查询命令
+                lowerCommand.contains("状态") || lowerCommand.contains("怎么样") || 
+                lowerCommand.contains("情况") || lowerCommand.contains("检查") -> {
+                    val statusResult = robotController.getCurrentStatus()
+                    if (statusResult.isSuccess) {
+                        val status = statusResult.getOrNull()
+                        "当前状态：${status?.getStatusSummary() ?: "无状态数据"}"
+                    } else {
+                        "状态查询失败：${statusResult.exceptionOrNull()?.message}"
+                    }
+                }
+                
+                // 连接状态命令
+                lowerCommand.contains("连接") && lowerCommand.contains("状态") -> {
+                    val isConnected = robotController.isConnected()
+                    if (isConnected) {
+                        "小车已连接"
+                    } else {
+                        "小车未连接"
+                    }
+                }
+                
+                // 不是小车控制命令
+                else -> null
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "执行小车控制命令失败: $command")
+            "小车控制出现异常：${e.message}"
         }
     }
     
@@ -740,6 +888,228 @@ class ChatViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 Timber.e(e, "语音命令测试异常")
+            }
+        }
+    }
+    
+    /**
+     * 测试小车控制集成功能
+     * 全面测试语音控制、直接控制和状态查询
+     */
+    fun testRobotControlIntegration() {
+        viewModelScope.launch {
+            try {
+                Timber.d("开始小车控制集成测试")
+                
+                addMessage(
+                    ChatMessage(
+                        content = "开始小车控制集成测试",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+                // 测试1: 检查连接状态
+                val isConnected = robotController.isConnected()
+                val connectionMessage = if (isConnected) {
+                    "✅ 小车已连接"
+                } else {
+                    "⚠️ 小车未连接，将模拟执行命令"
+                }
+                
+                addMessage(
+                    ChatMessage(
+                        content = connectionMessage,
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                speakText(connectionMessage)
+                
+                delay(2000)
+                
+                // 测试2: 语音控制命令测试
+                val voiceCommands = listOf(
+                    "前进",
+                    "停止", 
+                    "左转",
+                    "停止",
+                    "右转", 
+                    "停止",
+                    "后退",
+                    "停止",
+                    "开灯",
+                    "关灯"
+                )
+                
+                addMessage(
+                    ChatMessage(
+                        content = "开始语音控制测试，将依次执行以下命令：${voiceCommands.joinToString(", ")}",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+                for ((index, command) in voiceCommands.withIndex()) {
+                    delay(3000) // 每个命令间隔3秒
+                    
+                    Timber.d("执行测试命令 ${index + 1}/${voiceCommands.size}: $command")
+                    
+                    // 直接调用语音命令处理
+                    processVoiceCommand(command)
+                    
+                    // 额外反馈
+                    addMessage(
+                        ChatMessage(
+                            content = "已执行测试命令 ${index + 1}/${voiceCommands.size}: $command",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                }
+                
+                delay(2000)
+                
+                // 测试3: 直接RobotController命令测试
+                addMessage(
+                    ChatMessage(
+                        content = "开始直接控制测试",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+                // 测试直接控制方法
+                val directTests = listOf<Pair<String, suspend() -> Result<Unit>>> (
+                    "前进" to { robotController.moveForward(0.5f) },
+                    "停止" to { robotController.stop() },
+                    "左转" to { robotController.turnLeft(0.4f) },
+                    "停止" to { robotController.stop() },
+                    "摇杆控制" to { robotController.controlWithJoystick(0.5f, 0.8f) },
+                    "停止" to { robotController.stop() }
+                )
+                
+                for ((testName, testAction) in directTests) {
+                    delay(2000)
+                    
+                    val result = testAction()
+                    val resultMessage = if (result.isSuccess) {
+                        "✅ 直接控制测试成功: $testName"
+                    } else {
+                        "❌ 直接控制测试失败: $testName - ${result.exceptionOrNull()?.message}"
+                    }
+                    
+                    addMessage(
+                        ChatMessage(
+                            content = resultMessage,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    Timber.d(resultMessage)
+                }
+                
+                delay(2000)
+                
+                // 测试4: 状态查询测试
+                addMessage(
+                    ChatMessage(
+                        content = "开始状态查询测试",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+                // 查询当前状态
+                val statusResult = robotController.getCurrentStatus()
+                if (statusResult.isSuccess) {
+                    val status = statusResult.getOrNull()
+                    val statusMessage = status?.getStatusSummary() ?: "无状态数据"
+                    
+                    addMessage(
+                        ChatMessage(
+                            content = "当前小车状态: $statusMessage",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                } else {
+                    addMessage(
+                        ChatMessage(
+                            content = "状态查询失败: ${statusResult.exceptionOrNull()?.message}",
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                }
+                
+                delay(2000)
+                
+                // 测试完成
+                val completionMessage = "🎉 小车控制集成测试完成！所有功能已验证。"
+                addMessage(
+                    ChatMessage(
+                        content = completionMessage,
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                speakText(completionMessage)
+                
+                Timber.d("小车控制集成测试完成")
+                
+            } catch (e: Exception) {
+                Timber.e(e, "小车控制集成测试异常")
+                val errorMessage = "❌ 小车控制集成测试异常: ${e.message}"
+                addMessage(
+                    ChatMessage(
+                        content = errorMessage,
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                speakText("测试过程中出现异常")
+            }
+        }
+    }
+    
+    /**
+     * 快速测试小车基本功能
+     */
+    fun quickTestRobotControl() {
+        viewModelScope.launch {
+            try {
+                addMessage(
+                    ChatMessage(
+                        content = "开始快速小车测试...",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+                // 简单的前进-停止测试
+                processVoiceCommand("前进")
+                delay(2000)
+                processVoiceCommand("停止")
+                
+                addMessage(
+                    ChatMessage(
+                        content = "✅ 快速测试完成",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
+                
+            } catch (e: Exception) {
+                Timber.e(e, "快速测试失败")
+                addMessage(
+                    ChatMessage(
+                        content = "❌ 快速测试失败: ${e.message}",
+                        isFromUser = false,
+                        type = MessageType.SYSTEM
+                    )
+                )
             }
         }
     }

@@ -43,9 +43,6 @@ fun MyNavHost(
                     ProductsListDestination.createNavigationRoute(it).toString()
                 )
             },
-            navigateToVoice = {
-                navController.navigate("voice_route")
-            }
         )
         productsListGraph(
             navigateToProduct = {
@@ -58,11 +55,5 @@ fun MyNavHost(
             onBackClick = onBackClick
         )
         productGraph(themeFAB = themeFAB, onBackClick = onBackClick)
-        
-        composable("voice_route") {
-            VoiceAssistantScreen(
-                onBackClick = onBackClick
-            )
-        }
     }
 }

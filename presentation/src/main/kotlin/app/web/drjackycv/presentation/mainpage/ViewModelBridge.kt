@@ -188,37 +188,28 @@ class ViewModelBridge @Inject constructor() {
     
     /**
      * 执行语音交互的完整流程
+     * 注意：小车控制命令现在主要由ChatViewModel.processVoiceCommand()直接处理
+     * 这里主要负责协调聊天和动画
      */
     fun executeVoiceInteraction(voiceInput: String) {
-        // 发送到聊天模块处理
+        // 发送到聊天模块处理（ChatViewModel会直接处理小车控制命令）
         sendVoiceMessage(voiceInput)
         
-        // 分析语音命令并执行底盘操作
-        analyzeAndExecuteVoiceCommand(voiceInput)
-        
-        // 只有在非底盘控制命令时才触发语音交互动画
-        val command = voiceInput.lowercase()
-        val isChassisCommand = command.contains("前进") || command.contains("向前") || 
-                              command.contains("后退") || command.contains("向后") ||
-                              command.contains("左转") || command.contains("右转") ||
-                              command.contains("停止")
-        
-        if (!isChassisCommand) {
-            // 只有非底盘控制命令才触发满意表情
-            triggerReaction(ReactionTrigger.VoiceInteraction)
-        }
+        // 根据语音内容触发相应的UI动画（不重复执行小车控制）
+        triggerVoiceInteractionAnimation(voiceInput)
     }
     
     /**
-     * 分析语音命令并执行相应的底盘操作
+     * 根据语音命令触发相应的UI动画
+     * 注意：实际的小车控制由ChatViewModel处理，这里只处理动画
      */
-    private fun analyzeAndExecuteVoiceCommand(voiceInput: String) {
+    private fun triggerVoiceInteractionAnimation(voiceInput: String) {
         val command = voiceInput.lowercase()
         
         when {
+            // 小车控制命令的动画反馈
             command.contains("前进") || command.contains("向前") -> {
-                updateJoystickPosition(0f, 1f)
-                // 向前按钮触发向左看动画
+                // 前进命令触发向左看动画
                 queueAnimation(
                     AnimationQueueItem(
                         animationType = RiveAnimationType.LookLeft,
@@ -227,20 +218,29 @@ class ViewModelBridge @Inject constructor() {
                 )
             }
             command.contains("后退") || command.contains("向后") -> {
-                updateJoystickPosition(0f, -1f)
-//                triggerReaction(ReactionTrigger.ChassisMovement)
+                // 后退命令触发轻微反应动画
+                triggerReaction(ReactionTrigger.ChassisMovement)
             }
             command.contains("左转") -> {
-                updateJoystickPosition(-1f, 0f)
-//                triggerReaction(ReactionTrigger.ChassisMovement)
+                // 左转命令触发向左看动画
+                queueAnimation(
+                    AnimationQueueItem(
+                        animationType = RiveAnimationType.LookLeft,
+                        priority = AnimationPriority.NORMAL
+                    )
+                )
             }
             command.contains("右转") -> {
-                updateJoystickPosition(1f, 0f)
-//                triggerReaction(ReactionTrigger.ChassisMovement)
+                // 右转命令触发向右看动画
+                queueAnimation(
+                    AnimationQueueItem(
+                        animationType = RiveAnimationType.LookRight,
+                        priority = AnimationPriority.NORMAL
+                    )
+                )
             }
             command.contains("停止") -> {
-                resetControl()
-                // 停止按钮触发向右看动画
+                // 停止命令触发向右看动画
                 queueAnimation(
                     AnimationQueueItem(
                         animationType = RiveAnimationType.LookRight,
@@ -249,14 +249,52 @@ class ViewModelBridge @Inject constructor() {
                 )
             }
             command.contains("开灯") || command.contains("头灯") -> {
-                toggleHeadlight()
-//                triggerReaction(ReactionTrigger.Success)
+                // 头灯控制触发成功动画
+                triggerReaction(ReactionTrigger.Success)
             }
             command.contains("你好") || command.contains("hi") -> {
-//                triggerGreeting()
+                triggerGreeting()
             }
             command.contains("再见") || command.contains("拜拜") -> {
                 triggerFarewell()
+            }
+            else -> {
+                // 其他语音交互触发通用语音交互动画
+                triggerReaction(ReactionTrigger.VoiceInteraction)
+            }
+        }
+    }
+    
+    /**
+     * @deprecated 此方法已废弃，小车控制现在由ChatViewModel.processVoiceCommand()直接处理
+     * 保留此方法仅为兼容性，建议使用ChatViewModel的语音控制功能
+     */
+    @Deprecated(
+        message = "小车控制现在由ChatViewModel直接处理，这个方法仅用于兼容性",
+        replaceWith = ReplaceWith("ChatViewModel.processVoiceCommand()"),
+        level = DeprecationLevel.WARNING
+    )
+    private fun analyzeAndExecuteVoiceCommand(voiceInput: String) {
+        val command = voiceInput.lowercase()
+        
+        when {
+            command.contains("前进") || command.contains("向前") -> {
+                updateJoystickPosition(0f, 1f)
+            }
+            command.contains("后退") || command.contains("向后") -> {
+                updateJoystickPosition(0f, -1f)
+            }
+            command.contains("左转") -> {
+                updateJoystickPosition(-1f, 0f)
+            }
+            command.contains("右转") -> {
+                updateJoystickPosition(1f, 0f)
+            }
+            command.contains("停止") -> {
+                resetControl()
+            }
+            command.contains("开灯") || command.contains("头灯") -> {
+                toggleHeadlight()
             }
         }
     }
@@ -297,18 +335,6 @@ class ViewModelBridge @Inject constructor() {
     }
     
     /**
-     * 触发向左看动画
-     */
-    fun triggerHandsUp() {
-        queueAnimation(
-            AnimationQueueItem(
-                animationType = RiveAnimationType.LookLeft,
-                priority = AnimationPriority.NORMAL
-            )
-        )
-    }
-    
-    /**
      * 获取所有状态的组合信息
      */
     fun getCombinedStateInfo(): String {
@@ -340,5 +366,43 @@ class ViewModelBridge @Inject constructor() {
             Log.e("ViewModelBridge", "测试命令处理器失败", e)
             "测试失败: ${e.message}"
         }
+    }
+    
+    // ============ 直接的小车控制方法（用于手动控制和测试） ============
+    
+    /**
+     * 直接控制小车前进
+     * 注意：这是通过摇杆位置间接控制，建议直接使用ChatViewModel的语音控制
+     */
+    fun directMoveForward(speed: Float = 0.6f) {
+        updateJoystickPosition(0f, speed)
+    }
+    
+    /**
+     * 直接控制小车后退
+     */
+    fun directMoveBackward(speed: Float = 0.6f) {
+        updateJoystickPosition(0f, -speed)
+    }
+    
+    /**
+     * 直接控制小车左转
+     */
+    fun directTurnLeft(speed: Float = 0.5f) {
+        updateJoystickPosition(-speed, 0f)
+    }
+    
+    /**
+     * 直接控制小车右转
+     */
+    fun directTurnRight(speed: Float = 0.5f) {
+        updateJoystickPosition(speed, 0f)
+    }
+    
+    /**
+     * 直接停止小车
+     */
+    fun directStop() {
+        resetControl()
     }
 } 

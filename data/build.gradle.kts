@@ -83,6 +83,12 @@ configurations.all {
     }
 }
 
+android {
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+}
+
 dependencies {
     implementation(libs.kotlin)
     implementation(libs.android.core.ktx)

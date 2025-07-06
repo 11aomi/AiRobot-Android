@@ -6,6 +6,7 @@ import app.web.drjackycv.data.command.SmartCommandProcessor
 import app.web.drjackycv.data.voice.SimpleCommandProcessor
 import app.web.drjackycv.domain.command.CommandRegistry
 import app.web.drjackycv.domain.command.CommandSystem
+import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.voice.CommandProcessor
 import dagger.Binds
 import dagger.Module
@@ -57,8 +58,8 @@ abstract class CommandModule {
          */
         @Provides
         @Singleton
-        fun provideSimpleCommandProcessor(): SimpleCommandProcessor {
-            return SimpleCommandProcessor()
+        fun provideSimpleCommandProcessor(robotController: RobotController): SimpleCommandProcessor {
+            return SimpleCommandProcessor(robotController)
         }
     }
 } 
