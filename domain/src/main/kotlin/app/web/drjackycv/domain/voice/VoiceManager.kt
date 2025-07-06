@@ -1,11 +1,15 @@
 package app.web.drjackycv.domain.voice
 
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * 语音识别结果回调
+ * 对话事件
  */
-typealias VoiceRecognitionCallback = (recognizedText: String) -> Unit
+sealed class DialogEvent {
+    data class UserSpeech(val text: String) : DialogEvent()
+    data class AssistantResponse(val text: String) : DialogEvent()
+}
 
 /**
  * 语音管理器 - 核心协调接口
@@ -21,6 +25,11 @@ interface VoiceManager {
      * 是否有录音权限
      */
     val hasRecordPermission: StateFlow<Boolean>
+    
+    /**
+     * 对话事件流
+     */
+    val dialogEvents: SharedFlow<DialogEvent>
     
     /**
      * 初始化所有语音组件
@@ -43,19 +52,19 @@ interface VoiceManager {
     suspend fun processTextCommand(text: String): Result<VoiceResponse>
     
     /**
-     * 直接TTS播报文本（不经过CommandProcessor）
-     */
-    suspend fun speakText(text: String): Result<Unit>
-    
-    /**
      * 设置录音权限状态
      */
     fun setRecordPermission(hasPermission: Boolean)
     
     /**
-     * 设置语音识别结果回调
+     * 设置语音识别回调
      */
-    fun setVoiceRecognitionCallback(callback: VoiceRecognitionCallback?)
+    fun setVoiceRecognitionCallback(callback: (String) -> Unit)
+    
+    /**
+     * 直接播放TTS语音
+     */
+    suspend fun speakText(text: String): Result<Unit>
     
     /**
      * 释放所有资源
