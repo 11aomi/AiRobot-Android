@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,11 +18,21 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
 import app.web.drjackycv.presentation.animation.RiveAnimationController
 import app.web.drjackycv.presentation.chat.ChatDialog
 import app.web.drjackycv.presentation.chassis.ChassisDataView
+import app.web.drjackycv.presentation.voice.VoiceAssistantViewModel
 import kotlinx.coroutines.delay
+import timber.log.Timber
 
 /**
  * 增强版的主页面，整合了所有新功能
@@ -33,10 +46,33 @@ fun EnhancedMainPageScreen(
     riveContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
     mainViewModel: MainPageViewModel = hiltViewModel(),
+    voiceViewModel: VoiceAssistantViewModel = hiltViewModel(),
     animationController: RiveAnimationController? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val activity = context as? androidx.activity.ComponentActivity
+    
+    // 权限请求器
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Timber.d("录音权限请求结果: $isGranted")
+        voiceViewModel.updatePermissionState(isGranted)
+    }
+    
+    // 检查并请求录音权限
+    LaunchedEffect(Unit) {
+        val hasPermission = ContextCompat.checkSelfPermission(
+            context, 
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        
+        Timber.d("当前录音权限状态: $hasPermission")
+        voiceViewModel.updatePermissionState(hasPermission)
+        
+        // 如果没有权限，等待用户主动点击语音按钮时再请求
+        // 这样可以避免页面加载时立即弹出权限请求
+    }
     
     // 初始化ViewModelBridge
     LaunchedEffect(mainViewModel) {
@@ -46,6 +82,7 @@ fun EnhancedMainPageScreen(
     }
     
     val mainPageState by mainViewModel.mainPageState.collectAsStateWithLifecycle()
+    val voiceUiState by voiceViewModel.uiState.collectAsStateWithLifecycle()
     
     Box(modifier = modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -143,72 +180,18 @@ fun EnhancedMainPageScreen(
                     )
                 }
                 
-                // 动画测试按钮（调试用）
-                FloatingActionButton(
-                    onClick = { 
-                        // 使用传入的 animationController 或者通过 mainViewModel 触发
-                        if (animationController != null) {
-                            android.util.Log.d("MainPageEnhanced", "🎬 使用传入的 animationController 触发动画测试")
-                            // 直接测试动画控制器
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookLeft,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookRight,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Satisfied,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Panic,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Blink,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Sad,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-                            animationController.queueAnimation(
-                                app.web.drjackycv.presentation.animation.AnimationQueueItem(
-                                    animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Repair,
-                                    priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
-                                )
-                            )
-
-                        } else {
-                            android.util.Log.d("MainPageEnhanced", "🎬 使用 mainViewModel 触发动画测试")
-                            mainViewModel.testAnimationSequence()
-                        }
-                    },
+                // 语音控制面板（右上角）
+                VoiceControlPanel(
+                    voiceUiState = voiceUiState,
+                    voiceViewModel = voiceViewModel,
+                    permissionLauncher = permissionLauncher,
+                    context = context,
+                    animationController = animationController,
+                    mainViewModel = mainViewModel,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(16.dp),
-                    containerColor = Color(0xFF04a3a3)
-                ) {
-                    Text(
-                        text = "🎬",
-                        fontSize = 20.sp,
-                        color = Color.White
-                    )
-                }
+                        .padding(16.dp)
+                )
             }
         }
     }
@@ -396,5 +379,312 @@ fun QuickActionButton(
             text = text,
             fontSize = 16.sp
         )
+    }
+}
+
+/**
+ * 语音控制面板组件
+ */
+@Composable
+fun VoiceControlPanel(
+    voiceUiState: app.web.drjackycv.presentation.voice.VoiceAssistantUiState,
+    voiceViewModel: VoiceAssistantViewModel,
+    permissionLauncher: androidx.activity.compose.ManagedActivityResultLauncher<String, Boolean>,
+    context: android.content.Context,
+    animationController: RiveAnimationController?,
+    mainViewModel: MainPageViewModel,
+    modifier: Modifier = Modifier
+) {
+    var showTestButtons by remember { mutableStateOf(false) }
+    
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 主语音控制按钮
+        FloatingActionButton(
+            onClick = {
+                if (voiceUiState.isListening) {
+                    voiceViewModel.stopListening()
+                } else {
+                    // 检查权限
+                    if (!voiceUiState.hasRecordPermission) {
+                        Timber.d("没有录音权限，请求权限")
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        voiceViewModel.startListening()
+                    }
+                }
+            },
+            modifier = Modifier.size(64.dp),
+            containerColor = when {
+                !voiceUiState.hasRecordPermission -> Color(0xFFFF9800)
+                !voiceUiState.isInitialized -> Color.Gray
+                voiceUiState.isListening -> Color.Red
+                voiceUiState.isWakeWordDetected -> Color(0xFF4CAF50)
+                voiceUiState.isProcessing -> Color(0xFF2196F3)
+                voiceUiState.isSpeaking -> Color(0xFF9C27B0)
+                else -> Color(0xFF04a3a3)
+            }
+        ) {
+            Icon(
+                imageVector = if (voiceUiState.isListening) Icons.Default.MicOff else Icons.Default.Mic,
+                contentDescription = when {
+                    !voiceUiState.hasRecordPermission -> "请求录音权限"
+                    voiceUiState.isListening -> "停止语音识别"
+                    else -> "开始语音识别"
+                },
+                modifier = Modifier.size(24.dp),
+                tint = Color.White
+            )
+        }
+        
+        // 状态指示文本
+        if (voiceUiState.isInitialized || !voiceUiState.hasRecordPermission) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.Black.copy(alpha = 0.7f)
+                )
+            ) {
+                Text(
+                    text = when {
+                        !voiceUiState.hasRecordPermission -> "需要权限"
+                        voiceUiState.isListening && voiceUiState.isWakeWordDetected -> "已唤醒"
+                        voiceUiState.isListening -> "监听中"
+                        voiceUiState.isProcessing -> "处理中"
+                        voiceUiState.isSpeaking -> "播报中"
+                        else -> "准备就绪"
+                    },
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+        
+        // 测试按钮切换
+        FloatingActionButton(
+            onClick = { 
+                showTestButtons = !showTestButtons
+            },
+            modifier = Modifier.size(48.dp),
+            containerColor = if (showTestButtons) Color(0xFF4CAF50) else Color(0xFF04a3a3)
+        ) {
+            Text(
+                text = if (showTestButtons) "🔧" else "🎬",
+                fontSize = 16.sp,
+                color = Color.White
+            )
+        }
+        
+        // 可展开的测试按钮区域
+        if (showTestButtons) {
+            VoiceTestButtons(
+                voiceViewModel = voiceViewModel,
+                animationController = animationController,
+                mainViewModel = mainViewModel
+            )
+        }
+    }
+}
+
+@Composable
+fun VoiceTestButtons(
+    voiceViewModel: VoiceAssistantViewModel,
+    animationController: RiveAnimationController?,
+    mainViewModel: MainPageViewModel
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = Color.Black.copy(alpha = 0.8f)
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "语音测试",
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            
+            // 语音命令测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TestButton("问候") {
+                    voiceViewModel.testTextCommand("你好")
+                }
+                TestButton("时间") {
+                    voiceViewModel.testTextCommand("现在几点")
+                }
+                TestButton("前进") {
+                    voiceViewModel.testTextCommand("前进")
+                }
+            }
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TestButton("停止") {
+                    voiceViewModel.testTextCommand("停止")
+                }
+                TestButton("左转") {
+                    voiceViewModel.testTextCommand("左转")
+                }
+                TestButton("开灯") {
+                    voiceViewModel.testTextCommand("开灯")
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            Text(
+                text = "动画测试",
+                color = Color.White,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            
+            // 动画测试按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TestButton("😊") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.Satisfied)
+                }
+                TestButton("😢") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.Sad)
+                }
+                TestButton("😱") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.Panic)
+                }
+            }
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TestButton("👀") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.Blink)
+                }
+                TestButton("⬅️") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.LookLeft)
+                }
+                TestButton("➡️") {
+                    triggerAnimation(animationController, mainViewModel, app.web.drjackycv.presentation.animation.RiveAnimationType.LookRight)
+                }
+            }
+            
+            // 动画序列测试
+            Button(
+                onClick = {
+                    if (animationController != null) {
+                        android.util.Log.d("MainPageEnhanced", "🎬 使用传入的 animationController 触发动画序列测试")
+                        // 触发完整动画序列
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookLeft,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.LookRight,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Satisfied,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Panic,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Blink,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Sad,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                        animationController.queueAnimation(
+                            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                                animationType = app.web.drjackycv.presentation.animation.RiveAnimationType.Repair,
+                                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+                            )
+                        )
+                    } else {
+                        android.util.Log.d("MainPageEnhanced", "🎬 使用 mainViewModel 触发动画序列测试")
+                        mainViewModel.testAnimationSequence()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF04a3a3)
+                )
+            ) {
+                Text(
+                    text = "🎬 动画序列",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TestButton(
+    text: String,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.size(width = 48.dp, height = 32.dp),
+        contentPadding = PaddingValues(2.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF2D2D2D).copy(alpha = 0.8f)
+        )
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 10.sp
+        )
+    }
+}
+
+// 辅助函数：触发动画
+private fun triggerAnimation(
+    animationController: RiveAnimationController?,
+    mainViewModel: MainPageViewModel,
+    animationType: app.web.drjackycv.presentation.animation.RiveAnimationType
+) {
+    if (animationController != null) {
+        android.util.Log.d("MainPageEnhanced", "🎬 使用传入的 animationController 触发动画: $animationType")
+        animationController.queueAnimation(
+            app.web.drjackycv.presentation.animation.AnimationQueueItem(
+                animationType = animationType,
+                priority = app.web.drjackycv.presentation.animation.AnimationPriority.NORMAL
+            )
+        )
+    } else {
+        android.util.Log.d("MainPageEnhanced", "🎬 使用 mainViewModel 触发动画: $animationType")
+        // 这里可以通过mainViewModel触发动画，如果需要的话
+        mainViewModel.testAnimationSequence()
     }
 } 
