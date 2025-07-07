@@ -11,6 +11,8 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizerResult
 import com.k2fsa.sherpa.onnx.OfflineStream
+import com.k2fsa.sherpa.onnx.getFeatureConfig
+import com.k2fsa.sherpa.onnx.NativeLibraryLoader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -38,29 +40,25 @@ class SherpaRecognizer @Inject constructor(
     private val featureDim = 80
     
     // 缓存音频样本，确保有足够的数据进行识别
-    private val audioBuffer = ArrayList<FloatArray>()
-    private val minSamplesForRecognition = 2400 // 调整为0.15秒的音频(16000 * 0.15 = 2400)
+    private var samplesBuffer = ArrayList<FloatArray>()
     
-    // 音频能量阈值，用于过滤噪音
-    private val energyThreshold = 0.002f // 调整能量阈值，平衡灵敏度和稳定性
-    private val nonZeroRatioThreshold = 0.1f // 调整非零比例阈值
-    private val minNonZeroSamples = 320 // 确保至少有320个非零样本
-    private val minAmplitude = 0.01f // 最小振幅阈值
-    
-    // 过滤常见的误识别结果
-    private val ignoredResults = setOf(
-        "嗯", "啊", "哦", "呃", "额"
-    )
-    
-    // 最小有效文本长度
-    private val minTextLength = 1
+    // 静音检测相关参数（从MainActivity.kt搬移）
+    private val silenceThreshold = 0.002f // 降低静音阈值，使其更敏感
+    private val silenceFrames = 5 // 连续静音帧数，约0.5秒
+    private val minSpeechFrames = 3 // 最少需要有0.3秒的语音才进行识别
+    private var hasSpeech = false // 标记是否检测到有效语音
+    private var silenceCounter = 0 // 连续静音帧计数
+    private var speechCounter = 0 // 连续语音帧计数
+    private var startFrame = 0 // 记录当前语音片段的起始帧
+    private var forceRecognition = false // 用于强制触发识别
     
     // 上一次识别结果，用于避免重复
-    private var lastRecognizedText = ""
+    private var lastText = ""
+    private var idx = 0
 
     companion object {
         private const val TAG = "SherpaRecognizer"
-        private const val MODEL_DIR = "sherpa-onnx-paraformer-zh-small-2024-03-09"
+        private const val MODEL_DIR = "sherpa-onnx-paraformer-zh-2023-09-14" // 使用小模型
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -85,12 +83,13 @@ class SherpaRecognizer @Inject constructor(
             Timber.d("初始化Sherpa-ONNX语音识别引擎")
             
             try {
-                // 使用getFeatureConfig获取特征配置
-                val featConfig = com.k2fsa.sherpa.onnx.getFeatureConfig(
-                    sampleRate = sampleRateInHz, 
-                    featureDim = featureDim
-                ).apply {
-                    dither = 0.0f // 不使用抖动
+                // 加载本地库
+                try {
+                    NativeLibraryLoader.loadLibraries()
+                    Timber.d("成功加载Sherpa-ONNX本地库")
+                } catch (e: Exception) {
+                    Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
+                    return Result.failure(Exception("加载语音识别库失败: ${e.message}", e))
                 }
                 
                 // 检查模型文件是否存在
@@ -106,7 +105,12 @@ class SherpaRecognizer @Inject constructor(
                     return Result.failure(Exception("语音识别模型未找到，请检查assets目录: ${e.message}", e))
                 }
                 
-                // 创建自定义模型配置
+                // 创建特征配置（使用与MainActivity相同的方式）
+                val featConfig = getFeatureConfig(sampleRate = sampleRateInHz, featureDim = featureDim).apply {
+                    dither = 0.0f // 不使用抖动
+                }
+                
+                // 创建模型配置
                 val modelConfig = OfflineModelConfig().apply {
                     // 使用Paraformer模型
                     paraformer = OfflineParaformerModelConfig().apply {
@@ -132,8 +136,16 @@ class SherpaRecognizer @Inject constructor(
                 )
                 
                 // 清空缓冲区
-                audioBuffer.clear()
-                lastRecognizedText = ""
+                samplesBuffer.clear()
+                lastText = ""
+                idx = 0
+                
+                // 重置语音检测相关变量
+                silenceCounter = 0
+                speechCounter = 0
+                hasSpeech = false
+                startFrame = 0
+                forceRecognition = false
                 
                 isInitializedFlag = true
                 Timber.d("Sherpa-ONNX初始化成功")
@@ -173,8 +185,16 @@ class SherpaRecognizer @Inject constructor(
             }
             
             // 清空缓冲区
-            audioBuffer.clear()
-            lastRecognizedText = ""
+            samplesBuffer.clear()
+            lastText = ""
+            idx = 0
+            
+            // 重置语音检测相关变量
+            silenceCounter = 0
+            speechCounter = 0
+            hasSpeech = false
+            startFrame = 0
+            forceRecognition = false
             
             Timber.d("开始语音识别")
             isListeningFlag = true
@@ -194,175 +214,141 @@ class SherpaRecognizer @Inject constructor(
         if (!isListeningFlag || offlineRecognizer == null) return null
         
         try {
+            // 添加样本到缓冲区
+            samplesBuffer.add(samples)
+            
             // 计算当前样本的能量
-            val currentEnergy = calculateEnergy(samples)
+            var energy = 0.0f
+            for (sample in samples) {
+                energy += sample * sample
+            }
+            energy /= samples.size
             
-            // 能量检测 - 如果能量太低，直接跳过处理
-            if (currentEnergy < energyThreshold * 0.2) {
-                return null
+            // 每10帧（约1秒）记录一次日志
+            if (samplesBuffer.size % 10 == 0) {
+                Timber.d("Frame: ${samplesBuffer.size}, Energy: $energy, Speech: $hasSpeech, SilenceCounter: $silenceCounter, SpeechCounter: $speechCounter")
             }
             
-            // 将样本添加到缓冲区
-            audioBuffer.add(samples)
-            
-            // 计算当前缓冲区中的样本总数
-            var totalSamples = 0
-            for (sampleArray in audioBuffer) {
-                totalSamples += sampleArray.size
-            }
-            
-            // 如果样本数量不足，则继续收集
-            if (totalSamples < minSamplesForRecognition) {
-                return null
-            }
-            
-            // 合并样本
-            val mergedSamples = FloatArray(totalSamples)
-            var offset = 0
-            for (sampleArray in audioBuffer) {
-                System.arraycopy(sampleArray, 0, mergedSamples, offset, sampleArray.size)
-                offset += sampleArray.size
-            }
-            
-            // 对合并后的样本进行综合验证
-            val (isValid, nonZeroCount, avgEnergy, maxAmplitude) = analyzeAudioSamples(mergedSamples)
-            
-            // 如果样本无效，清理缓冲区并返回
-            if (!isValid) {
-                Timber.d("音频样本验证失败: 非零样本=$nonZeroCount, 平均能量=$avgEnergy, 最大振幅=$maxAmplitude")
-                // 保留最后一个样本以保持连续性
-                if (audioBuffer.size > 1) {
-                    val lastSample = audioBuffer.last()
-                    audioBuffer.clear()
-                    audioBuffer.add(lastSample)
-                }
-                return null
-            }
-            
-            Timber.d("处理 ${String.format("%.2f", totalSamples/sampleRateInHz.toFloat())} 秒的音频")
-            
-            // 使用Sherpa-ONNX进行识别
-            val stream = offlineRecognizer!!.createStream()
-            
-            try {
-                // 将音频样本送入流中
-                stream.acceptWaveform(mergedSamples, sampleRateInHz)
-                // 执行解码
-                offlineRecognizer!!.decode(stream)
-                // 获取结果
-                val result = offlineRecognizer!!.getResult(stream)
-                
-                var text = result.text.trim()
-                
-                // 处理完后清空缓冲区，但保留最后一个样本以保持连续性
-                if (audioBuffer.size > 1) {
-                    val lastSample = audioBuffer.last()
-                    audioBuffer.clear()
-                    audioBuffer.add(lastSample)
+            // 静音检测逻辑（从MainActivity.kt搬移）
+            if (energy < silenceThreshold) {
+                silenceCounter++
+                // 如果已经检测到语音，并且静音足够长，则进行识别
+                if (hasSpeech && (silenceCounter >= silenceFrames || forceRecognition) && speechCounter >= minSpeechFrames) {
+                    Timber.i("检测到语音结束，进行识别。语音帧数: $speechCounter, 静音帧数: $silenceCounter")
+                    
+                    // 计算当前语音片段的结束帧
+                    val endFrame = samplesBuffer.size
+                    
+                    // 提取当前语音片段进行识别
+                    val text = runSecondPass(startFrame, endFrame)
+                    
+                    if (text.isNotBlank()) {
+                        lastText = text
+                        
+                        // 发送识别结果
+                        val recognitionResult = RecognitionResult(
+                            text = text,
+                            confidence = 0.9f, // Sherpa-ONNX不直接提供置信度，使用默认值
+                            isFinal = true
+                        )
+                        recognitionChannel.trySend(recognitionResult)
+                        
+                        idx += 1
+                        
+                        // 返回识别结果
+                        Timber.d("识别结果: $text")
+                    }
+                    
+                    // 保留最后0.5秒的数据，其他的都可以清除
+                    val bufferSize = samples.size
+                    val framesToKeep = (sampleRateInHz / bufferSize / 2).coerceAtMost(samplesBuffer.size)
+                    if (framesToKeep > 0) {
+                        samplesBuffer = ArrayList(samplesBuffer.takeLast(framesToKeep))
+                    } else {
+                        samplesBuffer.clear()
+                    }
+                    
+                    // 重置计数器和标记
+                    silenceCounter = 0
+                    speechCounter = 0
+                    hasSpeech = false
+                    forceRecognition = false
+                    startFrame = 0
+                    
+                    Timber.i("识别完成，缓冲区大小: ${samplesBuffer.size}")
+                    
+                    return text
                 }
                 
-                // 过滤空白结果
-                if (text.isBlank()) {
-                    return null
+                // 如果静音持续太长，强制触发识别
+                if (hasSpeech && silenceCounter >= silenceFrames * 2) {
+                    Timber.w("静音时间过长，强制进行识别")
+                    forceRecognition = true
                 }
-                
-                // 只过滤极少数无意义短语和完全相同的重复结果
-                if (ignoredResults.contains(text) || text == lastRecognizedText) {
-                    return null
+            } else {
+                // 检测到语音
+                if (!hasSpeech) {
+                    // 记录新语音片段的起始位置
+                    startFrame = maxOf(0, samplesBuffer.size - 5) // 包含语音开始前的0.5秒
+                    Timber.i("检测到语音，起始帧: $startFrame, 能量: $energy")
                 }
-                
-                // 记录当前识别结果，避免重复
-                lastRecognizedText = text
-                
-                Timber.d("识别结果: $text")
-                // 发送识别结果
-                val recognitionResult = RecognitionResult(
-                    text = text,
-                    confidence = 0.9f, // Sherpa-ONNX不直接提供置信度，使用默认值
-                    isFinal = true
-                )
-                recognitionChannel.trySend(recognitionResult)
-                return text
-            } catch (e: Exception) {
-                Timber.e(e, "Sherpa-ONNX识别异常: ${e.message}")
-                // 保留最后一个样本以保持连续性
-                if (audioBuffer.size > 1) {
-                    val lastSample = audioBuffer.last()
-                    audioBuffer.clear()
-                    audioBuffer.add(lastSample)
+                silenceCounter = 0
+                speechCounter++
+                if (speechCounter >= 2) { // 至少需要0.2秒才认为是有效语音
+                    hasSpeech = true
                 }
-                return null
-            } finally {
-                // 确保释放资源
-                stream.release()
             }
+            
+            return null
         } catch (e: Exception) {
-            Timber.e(e, "调用Sherpa-ONNX识别器失败: ${e.message}")
+            Timber.e(e, "处理音频样本异常: ${e.message}")
             e.printStackTrace()
-            
-            // 发生异常时清空缓冲区
-            audioBuffer.clear()
             
             return null
         }
     }
     
     /**
-     * 计算音频样本的能量
+     * 运行语音识别（从MainActivity.kt搬移）
      */
-    private fun calculateEnergy(samples: FloatArray): Float {
-        if (samples.isEmpty()) return 0f
-        
-        var sum = 0.0f
-        for (sample in samples) {
-            sum += sample * sample
+    private fun runSecondPass(startFrame: Int, endFrame: Int): String {
+        if (startFrame >= endFrame || startFrame < 0 || endFrame > samplesBuffer.size) {
+            Timber.e("无效的帧范围: $startFrame 到 $endFrame (缓冲区大小: ${samplesBuffer.size})")
+            return ""
         }
-        return sum / samples.size
+
+        // 计算指定范围内的总样本数
+        var totalSamples = 0
+        for (i in startFrame until endFrame) {
+            totalSamples += samplesBuffer[i].size
+        }
+
+        if (totalSamples == 0) {
+            Timber.e("没有样本可处理")
+            return ""
+        }
+
+        // 创建样本数组并填充数据
+        val samples = FloatArray(totalSamples)
+        var currentIndex = 0
+
+        for (i in startFrame until endFrame) {
+            val currentFrame = samplesBuffer[i]
+            System.arraycopy(currentFrame, 0, samples, currentIndex, currentFrame.size)
+            currentIndex += currentFrame.size
+        }
+
+        Timber.i("处理 ${String.format("%.2f", totalSamples/sampleRateInHz.toFloat())} 秒的音频")
+
+        // 创建流并进行识别
+        val stream = offlineRecognizer!!.createStream()
+        stream.acceptWaveform(samples, sampleRateInHz)
+        offlineRecognizer!!.decode(stream)
+        val result = offlineRecognizer!!.getResult(stream)
+        stream.release()
+
+        return result.text
     }
-    
-    /**
-     * 分析音频样本的质量
-     * @return Triple(是否有效, 非零样本数, 平均能量, 最大振幅)
-     */
-    private fun analyzeAudioSamples(samples: FloatArray): AudioAnalysisResult {
-        if (samples.isEmpty()) {
-            return AudioAnalysisResult(false, 0, 0f, 0f)
-        }
-        
-        var nonZeroCount = 0
-        var sum = 0.0f
-        var maxAbs = 0.0f
-        
-        for (sample in samples) {
-            val abs = Math.abs(sample)
-            sum += abs
-            if (abs > maxAbs) maxAbs = abs
-            if (abs > 0.002f) { // 非零判断阈值
-                nonZeroCount++
-            }
-        }
-        
-        val avgEnergy = sum / samples.size
-        val nonZeroRatio = nonZeroCount.toFloat() / samples.size
-        
-        // 综合判断样本是否有效
-        val isValid = nonZeroCount >= minNonZeroSamples && 
-                      avgEnergy >= energyThreshold &&
-                      nonZeroRatio >= nonZeroRatioThreshold &&
-                      maxAbs >= minAmplitude
-        
-        return AudioAnalysisResult(isValid, nonZeroCount, avgEnergy, maxAbs)
-    }
-    
-    /**
-     * 音频分析结果
-     */
-    private data class AudioAnalysisResult(
-        val isValid: Boolean,
-        val nonZeroCount: Int,
-        val avgEnergy: Float,
-        val maxAmplitude: Float
-    )
 
     override suspend fun stopListening(): Result<Unit> {
         return try {
@@ -370,9 +356,31 @@ class SherpaRecognizer @Inject constructor(
                 return Result.success(Unit)
             }
             
+            // 如果有未处理的语音，进行最后一次识别
+            if (samplesBuffer.isNotEmpty() && hasSpeech && speechCounter >= minSpeechFrames) {
+                Timber.i("录音结束，进行最后一次识别。语音帧数: $speechCounter")
+                val text = runSecondPass(startFrame, samplesBuffer.size)
+                if (text.isNotBlank()) {
+                    // 发送识别结果
+                    val recognitionResult = RecognitionResult(
+                        text = text,
+                        confidence = 0.9f,
+                        isFinal = true
+                    )
+                    recognitionChannel.trySend(recognitionResult)
+                }
+            }
+            
             // 清空缓冲区
-            audioBuffer.clear()
-            lastRecognizedText = ""
+            samplesBuffer.clear()
+            lastText = ""
+            
+            // 重置语音检测相关变量
+            silenceCounter = 0
+            speechCounter = 0
+            hasSpeech = false
+            startFrame = 0
+            forceRecognition = false
             
             Timber.d("停止语音识别")
             isListeningFlag = false
@@ -399,8 +407,8 @@ class SherpaRecognizer @Inject constructor(
             isListeningFlag = false
             
             // 清空缓冲区
-            audioBuffer.clear()
-            lastRecognizedText = ""
+            samplesBuffer.clear()
+            lastText = ""
             
             // 释放离线识别器
             try {

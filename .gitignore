@@ -234,3 +234,8 @@ fabric.properties
 !/gradle/wrapper/gradle-wrapper.jar
 
 # End of https://www.gitignore.io/api/kotlin,android,androidstudio
+
+# 添加以下规则到.gitignore文件
+
+# 忽略大型语音识别模型文件
+app/src/main/assets/sherpa-onnx-paraformer-zh-2023-09-14/model.int8.onnx

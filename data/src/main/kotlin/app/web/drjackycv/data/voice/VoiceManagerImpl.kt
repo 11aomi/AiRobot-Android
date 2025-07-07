@@ -64,20 +64,20 @@ class VoiceManagerImpl @Inject constructor(
         private const val TAG = "VoiceManager"
         
         // 静音超时相关配置
-        private const val SILENCE_TIMEOUT = 8000L // 8秒无活动自动重置
-        private const val WAKE_SILENCE_TIMEOUT = 16000L // 唤醒状态下16秒无活动自动重置
+        private const val SILENCE_TIMEOUT = 5000L // 5秒无活动自动重置
+        private const val WAKE_SILENCE_TIMEOUT = 5000L // 唤醒状态下5秒无活动自动重置
         
         // TTS相关配置
-        private const val TTS_END_DELAY = 500L // TTS播放结束后的延迟
-        private const val TTS_STATE_RESTORE_DELAY = 200L // TTS状态恢复前的延迟
+        private const val TTS_END_DELAY = 100L // TTS播放结束后的延迟
+        private const val TTS_STATE_RESTORE_DELAY = 100L // TTS状态恢复前的延迟
         
         // 语音识别相关配置
-        private const val RECOGNITION_RESTART_DELAY = 300L // 重启语音识别前的延迟
-        private const val AUDIO_FRAME_INTERVAL_MS = 200 // 调整音频帧间隔，平衡灵敏度和稳定性
+        private const val RECOGNITION_RESTART_DELAY = 100L // 重启语音识别前的延迟
+        private const val AUDIO_FRAME_INTERVAL_MS = 100 // 调整为100ms，与MainActivity.kt一致
         
         // 命令处理相关配置
         private const val MIN_COMMAND_LENGTH = 3 // 最小有效命令长度
-        private const val SILENCE_DETECTION_THRESHOLD = 600L // 静音检测阈值(毫秒)，超过此时间无语音输入视为语音输入完成
+        private const val SILENCE_DETECTION_THRESHOLD = 500L // 静音检测阈值(毫秒)，调整为0.5秒，更接近MainActivity.kt中的设置
     }
 
     override suspend fun initialize(): Result<Unit> {
@@ -215,7 +215,7 @@ class VoiceManagerImpl @Inject constructor(
             // 启动音频处理协程
             audioRecordJob?.cancel()
             audioRecordJob = voiceScope.launch(Dispatchers.IO) {
-                // 增加帧大小，确保每次提供足够的数据
+                // 调整帧大小，与MainActivity.kt保持一致
                 val frameSize = (AUDIO_FRAME_INTERVAL_MS * sampleRateInHz / 1000).toInt()
                 val buffer = ShortArray(frameSize)
                 
@@ -257,6 +257,11 @@ class VoiceManagerImpl @Inject constructor(
                                             }
                                             
                                             Timber.d("实时识别结果: $result")
+                                            
+                                            // 更新最新的识别结果
+                                            if (result.length >= MIN_COMMAND_LENGTH) {
+                                                lastRecognitionResult = result
+                                            }
                                         } else {
                                             // 如果没有识别结果，可能是静音
                                             val currentTime = System.currentTimeMillis()
@@ -685,7 +690,7 @@ class VoiceManagerImpl @Inject constructor(
         // 设置超时时间，根据不同状态使用不同的超时时间
         val timeoutMs = when (_state.value) {
             VoiceState.WakeWordDetected -> WAKE_SILENCE_TIMEOUT // 唤醒状态下使用更长的超时时间
-            VoiceState.Processing -> 5000L // 处理状态下使用5秒超时
+         //   VoiceState.Processing -> 5000L // 处理状态下使用5秒超时
             else -> SILENCE_TIMEOUT
         }
         
@@ -720,35 +725,35 @@ class VoiceManagerImpl @Inject constructor(
                             }
                         }
                     }
-                    VoiceState.Processing -> {
-                        Timber.w("处理状态下检测到超时，可能卡住了，强制恢复到唤醒状态")
-                        
-                        // 强制恢复到唤醒状态
-                        isWakeWordDetectedFlag = true
-                        _state.value = VoiceState.WakeWordDetected
-                        
-                        // 确保语音识别在运行
-                        if (!speechRecognizer.isListening()) {
-                            try {
-                                speechRecognizer.startListening()
-                                Timber.d("处理超时后重新启动语音识别成功")
-                            } catch (e: Exception) {
-                                Timber.e(e, "处理超时后重新启动语音识别失败")
-                            }
-                        }
-                        
-                        // 重新启动静音检测
-                        startSilenceDetection()
-                        
-                        // 播放提示音或语音提示
-                        voiceScope.launch {
-                            try {
-                                speakResponse("处理超时，请重新说出指令")
-                            } catch (e: Exception) {
-                                Timber.e(e, "播放处理超时提示失败")
-                            }
-                        }
-                    }
+//                    VoiceState.Processing -> {
+//                        Timber.w("处理状态下检测到超时，可能卡住了，强制恢复到唤醒状态")
+//
+//                        // 强制恢复到唤醒状态
+//                        isWakeWordDetectedFlag = true
+//                        _state.value = VoiceState.WakeWordDetected
+//
+//                        // 确保语音识别在运行
+//                        if (!speechRecognizer.isListening()) {
+//                            try {
+//                                speechRecognizer.startListening()
+//                                Timber.d("处理超时后重新启动语音识别成功")
+//                            } catch (e: Exception) {
+//                                Timber.e(e, "处理超时后重新启动语音识别失败")
+//                            }
+//                        }
+//
+//                        // 重新启动静音检测
+//                        startSilenceDetection()
+//
+//                        // 播放提示音或语音提示
+//                        voiceScope.launch {
+//                            try {
+//                                speakResponse("处理超时，请重新说出指令")
+//                            } catch (e: Exception) {
+//                                Timber.e(e, "播放处理超时提示失败")
+//                            }
+//                        }
+//                    }
                     VoiceState.Listening -> {
                         Timber.d("监听状态下检测到静音超时，保持当前状态")
                         // 确保语音识别在运行
