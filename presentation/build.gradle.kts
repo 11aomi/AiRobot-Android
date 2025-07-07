@@ -174,6 +174,7 @@ dependencies {
     implementation(libs.compose.markdown)
 
     implementation(project(":domain"))
+    implementation(project(":data"))
 
     implementation(libs.material3.android)
 
