@@ -517,12 +517,37 @@ fun VoiceTestButtons(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TestButton("问候") {
+                    // 立即切换表情，然后执行语音命令
+                    mainViewModel.getChatViewModel().changeEmotion(
+                        app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                        "test_button_greeting"
+                    )
                     voiceViewModel.testTextCommand("你好")
                 }
                 TestButton("时间") {
+                    // 立即切换表情，然后执行语音命令
+                    mainViewModel.getChatViewModel().changeEmotion(
+                        app.web.drjackycv.domain.emotion.EmotionType.LOOK_LEFT, 
+                        "test_button_time"
+                    )
                     voiceViewModel.testTextCommand("现在几点")
                 }
                 TestButton("前进") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.LOOK_RIGHT, 
+                            "test_button_forward"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_forward_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("前进")
                 }
             }
@@ -531,12 +556,57 @@ fun VoiceTestButtons(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TestButton("停止") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                            "test_button_stop"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_stop_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("停止")
                 }
                 TestButton("左转") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.LOOK_LEFT, 
+                            "test_button_turn_left"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_turn_left_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("左转")
                 }
                 TestButton("开灯") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                            "test_button_light_on"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_light_on_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("开灯")
                 }
             }

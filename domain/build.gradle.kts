@@ -68,6 +68,8 @@ dependencies {
     implementation(libs.rx.java)
     //dependency injection
     implementation(libs.java.inject)
+    //logging
+    implementation(libs.timber)
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)

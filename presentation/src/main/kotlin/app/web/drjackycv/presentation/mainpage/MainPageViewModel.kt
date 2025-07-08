@@ -591,6 +591,14 @@ class MainPageViewModel @Inject constructor (
         Log.d("MainPageViewModel", "getChatViewModel() 被调用")
         return viewModelBridge.getChatViewModel()
     }
+
+    /**
+     * 检查机器人是否已连接
+     */
+    fun isRobotConnected(): Boolean {
+        val connectionStatus = _mainPageState.value.robotState.connectionStatus
+        return connectionStatus == ConnectionStatus.CONNECTED
+    }
     
     // ============ 新增：系统恢复和TTS测试方法 ============
     
