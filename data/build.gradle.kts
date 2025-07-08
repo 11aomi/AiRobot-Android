@@ -126,8 +126,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
-    testImplementation("org.mockito:mockito-core:5.6.0")
-    testImplementation("org.mockito:mockito-junit-jupiter:5.6.0")
+    testImplementation("org.mockito:mockito-core:5.18.0")
+    testImplementation("org.mockito:mockito-junit-jupiter:5.18.0")
     testImplementation("org.mockito.kotlin:mockito-kotlin:5.4.0") // 使用 mockito-kotlin 而不是 nhaarman 的版本
     testImplementation(libs.coroutines.test)
     testImplementation(libs.room.testing)
