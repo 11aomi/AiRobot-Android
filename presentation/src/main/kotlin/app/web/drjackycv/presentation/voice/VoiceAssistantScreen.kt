@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +84,23 @@ fun VoiceAssistantScreen(
         } else {
             // 有权限，直接开始监听
             viewModel.startListening()
+        }
+    }
+
+    // 监听UI状态变化，处理初始化和监听状态
+    LaunchedEffect(uiState.isInitialized) {
+        if (uiState.isInitialized && !uiState.isListening && uiState.hasRecordPermission) {
+            Timber.d("检测到已初始化但未监听，自动启动监听")
+            viewModel.startListening()
+        }
+    }
+    
+    // 添加自动重试机制，如果10秒后仍未初始化，尝试重新初始化
+    LaunchedEffect(Unit) {
+        delay(10000) // 等待10秒
+        if (!uiState.isInitialized && uiState.hasRecordPermission) {
+            Timber.d("10秒后仍未初始化，尝试重新启动")
+            viewModel.startListening() // 这会触发重置和重新初始化
         }
     }
     

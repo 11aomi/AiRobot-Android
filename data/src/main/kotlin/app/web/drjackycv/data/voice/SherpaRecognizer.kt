@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -76,55 +77,85 @@ class SherpaRecognizer @Inject constructor(
                         return@withContext Result.success(Unit)
                     }
                     
-                    // 如果之前尝试过初始化但失败了，需要先释放旧资源
-                    if (this@SherpaRecognizer::offlineRecognizer.isInitialized) {
-                        Timber.d("检测到之前的初始化未完全成功，先释放资源")
-                        try {
-                            offlineRecognizer.release()
-                        } catch (e: Exception) {
-                            Timber.e(e, "释放旧资源失败: ${e.message}")
-                        }
-                    }
+                    Timber.d("开始初始化Sherpa-ONNX语音识别引擎")
                     
-                    Timber.d("初始化Sherpa-ONNX语音识别引擎")
+                    // 释放可能存在的旧资源
+                    try {
+                        if (this@SherpaRecognizer::offlineRecognizer.isInitialized) {
+                            offlineRecognizer.release()
+                            Timber.d("已释放旧的识别器资源")
+                        }
+                    } catch (e: Exception) {
+                        Timber.w(e, "释放旧资源时发生异常，继续初始化")
+                    }
                     
                     try {
                         // 加载本地库
+                        NativeLibraryLoader.loadLibraries()
+                        Timber.d("成功加载Sherpa-ONNX本地库")
+                    } catch (e: Exception) {
+                        Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
+                        return@withContext Result.failure(Exception("加载语音识别库失败: ${e.message}", e))
+                    }
+                    
+                    // 在同步块内完成初始化准备工作
+                    Timber.d("准备初始化VAD和识别器")
+                }
+                
+                // 在同步块外执行可能挂起的操作
+                try {
+                    // 并行初始化VAD和识别器
+                    val vadJob = coroutineScope.async {
                         try {
-                            NativeLibraryLoader.loadLibraries()
-                            Timber.d("成功加载Sherpa-ONNX本地库")
+                            initVadModel()
+                            Timber.d("VAD模型初始化完成")
+                            true
                         } catch (e: Exception) {
-                            Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
-                            return@withContext Result.failure(Exception("加载语音识别库失败: ${e.message}", e))
+                            Timber.e(e, "VAD模型初始化失败")
+                            false
                         }
-                        
-                        // 初始化VAD模型
-                        initVadModel()
-                        
-                        // 初始化离线识别器
-                        initOfflineRecognizer()
-                        
+                    }
+                    
+                    val recognizerJob = coroutineScope.async {
+                        try {
+                            initOfflineRecognizer()
+                            Timber.d("离线识别器初始化完成")
+                            true
+                        } catch (e: Exception) {
+                            Timber.e(e, "离线识别器初始化失败")
+                            false
+                        }
+                    }
+                    
+                    // 等待两个任务完成
+                    val vadSuccess = vadJob.await()
+                    val recognizerSuccess = recognizerJob.await()
+                    
+                    if (!vadSuccess || !recognizerSuccess) {
+                        return@withContext Result.failure(Exception("初始化组件失败"))
+                    }
+                    
+                    // 再次进入同步块完成初始化
+                    synchronized(initializationLock) {
                         // 重置变量
                         lastText = ""
                         idx = 0
                         
                         isInitializedFlag = true
                         Timber.d("Sherpa-ONNX初始化成功")
-                        Result.success(Unit)
-                    } catch (e: Exception) {
-                        Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
-                        e.printStackTrace()
-                        
-                        isInitializedFlag = false
-                        
-                        Result.failure(e)
                     }
+                    
+                    return@withContext Result.success(Unit)
+                } catch (e: Exception) {
+                    Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
+                    isInitializedFlag = false
+                    return@withContext Result.failure(e)
                 }
+                
             } catch (e: Exception) {
-                Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
-                e.printStackTrace()
+                Timber.e(e, "Sherpa-ONNX初始化过程异常: ${e.message}")
                 isInitializedFlag = false
-                Result.failure(e)
+                return@withContext Result.failure(e)
             }
         }
     }
