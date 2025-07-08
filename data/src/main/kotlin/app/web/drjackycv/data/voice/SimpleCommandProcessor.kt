@@ -100,9 +100,20 @@ class SimpleCommandProcessor @Inject constructor() : CommandProcessor {
             text.contains("介绍") || text.contains("功能") || text.contains("能做什么") -> {
                 "我可以为您查询时间、天气，还可以进行简单的对话交流"
             }
-            text.contains("帮助") -> {
-                "您可以问我时间、天气，或者和我简单聊天"
+            text.contains("向右转") -> {
+                "小车向右转"
             }
+            text.contains("向前") -> {
+                "小车向前走"
+            }
+            text.contains("向左转") -> {
+                "小车向左转"
+            }
+            text.contains("后退") -> {
+                "小车向后走"
+            }
+
+
             else -> {
                 getRandomResponse()
             }
