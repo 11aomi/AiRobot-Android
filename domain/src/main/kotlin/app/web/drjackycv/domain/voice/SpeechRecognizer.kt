@@ -26,7 +26,12 @@ interface SpeechRecognizer {
      * 获取识别结果流
      */
     fun getRecognitionResults(): Flow<RecognitionResult>
-    
+
+    /**
+     * 获取实时普通识别结果
+     */
+    fun processAudioSamples(samples: FloatArray): String?
+
     /**
      * 是否正在监听
      */
