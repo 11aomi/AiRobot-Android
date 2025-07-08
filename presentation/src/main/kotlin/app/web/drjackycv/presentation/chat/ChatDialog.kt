@@ -31,6 +31,13 @@ import app.web.drjackycv.presentation.mainpage.ViewModelBridge
 import kotlinx.coroutines.delay
 import android.util.Log
 import app.web.drjackycv.presentation.BuildConfig
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import app.web.drjackycv.presentation.R
+
+val REEJIFontFamily = FontFamily(
+    Font(R.font.reeji_taikomagicgb_flash_2)
+)
 
 // 导出聊天初始文本内容
 const val INITIAL_CHAT_TEXT = "你好，我是通宝，有什么可以帮你"
@@ -114,6 +121,7 @@ fun ChatDialog(
                 fontSize = 16.sp,
                 textAlign = TextAlign.Center,
                 color = SciFiCyan,
+                fontFamily = REEJIFontFamily,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -222,7 +230,8 @@ private fun ChatMessageItem(
                     text = message.content,
                     fontSize = 14.sp,
                     color = Color.White,
-                    fontWeight = if (message.type == MessageType.SYSTEM) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (message.type == MessageType.SYSTEM) FontWeight.Bold else FontWeight.Normal,
+                    fontFamily = REEJIFontFamily
                 )
                 
                 // 消息类型标识
@@ -236,6 +245,7 @@ private fun ChatMessageItem(
                         },
                         fontSize = 10.sp,
                         color = Color.White.copy(alpha = 0.7f),
+                        fontFamily = REEJIFontFamily,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -294,6 +304,7 @@ private fun StreamingChatMessageItem(
                     fontSize = 14.sp,
                     color = Color.White,
                     fontWeight = FontWeight.Normal,
+                    fontFamily = REEJIFontFamily,
                     modifier = Modifier.weight(1f, false)
                 )
                 
@@ -302,6 +313,7 @@ private fun StreamingChatMessageItem(
                     text = "▊",
                     fontSize = 14.sp,
                     color = Color.White.copy(alpha = cursorAlpha),
+                    fontFamily = REEJIFontFamily,
                     modifier = Modifier.padding(start = 2.dp)
                 )
             }
@@ -392,6 +404,7 @@ private fun ProcessingIndicator() {
         fontSize = 16.sp,
         textAlign = TextAlign.Center,
         color = SciFiOrange.copy(alpha = alpha),
+        fontFamily = REEJIFontFamily,
         modifier = Modifier.fillMaxWidth()
     )
 }
@@ -502,7 +515,8 @@ private fun CloudLoadingIcon(
         Text(
             text = "☁️",
             fontSize = 26.sp,
-            color = SciFiCyan
+            color = SciFiCyan,
+            fontFamily = REEJIFontFamily
         )
     }
 } 
