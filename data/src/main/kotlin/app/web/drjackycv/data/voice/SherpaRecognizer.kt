@@ -42,6 +42,10 @@ class SherpaRecognizer @Inject constructor(
     // 缓存音频样本，确保有足够的数据进行识别
     private var samplesBuffer = ArrayList<FloatArray>()
     
+    // Paraformer模型相关参数
+    private val windowSize = 7  // lfr_m
+    private val windowShift = 6  // lfr_n
+    
     // 静音检测相关参数
     private val silenceThreshold = 0.001f // 降低静音阈值，使其更敏感0.002f-0.001f
     private val silenceFrames = 5 // 连续静音帧数，约0.5秒
@@ -61,6 +65,10 @@ class SherpaRecognizer @Inject constructor(
     // 上一次识别结果，用于避免重复
     private var lastText = ""
     private var idx = 0
+    
+    // CMVN参数
+    private var negMean: FloatArray? = null
+    private var invStd: FloatArray? = null
 
     companion object {
         private const val TAG = "SherpaRecognizer"
@@ -101,19 +109,24 @@ class SherpaRecognizer @Inject constructor(
                 // 检查模型文件是否存在
                 val modelFile = "$MODEL_DIR/model.int8.onnx"
                 val tokensFile = "$MODEL_DIR/tokens.txt"
+                val mvnFile = "$MODEL_DIR/am.mvn"
                 
                 try {
                     context.assets.open(modelFile).close()
                     context.assets.open(tokensFile).close()
-                    Timber.d("模型文件检查通过: $modelFile, $tokensFile")
+                    context.assets.open(mvnFile).close()
+                    Timber.d("模型文件检查通过: $modelFile, $tokensFile, $mvnFile")
                 } catch (e: Exception) {
                     Timber.e(e, "模型文件不存在或无法访问")
                     return Result.failure(Exception("语音识别模型未找到，请检查assets目录: ${e.message}", e))
                 }
                 
-                // 创建特征配置（使用与MainActivity相同的方式）
+                // 加载CMVN参数
+                loadCmvn(mvnFile)
+                
+                // 创建特征配置（使用与test-paraformer-onnx.py相同的方式）
                 val featConfig = getFeatureConfig(sampleRate = sampleRateInHz, featureDim = featureDim).apply {
-                    dither = 0.0f // 不使用抖动
+                    dither = 0.0f // 不使用抖动，与test-paraformer-onnx.py一致
                 }
                 
                 // 创建模型配置
@@ -173,6 +186,40 @@ class SherpaRecognizer @Inject constructor(
             e.printStackTrace()
             isInitializedFlag = false
             Result.failure(e)
+        }
+    }
+
+    /**
+     * 加载CMVN参数，与test-paraformer-onnx.py中的load_cmvn函数对应
+     */
+    private fun loadCmvn(mvnFile: String) {
+        try {
+            var negMeanLoaded: FloatArray? = null
+            var invStdLoaded: FloatArray? = null
+            
+            context.assets.open(mvnFile).bufferedReader().use { reader ->
+                reader.forEachLine { line ->
+                    if (!line.startsWith("<LearnRateCoef>")) {
+                        return@forEachLine
+                    }
+                    
+                    val values = line.split(" ").drop(3).dropLast(1)
+                    val floatValues = values.map { it.toFloat() }.toFloatArray()
+                    
+                    if (negMeanLoaded == null) {
+                        negMeanLoaded = floatValues
+                    } else {
+                        invStdLoaded = floatValues
+                    }
+                }
+            }
+            
+            negMean = negMeanLoaded
+            invStd = invStdLoaded
+            
+            Timber.d("CMVN参数加载成功，negMean大小: ${negMean?.size}, invStd大小: ${invStd?.size}")
+        } catch (e: Exception) {
+            Timber.e(e, "加载CMVN参数失败: ${e.message}")
         }
     }
 
@@ -370,6 +417,7 @@ class SherpaRecognizer @Inject constructor(
     
     /**
      * 运行语音识别
+     * 根据test-paraformer-onnx.py中的处理方式进行音频特征提取和识别
      */
     private fun runRecognition(startFrame: Int, endFrame: Int): String {
         if (startFrame >= endFrame || startFrame < 0 || endFrame > samplesBuffer.size) {
@@ -400,14 +448,25 @@ class SherpaRecognizer @Inject constructor(
 
         Timber.i("处理 ${String.format("%.2f", totalSamples/sampleRateInHz.toFloat())} 秒的音频")
 
-        // 创建流并进行识别
-        val stream = offlineRecognizer!!.createStream()
-        stream.acceptWaveform(samples, sampleRateInHz)
-        offlineRecognizer!!.decode(stream)
-        val result = offlineRecognizer!!.getResult(stream)
-        stream.release()
+        try {
+            // 创建流并进行识别
+            val stream = offlineRecognizer!!.createStream()
+            
+            // 按照test-paraformer-onnx.py中的方式处理音频
+            // 注意：在Android中，我们直接使用OfflineStream的acceptWaveform方法
+            // 它内部已经实现了test-paraformer-onnx.py中的特征提取过程
+            stream.acceptWaveform(samples, sampleRateInHz)
+            
+            offlineRecognizer!!.decode(stream)
+            val result = offlineRecognizer!!.getResult(stream)
+            stream.release()
 
-        return result.text
+            return result.text
+        } catch (e: Exception) {
+            Timber.e(e, "语音识别处理失败: ${e.message}")
+            e.printStackTrace()
+            return ""
+        }
     }
 
     override suspend fun stopListening(): Result<Unit> {
