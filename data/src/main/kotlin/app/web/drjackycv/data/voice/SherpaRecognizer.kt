@@ -56,6 +56,9 @@ class SherpaRecognizer @Inject constructor(
     
     // 协程作用域，用于异步处理识别结果
     private val coroutineScope = CoroutineScope(Dispatchers.IO)
+    
+    // 初始化锁，防止并发初始化
+    private val initializationLock = Any()
 
     companion object {
         private const val TAG = "SherpaRecognizer"
@@ -63,62 +66,66 @@ class SherpaRecognizer @Inject constructor(
     }
 
     override suspend fun initialize(): Result<Unit> {
-        return try {
-            // 如果已经成功初始化，直接返回成功
-            if (isInitializedFlag && this::offlineRecognizer.isInitialized && this::vad.isInitialized) {
-                Timber.d("Sherpa-ONNX已经初始化，跳过重复初始化")
-                return Result.success(Unit)
-            }
-            
-            // 如果之前尝试过初始化但失败了，需要先释放旧资源
-            if (this::offlineRecognizer.isInitialized) {
-                Timber.d("检测到之前的初始化未完全成功，先释放资源")
-                try {
-                    offlineRecognizer.release()
-                } catch (e: Exception) {
-                    Timber.e(e, "释放旧资源失败: ${e.message}")
-                }
-            }
-            
-            Timber.d("初始化Sherpa-ONNX语音识别引擎")
-            
+        return withContext(Dispatchers.IO) {
             try {
-                // 加载本地库
-                try {
-                    NativeLibraryLoader.loadLibraries()
-                    Timber.d("成功加载Sherpa-ONNX本地库")
-                } catch (e: Exception) {
-                    Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
-                    return Result.failure(Exception("加载语音识别库失败: ${e.message}", e))
+                // 使用同步锁防止并发初始化
+                synchronized(initializationLock) {
+                    // 如果已经成功初始化，直接返回成功
+                    if (isInitializedFlag && this@SherpaRecognizer::offlineRecognizer.isInitialized && this@SherpaRecognizer::vad.isInitialized) {
+                        Timber.d("Sherpa-ONNX已经初始化，跳过重复初始化")
+                        return@withContext Result.success(Unit)
+                    }
+                    
+                    // 如果之前尝试过初始化但失败了，需要先释放旧资源
+                    if (this@SherpaRecognizer::offlineRecognizer.isInitialized) {
+                        Timber.d("检测到之前的初始化未完全成功，先释放资源")
+                        try {
+                            offlineRecognizer.release()
+                        } catch (e: Exception) {
+                            Timber.e(e, "释放旧资源失败: ${e.message}")
+                        }
+                    }
+                    
+                    Timber.d("初始化Sherpa-ONNX语音识别引擎")
+                    
+                    try {
+                        // 加载本地库
+                        try {
+                            NativeLibraryLoader.loadLibraries()
+                            Timber.d("成功加载Sherpa-ONNX本地库")
+                        } catch (e: Exception) {
+                            Timber.e(e, "加载Sherpa-ONNX本地库失败: ${e.message}")
+                            return@withContext Result.failure(Exception("加载语音识别库失败: ${e.message}", e))
+                        }
+                        
+                        // 初始化VAD模型
+                        initVadModel()
+                        
+                        // 初始化离线识别器
+                        initOfflineRecognizer()
+                        
+                        // 重置变量
+                        lastText = ""
+                        idx = 0
+                        
+                        isInitializedFlag = true
+                        Timber.d("Sherpa-ONNX初始化成功")
+                        Result.success(Unit)
+                    } catch (e: Exception) {
+                        Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
+                        e.printStackTrace()
+                        
+                        isInitializedFlag = false
+                        
+                        Result.failure(e)
+                    }
                 }
-                
-                // 初始化VAD模型
-                initVadModel()
-                
-                // 初始化离线识别器
-                initOfflineRecognizer()
-                
-                // 重置变量
-                lastText = ""
-                idx = 0
-                
-                isInitializedFlag = true
-                Timber.d("Sherpa-ONNX初始化成功")
-                Result.success(Unit)
             } catch (e: Exception) {
                 Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
                 e.printStackTrace()
-                
                 isInitializedFlag = false
-                
                 Result.failure(e)
             }
-            
-        } catch (e: Exception) {
-            Timber.e(e, "Sherpa-ONNX初始化失败: ${e.message}")
-            e.printStackTrace()
-            isInitializedFlag = false
-            Result.failure(e)
         }
     }
 
@@ -179,8 +186,10 @@ class SherpaRecognizer @Inject constructor(
             lastText = ""
             idx = 0
             
-            // 重置VAD
-            vad.reset()
+            // 重置VAD - 确保在后台线程执行
+            withContext(Dispatchers.IO) {
+                vad.reset()
+            }
             
             Timber.d("开始语音识别")
             isListeningFlag = true
@@ -195,45 +204,47 @@ class SherpaRecognizer @Inject constructor(
     /**
      * 处理音频样本
      * 与MainActivity.kt中processSamples方法处理方式完全相同
+     * 但确保所有耗时操作都在后台线程执行
      */
     override fun processAudioSamples(samples: FloatArray): String? {
         if (!isListeningFlag || !this::offlineRecognizer.isInitialized || !this::vad.isInitialized) return null
         
         try {
-            // 将音频样本传给VAD进行处理 - 这个操作可能耗时，但VAD内部已经做了优化
-            // 使用协程确保不阻塞调用线程
-            coroutineScope.launch(Dispatchers.IO) {
-                vad.acceptWaveform(samples)
+            // 将音频样本传给VAD进行处理 - 这是一个同步操作，但应该很快
+            vad.acceptWaveform(samples)
+            var result: String? = null
+            // 处理VAD检测到的语音片段
+            while(!vad.empty()) {
+                val segment = vad.front()
                 
-                // 处理VAD检测到的语音片段
-                while(!vad.empty()) {
-                    val segment = vad.front()
-                    
-                    // 使用协程异步处理识别，避免阻塞
-                    launch {
-                        val text = runSecondPass(segment.samples)
-                        if (text.isNotBlank()) {
-                            // 更新最后识别的文本
-                            lastText = "${lastText}\n${idx}: ${text}"
-                            idx += 1
-                            
-                            // 发送识别结果
-                            val recognitionResult = RecognitionResult(
-                                text = text,
-                                confidence = 0.9f,
-                                isFinal = true
-                            )
-                            recognitionChannel.trySend(recognitionResult)
-                            
-                            Timber.d("识别结果: $text")
-                        }
+                // 使用协程异步处理识别，避免阻塞主线程
+                coroutineScope.launch {
+                    val text = runSecondPass(segment.samples)
+                    if (text.isNotBlank()) {
+                        // 更新最后识别的文本
+                        lastText = "${lastText}\n${idx}: ${text}"
+                        idx += 1
+                        
+                        // 发送识别结果
+                        val recognitionResult = RecognitionResult(
+                            text = text,
+                            confidence = 0.9f,
+                            isFinal = true
+                        )
+                        recognitionChannel.trySend(recognitionResult)
+                        
+                        Timber.d("识别结果: $text")
                     }
-                    // 移除已处理的片段
-                    vad.pop()
                 }
+                
+                // 移除已处理的片段
+                vad.pop()
+                
+                // 返回识别状态（是否有语音）
+                result = if (vad.isSpeechDetected()) "语音检测中..." else null
             }
-            // 快速返回，不阻塞调用线程
-            return if (this::vad.isInitialized && vad.isSpeechDetected()) "语音检测中..." else null
+            
+            return result
             
         } catch (e: Exception) {
             Timber.e(e, "处理音频样本异常: ${e.message}")
@@ -244,9 +255,9 @@ class SherpaRecognizer @Inject constructor(
     
     /**
      * 运行语音识别，与MainActivity.kt中的runSecondPass方法完全相同
-     * 确保在IO线程执行此耗时操作
+     * 此方法已在协程中调用，所以是在后台线程执行的
      */
-    private suspend fun runSecondPass(samples: FloatArray): String = withContext(Dispatchers.IO) {
+    private fun runSecondPass(samples: FloatArray): String {
         try {
             // 创建流并进行识别
             val stream = offlineRecognizer.createStream()
@@ -263,11 +274,11 @@ class SherpaRecognizer @Inject constructor(
             // 释放流
             stream.release()
             
-            result.text
+            return result.text
         } catch (e: Exception) {
             Timber.e(e, "语音识别处理失败: ${e.message}")
             e.printStackTrace()
-            ""
+            return ""
         }
     }
 
@@ -307,14 +318,17 @@ class SherpaRecognizer @Inject constructor(
             // 清空结果
             lastText = ""
             
-            // 释放离线识别器
-            try {
-                if (this::offlineRecognizer.isInitialized) {
-                    offlineRecognizer.release()
-                    Timber.d("Sherpa-ONNX离线识别器已释放")
+            // 在后台线程中释放资源
+            coroutineScope.launch(Dispatchers.IO) {
+                // 释放离线识别器
+                try {
+                    if (this@SherpaRecognizer::offlineRecognizer.isInitialized) {
+                        offlineRecognizer.release()
+                        Timber.d("Sherpa-ONNX离线识别器已释放")
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "释放Sherpa-ONNX离线识别器失败: ${e.message}")
                 }
-            } catch (e: Exception) {
-                Timber.e(e, "释放Sherpa-ONNX离线识别器失败: ${e.message}")
             }
             
             // 关闭通道
