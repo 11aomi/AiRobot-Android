@@ -132,6 +132,20 @@ interface RobotController {
      */
     suspend fun setIndicator(direction: String): Result<Unit>
     
+    /**
+     * 设置前灯和尾灯亮度
+     * @param frontBrightness 前灯亮度 (0-255)
+     * @param backBrightness 尾灯亮度 (0-255)
+     */
+    suspend fun setLights(frontBrightness: Int, backBrightness: Int): Result<Unit>
+    
+    /**
+     * 设置状态LED
+     * @param color LED颜色字符 ('r'=红, 'g'=绿, 'b'=蓝, 'y'=黄, 'c'=青, 'm'=品红, 'w'=白)
+     * @param state LED状态 (0=关闭, 1=常亮, 2=闪烁)
+     */
+    suspend fun setStatusLed(color: Char, state: Int): Result<Unit>
+    
     // ============ 状态查询 ============
     
     /**
@@ -154,6 +168,41 @@ interface RobotController {
      */
     suspend fun requestWheelSpeed(): Result<Unit>
     
+    // ============ 扩展功能接口 ============
+    
+    /**
+     * 发送心跳包维持连接
+     * @param timeout 超时时间（毫秒）
+     */
+    suspend fun sendHeartbeat(timeout: Int = 5000): Result<Unit>
+    
+    /**
+     * 查询设备支持的功能
+     */
+    suspend fun requestFeatures(): Result<Unit>
+    
+    /**
+     * 配置传感器上报频率
+     * @param sensorType 传感器类型标识符
+     * @param intervalMs 上报间隔（毫秒）
+     */
+    suspend fun configureSensorRate(sensorType: Char, intervalMs: Int): Result<Unit>
+    
+    /**
+     * 启用基本传感器监控
+     */
+    suspend fun enableBasicSensors(): Result<Unit>
+    
+    /**
+     * 启用完整传感器监控
+     */
+    suspend fun enableFullSensors(): Result<Unit>
+    
+    /**
+     * 禁用所有传感器
+     */
+    suspend fun disableAllSensors(): Result<Unit>
+    
     // ============ 原始命令接口 ============
     
     /**
@@ -167,6 +216,97 @@ interface RobotController {
      * @param data 字节数组
      */
     suspend fun sendRawData(data: ByteArray): Result<Unit>
+    
+    // ============ 带执行时间的控制接口 ============
+    
+    /**
+     * 定时前进
+     * @param duration 前进持续时间（毫秒）
+     * @param speed 前进速度 (0.0 - 1.0)
+     */
+    suspend fun moveForwardTimed(duration: Long, speed: Float = 0.5f): Result<Unit>
+    
+    /**
+     * 定时后退
+     * @param duration 后退持续时间（毫秒）
+     * @param speed 后退速度 (0.0 - 1.0)
+     */
+    suspend fun moveBackwardTimed(duration: Long, speed: Float = 0.5f): Result<Unit>
+    
+    /**
+     * 定时左转
+     * @param duration 转向持续时间（毫秒）
+     * @param speed 转向速度 (0.0 - 1.0)
+     */
+    suspend fun turnLeftTimed(duration: Long, speed: Float = 0.5f): Result<Unit>
+    
+    /**
+     * 定时右转
+     * @param duration 转向持续时间（毫秒）
+     * @param speed 转向速度 (0.0 - 1.0)
+     */
+    suspend fun turnRightTimed(duration: Long, speed: Float = 0.5f): Result<Unit>
+    
+    /**
+     * 执行方形路径运动
+     * @param sideLength 每边的行驶时间（毫秒）
+     * @param speed 行驶速度 (0.0 - 1.0)
+     * @param turnSpeed 转向速度 (0.0 - 1.0)
+     */
+    suspend fun driveSquare(
+        sideLength: Long = 2000L,
+        speed: Float = 0.5f,
+        turnSpeed: Float = 0.4f
+    ): Result<Unit>
+    
+    /**
+     * 执行圆形路径运动
+     * @param duration 圆形运动持续时间（毫秒）
+     * @param leftSpeed 左轮速度 (0.0 - 1.0)
+     * @param rightSpeed 右轮速度 (0.0 - 1.0)
+     */
+    suspend fun driveCircle(
+        duration: Long = 4000L,
+        leftSpeed: Float = 0.6f,
+        rightSpeed: Float = 0.3f
+    ): Result<Unit>
+    
+    /**
+     * 执行8字形路径运动
+     * @param loopDuration 每个环的持续时间（毫秒）
+     * @param speed 基础速度 (0.0 - 1.0)
+     */
+    suspend fun driveFigureEight(
+        loopDuration: Long = 1000L,
+        speed: Float = 0.5f
+    ): Result<Unit>
+    
+    // ============ 系统控制接口 ============
+    
+    /**
+     * 执行紧急停车序列
+     */
+    suspend fun emergencyStop(): Result<Unit>
+    
+    /**
+     * 执行灯光测试序列
+     */
+    suspend fun lightTest(): Result<Unit>
+    
+    /**
+     * 执行系统自检序列
+     */
+    suspend fun systemSelfTest(): Result<Unit>
+    
+    /**
+     * 执行演示序列
+     */
+    suspend fun demoSequence(): Result<Unit>
+    
+    /**
+     * 安全关机序列
+     */
+    suspend fun safeShutdown(): Result<Unit>
 }
 
 /**
