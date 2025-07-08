@@ -53,6 +53,11 @@ class SimpleCommandProcessor @Inject constructor(
             "前进", "后退", "左转", "右转", "停止", "停车", "刹车",
             "向前", "向后", "向左", "向右", "倒车", "直行",
             "开", "走", "跑", "动", "移动", "行驶",
+            // 特殊路径运动
+            "走方形", "方形路径", "正方形", "转圈", "圆形路径", "画圆",
+            "走8字", "8字形", "八字形",
+            // 系统控制
+            "紧急停车", "急停", "自检", "系统检查", "演示", "表演",
             // 设备控制
             "头灯", "大灯", "灯光", "照明", "转向灯", "指示灯",
             "开灯", "关灯", "打开", "关闭",
@@ -97,35 +102,77 @@ class SimpleCommandProcessor @Inject constructor(
                 // 前进命令
                 text.contains("前进") || text.contains("向前") || text.contains("直行") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val result = robotController.moveForward(speed)
-                    if (result.isSuccess) "好的，小车开始前进" else "前进命令执行失败"
+                    val duration = extractDuration(text) ?: 2000L // 默认2秒
+                    val result = robotController.moveForwardTimed(duration, speed)
+                    if (result.isSuccess) "好的，小车前进" else "前进命令执行失败"
                 }
                 
                 // 后退命令
                 text.contains("后退") || text.contains("向后") || text.contains("倒车") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val result = robotController.moveBackward(speed)
-                    if (result.isSuccess) "好的，小车开始后退" else "后退命令执行失败"
+                    val duration = extractDuration(text) ?: 2000L // 默认2秒
+                    val result = robotController.moveBackwardTimed(duration, speed)
+                    if (result.isSuccess) "好的，小车后退" else "后退命令执行失败"
                 }
                 
                 // 左转命令
                 text.contains("左转") || text.contains("向左") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val result = robotController.turnLeft(speed)
-                    if (result.isSuccess) "好的，小车开始左转" else "左转命令执行失败"
+                    val duration = extractDuration(text) ?: 1000L // 默认1秒
+                    val result = robotController.turnLeftTimed(duration, speed)
+                    if (result.isSuccess) "好的，小车左转" else "左转命令执行失败"
                 }
                 
                 // 右转命令
                 text.contains("右转") || text.contains("向右") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val result = robotController.turnRight(speed)
-                    if (result.isSuccess) "好的，小车开始右转" else "右转命令执行失败"
+                    val duration = extractDuration(text) ?: 1000L // 默认1秒
+                    val result = robotController.turnRightTimed(duration, speed)
+                    if (result.isSuccess) "好的，小车右转" else "右转命令执行失败"
                 }
                 
                 // 停止命令
                 text.contains("停止") || text.contains("停车") || text.contains("刹车") -> {
                     val result = robotController.stop()
                     if (result.isSuccess) "好的，小车已停止" else "停止命令执行失败"
+                }
+                
+                // 特殊路径运动命令
+                text.contains("走方形") || text.contains("方形路径") || text.contains("正方形") -> {
+                    val sideLength = extractDuration(text) ?: 2000L
+                    val speed = extractSpeed(text) ?: 0.5f
+                    val result = robotController.driveSquare(sideLength, speed)
+                    if (result.isSuccess) "好的，小车开始走方形路径，每边${sideLength/1000}秒" else "方形路径执行失败"
+                }
+                
+                text.contains("转圈") || text.contains("圆形路径") || text.contains("画圆") -> {
+                    val duration = extractDuration(text) ?: 4000L
+                    val speed = extractSpeed(text) ?: 0.5f
+                    val result = robotController.driveCircle(duration, speed + 0.1f, speed - 0.1f)
+                    if (result.isSuccess) "好的，小车开始转圈，持续${duration/1000}秒" else "转圈执行失败"
+                }
+                
+                text.contains("走8字") || text.contains("8字形") || text.contains("八字形") -> {
+                    val loopDuration = extractDuration(text) ?: 1000L
+                    val speed = extractSpeed(text) ?: 0.5f
+                    val result = robotController.driveFigureEight(loopDuration, speed)
+                    if (result.isSuccess) "好的，小车开始走8字形路径，每环${loopDuration/1000}秒" else "8字形路径执行失败"
+                }
+                
+                // 系统控制命令
+                text.contains("紧急停车") || text.contains("急停") -> {
+                    val result = robotController.emergencyStop()
+                    if (result.isSuccess) "紧急停车程序已启动" else "紧急停车失败"
+                }
+                
+                text.contains("自检") || text.contains("系统检查") -> {
+                    val result = robotController.systemSelfTest()
+                    if (result.isSuccess) "系统自检完成，所有功能正常" else "系统自检失败"
+                }
+                
+                text.contains("演示") || text.contains("表演") -> {
+                    val result = robotController.demoSequence()
+                    if (result.isSuccess) "演示程序执行完成" else "演示程序执行失败"
                 }
                 
                 // 头灯控制
@@ -260,6 +307,64 @@ class SimpleCommandProcessor @Inject constructor(
             }
         } catch (e: Exception) {
             Timber.e(e, "提取速度值失败: ${e.message}")
+            return null
+        }
+    }
+
+    /**
+     * 从文本中提取时长值（毫秒）
+     */
+    private fun extractDuration(text: String): Long? {
+        try {
+            // 查找时间相关的模式：数字+时间单位
+            val timePatterns = listOf(
+                Regex("(\\d+(\\.\\d+)?)\\s*秒"),
+                Regex("(\\d+(\\.\\d+)?)\\s*分钟"),
+                Regex("(\\d+(\\.\\d+)?)\\s*小时"),
+                Regex("(\\d+(\\.\\d+)?)\\s*毫秒"),
+                Regex("(\\d+(\\.\\d+)?)\\s*s"),
+                Regex("(\\d+(\\.\\d+)?)\\s*min"),
+                Regex("(\\d+(\\.\\d+)?)\\s*ms")
+            )
+            
+            for (pattern in timePatterns) {
+                val match = pattern.find(text)
+                if (match != null) {
+                    val number = match.groupValues[1].toFloatOrNull()
+                    if (number != null) {
+                        return when {
+                            text.contains("毫秒") || text.contains("ms") -> number.toLong()
+                            text.contains("分钟") || text.contains("min") -> (number * 60 * 1000).toLong()
+                            text.contains("小时") -> (number * 60 * 60 * 1000).toLong()
+                            text.contains("秒") || text.contains("s") -> (number * 1000).toLong()
+                            else -> (number * 1000).toLong() // 默认按秒处理
+                        }
+                    }
+                }
+            }
+            
+            // 查找纯数字（假设为秒）
+            val numberRegex = Regex("\\d+(\\.\\d+)?")
+            val matches = numberRegex.findAll(text)
+            
+            for (match in matches) {
+                val number = match.value.toFloatOrNull()
+                if (number != null && number > 0 && number <= 60) { // 合理的秒数范围
+                    return (number * 1000).toLong()
+                }
+            }
+            
+            // 查找时长关键词
+            return when {
+                text.contains("瞬间") || text.contains("一下") -> 500L
+                text.contains("一会") || text.contains("片刻") -> 1500L
+                text.contains("短时间") || text.contains("短暂") -> 1000L
+                text.contains("长时间") || text.contains("久一点") -> 5000L
+                text.contains("很久") -> 10000L
+                else -> null
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "提取时长值失败: ${e.message}")
             return null
         }
     }
