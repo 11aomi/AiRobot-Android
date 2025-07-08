@@ -18,6 +18,14 @@ import kotlinx.coroutines.flow.collectLatest
 import app.web.drjackycv.domain.voice.VoiceManager
 import app.web.drjackycv.domain.voice.VoiceState
 import app.web.drjackycv.domain.voice.VoiceError
+import app.web.drjackycv.domain.emotion.EmotionManager
+import app.web.drjackycv.domain.emotion.EmotionAnalyzer
+import app.web.drjackycv.domain.emotion.FunctionalEmotionAnalyzer
+import app.web.drjackycv.domain.emotion.EmotionType
+import app.web.drjackycv.domain.emotion.*
+import app.web.drjackycv.domain.service.TimeService
+import app.web.drjackycv.domain.service.VolumeService
+import app.web.drjackycv.domain.service.SystemMonitorService
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,24 +62,34 @@ data class ChatState(
     val voiceErrorMessage: String = "",
     val isVoiceInitialized: Boolean = false,
     // TTS相关状态
-    val isTtsSpeaking: Boolean = false          // 是否正在TTS播报
+    val isTtsSpeaking: Boolean = false,         // 是否正在TTS播报
+    // 表情相关状态
+    val currentEmotion: EmotionType = EmotionType.BLINK,  // 当前表情
+    val emotionChangeReason: String = ""        // 表情变化原因
 )
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val voiceManager: VoiceManager,
-    private val robotController: app.web.drjackycv.domain.controller.RobotController
+    private val robotController: app.web.drjackycv.domain.controller.RobotController,
+    private val emotionManager: EmotionManager,
+    private val emotionAnalyzer: EmotionAnalyzer,
+    private val functionalEmotionAnalyzer: FunctionalEmotionAnalyzer,
+    private val timeService: TimeService,
+    private val volumeService: VolumeService,
+    private val systemMonitorService: SystemMonitorService
 ) : ViewModel() {
     
     private val _chatState = MutableStateFlow(ChatState())
     
-    // 组合聊天状态和语音状态
+    // 组合聊天状态、语音状态和表情状态
     val chatState: StateFlow<ChatState> = combine(
         _chatState,
         voiceManager.state,
-        voiceManager.hasRecordPermission
-    ) { chatState, voiceState, hasPermission ->
+        voiceManager.hasRecordPermission,
+        emotionManager.currentEmotion
+    ) { chatState, voiceState, hasPermission, currentEmotion ->
         chatState.copy(
             voiceState = voiceState,
             hasRecordPermission = hasPermission,
@@ -79,7 +97,8 @@ class ChatViewModel @Inject constructor(
                 is VoiceState.Error -> getVoiceErrorMessage(voiceState.error)
                 else -> ""
             },
-            isVoiceInitialized = voiceState !is VoiceState.Error || chatState.isVoiceInitialized
+            isVoiceInitialized = voiceState !is VoiceState.Error || chatState.isVoiceInitialized,
+            currentEmotion = currentEmotion
         )
     }.stateIn(
         scope = viewModelScope,
@@ -275,6 +294,16 @@ class ChatViewModel @Inject constructor(
                         )
                     )
                     
+                    // 分析LLM响应的情感并切换表情
+                    viewModelScope.launch {
+                        val emotionAnalysis = emotionAnalyzer.analyzeLLMResponse(finalMessage)
+                        Timber.d("LLM响应情感分析: ${emotionAnalysis.primaryEmotion.displayName}, 置信度: ${emotionAnalysis.confidence}")
+                        emotionManager.changeEmotion(
+                            emotionAnalysis.primaryEmotion, 
+                            "llm_response_${emotionAnalysis.confidence}"
+                        )
+                    }
+                    
                     // 统一TTS处理：播报LLM回复
                     speakText(finalMessage)
                 }
@@ -430,6 +459,36 @@ class ChatViewModel @Inject constructor(
                 type = MessageType.REACTION
             )
         )
+    }
+    
+    // ===== 表情管理相关方法 =====
+    
+    /**
+     * 手动切换表情
+     */
+    fun changeEmotion(emotion: EmotionType, reason: String = "manual") {
+        viewModelScope.launch {
+            emotionManager.changeEmotion(emotion, reason)
+        }
+    }
+    
+    /**
+     * 获取当前表情
+     */
+    fun getCurrentEmotion(): EmotionType {
+        return emotionManager.getCurrentEmotion()
+    }
+    
+    /**
+     * 获取表情历史
+     */
+    fun getEmotionHistory() = emotionManager.getEmotionHistory()
+    
+    /**
+     * 清除表情历史
+     */
+    fun clearEmotionHistory() {
+        emotionManager.clearHistory()
     }
     
     // 选择不同的LLM提供商
@@ -610,7 +669,68 @@ class ChatViewModel @Inject constructor(
         
         viewModelScope.launch {
             try {
-                // 首先检查是否是小车控制命令，如果是则直接使用RobotController执行
+                // 使用EmotionAnalyzer分析语音输入
+                val voiceAnalysis = emotionAnalyzer.analyzeVoiceInput(command)
+                Timber.d("语音分析结果: ${voiceAnalysis.category}, 表情: ${voiceAnalysis.emotion.displayName}")
+                
+                // 根据分析结果切换表情
+                emotionManager.changeEmotion(voiceAnalysis.emotion, "voice_input_${voiceAnalysis.category}")
+                
+                // 首先检查是否是问候语，直接处理
+                if (voiceAnalysis.category == "greeting") {
+                    val greetingResponse = processGreetingCommand(command)
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加问候回复
+                    addMessage(
+                        ChatMessage(
+                            content = greetingResponse,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报问候回复
+                    speakText(greetingResponse)
+                    return@launch
+                }
+                
+                // 检查是否是感谢语，直接处理
+                if (voiceAnalysis.category == "thank_you") {
+                    val thankResponse = processThankYouCommand(command)
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加感谢回复
+                    addMessage(
+                        ChatMessage(
+                            content = thankResponse,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报感谢回复
+                    speakText(thankResponse)
+                    return@launch
+                }
+                
+                // 然后检查是否是小车控制命令，如果是则直接使用RobotController执行
                 val robotCommandResult = processRobotControlCommand(command)
                 
                 if (robotCommandResult != null) {
@@ -640,7 +760,97 @@ class ChatViewModel @Inject constructor(
                     return@launch
                 }
                 
-                // 不是小车控制命令，使用原有的VoiceManager处理流程
+                // 检查是否是时间查询命令
+                val timeCommandResult = timeService.processTimeCommand(command)
+                
+                if (timeCommandResult.isNotEmpty()) {
+                    // 是时间查询命令，已经处理完成
+                    Timber.d("时间查询命令已处理: $command -> $timeCommandResult")
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加查询结果反馈
+                    addMessage(
+                        ChatMessage(
+                            content = timeCommandResult,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报查询结果
+                    speakText(timeCommandResult)
+                    return@launch
+                }
+                
+                // 检查是否是音量控制命令
+                val volumeCommandResult = volumeService.processVolumeCommand(command)
+                
+                if (volumeCommandResult.isNotEmpty()) {
+                    // 是音量控制命令，已经处理完成
+                    Timber.d("音量控制命令已处理: $command -> $volumeCommandResult")
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加操作结果反馈
+                    addMessage(
+                        ChatMessage(
+                            content = volumeCommandResult,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报操作结果
+                    speakText(volumeCommandResult)
+                    return@launch
+                }
+                
+                // 检查是否是系统查询命令
+                val systemQueryResult = systemMonitorService.processSystemQuery(command)
+                
+                if (systemQueryResult.isNotEmpty()) {
+                    // 是系统查询命令，已经处理完成
+                    Timber.d("系统查询命令已处理: $command -> $systemQueryResult")
+                    
+                    // 添加语音消息到聊天历史
+                    addMessage(
+                        ChatMessage(
+                            content = command,
+                            isFromUser = true,
+                            type = MessageType.VOICE
+                        )
+                    )
+                    
+                    // 添加查询结果反馈
+                    addMessage(
+                        ChatMessage(
+                            content = systemQueryResult,
+                            isFromUser = false,
+                            type = MessageType.SYSTEM
+                        )
+                    )
+                    
+                    // TTS播报查询结果
+                    speakText(systemQueryResult)
+                    return@launch
+                }
+                
+                // 不是小车控制命令、时间查询命令、音量控制命令和系统查询命令，使用原有的VoiceManager处理流程
                 val response = voiceManager.processTextCommand(command)
                 
                 if (response.isSuccess) {
@@ -712,10 +922,16 @@ class ChatViewModel @Inject constructor(
                 // 前进命令
                 lowerCommand.contains("前进") || lowerCommand.contains("向前") || 
                 lowerCommand.contains("往前") || lowerCommand.contains("前行") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.MOVE_FORWARD)
+                    emotionManager.changeEmotion(emotion, "vehicle_move_forward")
+                    
                     val result = robotController.moveForward(0.6f) // 60% 速度前进
                     if (result.isSuccess) {
                         "好的，开始前进"
                     } else {
+                        // 执行失败，切换到错误表情
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "前进命令执行失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -723,10 +939,15 @@ class ChatViewModel @Inject constructor(
                 // 后退命令
                 lowerCommand.contains("后退") || lowerCommand.contains("向后") || 
                 lowerCommand.contains("往后") || lowerCommand.contains("倒退") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.MOVE_BACKWARD)
+                    emotionManager.changeEmotion(emotion, "vehicle_move_backward")
+                    
                     val result = robotController.moveBackward(0.6f) // 60% 速度后退
                     if (result.isSuccess) {
                         "好的，开始后退"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "后退命令执行失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -734,10 +955,15 @@ class ChatViewModel @Inject constructor(
                 // 左转命令
                 lowerCommand.contains("左转") || lowerCommand.contains("向左") || 
                 lowerCommand.contains("往左") || lowerCommand.contains("左拐") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.TURN_LEFT)
+                    emotionManager.changeEmotion(emotion, "vehicle_turn_left")
+                    
                     val result = robotController.turnLeft(0.5f) // 50% 速度左转
                     if (result.isSuccess) {
                         "好的，开始左转"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "左转命令执行失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -745,10 +971,15 @@ class ChatViewModel @Inject constructor(
                 // 右转命令
                 lowerCommand.contains("右转") || lowerCommand.contains("向右") || 
                 lowerCommand.contains("往右") || lowerCommand.contains("右拐") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.TURN_RIGHT)
+                    emotionManager.changeEmotion(emotion, "vehicle_turn_right")
+                    
                     val result = robotController.turnRight(0.5f) // 50% 速度右转
                     if (result.isSuccess) {
                         "好的，开始右转"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "右转命令执行失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -756,10 +987,15 @@ class ChatViewModel @Inject constructor(
                 // 停止命令
                 lowerCommand.contains("停止") || lowerCommand.contains("停下") || 
                 lowerCommand.contains("暂停") || lowerCommand.contains("刹车") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.STOP)
+                    emotionManager.changeEmotion(emotion, "vehicle_stop")
+                    
                     val result = robotController.stop()
                     if (result.isSuccess) {
                         "好的，已停止"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "停止命令执行失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -767,20 +1003,30 @@ class ChatViewModel @Inject constructor(
                 // 头灯控制命令
                 lowerCommand.contains("开灯") || lowerCommand.contains("打开头灯") || 
                 lowerCommand.contains("头灯开") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.HEADLIGHT_ON)
+                    emotionManager.changeEmotion(emotion, "vehicle_headlight_on")
+                    
                     val result = robotController.setHeadlight(true)
                     if (result.isSuccess) {
                         "好的，头灯已打开"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "头灯控制失败：${result.exceptionOrNull()?.message}"
                     }
                 }
                 
                 lowerCommand.contains("关灯") || lowerCommand.contains("关闭头灯") || 
                 lowerCommand.contains("头灯关") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.HEADLIGHT_OFF)
+                    emotionManager.changeEmotion(emotion, "vehicle_headlight_off")
+                    
                     val result = robotController.setHeadlight(false)
                     if (result.isSuccess) {
                         "好的，头灯已关闭"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "vehicle_command_failed")
                         "头灯控制失败：${result.exceptionOrNull()?.message}"
                     }
                 }
@@ -788,21 +1034,34 @@ class ChatViewModel @Inject constructor(
                 // 状态查询命令
                 lowerCommand.contains("状态") || lowerCommand.contains("怎么样") || 
                 lowerCommand.contains("情况") || lowerCommand.contains("检查") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeVehicleControl(command, VehicleAction.STATUS_QUERY)
+                    emotionManager.changeEmotion(emotion, "vehicle_status_query")
+                    
                     val statusResult = robotController.getCurrentStatus()
                     if (statusResult.isSuccess) {
                         val status = statusResult.getOrNull()
+                        // 查询成功，切换到满意表情
+                        emotionManager.changeEmotion(EmotionType.SATISFIED, "status_query_success")
                         "当前状态：${status?.getStatusSummary() ?: "无状态数据"}"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "status_query_failed")
                         "状态查询失败：${statusResult.exceptionOrNull()?.message}"
                     }
                 }
                 
                 // 连接状态命令
                 lowerCommand.contains("连接") && lowerCommand.contains("状态") -> {
+                    // 分析并切换表情
+                    val emotion = functionalEmotionAnalyzer.analyzeSystemQuery(SystemQueryType.NETWORK_STATUS)
+                    emotionManager.changeEmotion(emotion, "connection_status_query")
+                    
                     val isConnected = robotController.isConnected()
                     if (isConnected) {
+                        emotionManager.changeEmotion(EmotionType.SATISFIED, "connection_ok")
                         "小车已连接"
                     } else {
+                        emotionManager.changeEmotion(EmotionType.PANIC, "connection_lost")
                         "小车未连接"
                     }
                 }
@@ -1072,6 +1331,56 @@ class ChatViewModel @Inject constructor(
                 speakText("测试过程中出现异常")
             }
         }
+    }
+    
+    /**
+     * 处理问候语命令
+     * @param command 原始语音命令
+     * @return 问候回复
+     */
+    private fun processGreetingCommand(command: String): String {
+        Timber.d("处理问候语: $command")
+        
+        val responses = listOf(
+            "你好！我是小宝，很高兴为您服务！",
+            "您好！有什么可以帮助您的吗？",
+            "你好！今天过得怎么样？",
+            "您好！我是您的语音助手小宝！",
+            "你好！很高兴见到您！"
+        )
+        
+        // 保持满意表情持续3秒
+        viewModelScope.launch {
+            delay(3000)
+            emotionManager.changeEmotion(EmotionType.BLINK, "greeting_completed")
+        }
+        
+        return responses.random()
+    }
+    
+    /**
+     * 处理感谢语命令
+     * @param command 原始语音命令
+     * @return 感谢回复
+     */
+    private fun processThankYouCommand(command: String): String {
+        Timber.d("处理感谢语: $command")
+        
+        val responses = listOf(
+            "不客气！很高兴能帮助您！",
+            "不用谢！这是我应该做的！",
+            "我的荣幸！还有其他需要帮助的吗？",
+            "不客气！随时为您服务！",
+            "很高兴能为您提供帮助！"
+        )
+        
+        // 保持满意表情持续2秒
+        viewModelScope.launch {
+            delay(2000)
+            emotionManager.changeEmotion(EmotionType.BLINK, "thank_you_completed")
+        }
+        
+        return responses.random()
     }
     
     /**
