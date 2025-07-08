@@ -43,7 +43,7 @@ class SherpaRecognizer @Inject constructor(
     private var samplesBuffer = ArrayList<FloatArray>()
     
     // 静音检测相关参数
-    private val silenceThreshold = 0.002f // 降低静音阈值，使其更敏感
+    private val silenceThreshold = 0.001f // 降低静音阈值，使其更敏感0.002f-0.001f
     private val silenceFrames = 5 // 连续静音帧数，约0.5秒
     private val minSpeechFrames = 3 // 最少需要有0.3秒的语音才进行识别
     private var hasSpeech = false // 标记是否检测到有效语音
@@ -53,7 +53,7 @@ class SherpaRecognizer @Inject constructor(
     private var forceRecognition = false // 用于强制触发识别
     
     // VAD相关参数
-    private val vadEnergyThreshold = 0.002f // VAD能量阈值，超过此值视为有语音
+    private val vadEnergyThreshold = 0.001f // VAD能量阈值，超过此值视为有语音0.002f-0.001f
     private val minVadFrames = 2 // 最少需要检测到连续的VAD帧数才启动识别
     private var vadFramesCounter = 0 // 连续VAD帧计数
     private val maxSilenceFramesBeforeReset = 20 // 最大静音帧数，超过此值重置VAD状态

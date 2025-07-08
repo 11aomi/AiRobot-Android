@@ -266,32 +266,42 @@ class VoiceManagerImpl @Inject constructor(
                                                 
                                                 // 如果有正在处理的命令且命令处理锁未被占用，尝试处理命令
                                                 if (!commandProcessingLock.get() && lastRecognitionResult.length >= MIN_COMMAND_LENGTH) {
-                                                    val commandToProcess = lastRecognitionResult
+                                                        val commandToProcess = lastRecognitionResult
                                                     
-                                                    // 确保不重复处理相同命令
-                                                    if (commandToProcess != lastProcessedCommand) {
+
                                                         // 设置命令处理锁
                                                         if (commandProcessingLock.compareAndSet(false, true)) {
                                                             lastProcessedCommand = commandToProcess
                                                             
-                                                            // 在主线程中处理命令
-                                                            voiceScope.launch(Dispatchers.Main) {
+                                                            // 在后台线程中处理命令，仅在需要更新UI状态时切换到主线程
+                                                            voiceScope.launch(Dispatchers.IO) {
                                                                 try {
-                                                                    _state.value = VoiceState.Processing
+                                                                    // 更新UI状态需要在主线程进行
+                                                                    withContext(Dispatchers.Main) {
+                                                                        _state.value = VoiceState.Processing
+                                                                    }
+                                                                    
                                                                     Timber.d("静音检测触发命令处理: $commandToProcess")
+                                                                    
                                                                     // 添加短暂延迟，确保获取到最终识别结果
                                                                     delay(100)
+                                                                    
+                                                                    // 处理命令
                                                                     processVoiceCommand(commandToProcess)
                                                                 } catch (e: Exception) {
                                                                     Timber.e(e, "静音检测命令处理失败: ${e.message}")
-                                                                    _state.value = VoiceState.WakeWordDetected
+                                                                    
+                                                                    // 更新UI状态需要在主线程进行
+                                                                    withContext(Dispatchers.Main) {
+                                                                        _state.value = VoiceState.WakeWordDetected
+                                                                    }
                                                                 } finally {
                                                                     // 释放命令处理锁
                                                                     commandProcessingLock.set(false)
                                                                 }
                                                             }
                                                         }
-                                                    }
+
                                                 }
                                                 
                                                 // 重置说话状态
