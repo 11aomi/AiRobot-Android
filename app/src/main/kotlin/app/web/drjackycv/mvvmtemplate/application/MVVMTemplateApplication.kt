@@ -10,6 +10,7 @@ import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import app.web.drjackycv.domain.controller.RobotController
+import app.web.drjackycv.mvvmtemplate.vision.VisionManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
         
         // 初始化机器人控制器
         initializeRobotController()
+        
+        // 初始化视觉管理器
+        initializeVisionManager()
     }
 
     /**
@@ -205,8 +209,46 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
     }
 
+    /**
+     * 初始化视觉管理器
+     */
+    private fun initializeVisionManager() {
+        applicationScope.launch {
+            try {
+                Timber.d("开始初始化视觉管理器...")
+                
+                // 延迟一段时间再初始化
+                kotlinx.coroutines.delay(3000)
+                
+                val result = VisionManager.initialize(this@MVVMTemplateApplication)
+                if (result.isSuccess) {
+                    Timber.d("✅ 视觉管理器初始化成功")
+                    
+                    // 监听检测结果
+                    launch {
+                        VisionManager.detectionResults.collect { result ->
+                            val summary = result.detections.joinToString(", ") { 
+                                "${it.label}(${String.format("%.2f", it.confidence)})" 
+                            }
+                            Timber.i("🔍 [${result.type}] 检测结果: $summary")
+                        }
+                    }
+                    
+                } else {
+                    val error = result.exceptionOrNull()
+                    Timber.w("⚠️ 视觉管理器初始化失败: ${error?.message}")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "❌ 视觉管理器初始化异常: ${e.message}")
+                Timber.i("💡 应用启动不受影响，视觉功能暂时不可用")
+            }
+        }
+    }
+
     override fun onTerminate() {
         super.onTerminate()
+        // 释放视觉管理器资源
+        VisionManager.release()
         // 取消应用级协程作用域
         applicationScope.cancel()
     }
