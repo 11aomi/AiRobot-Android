@@ -10,7 +10,7 @@ import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import app.web.drjackycv.domain.controller.RobotController
-import app.web.drjackycv.mvvmtemplate.vision.VisionManager
+import app.web.drjackycv.domain.service.VisionService
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +31,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
     
     @Inject
     lateinit var robotController: RobotController
+    
+    @Inject
+    lateinit var visionService: VisionService
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -78,8 +81,8 @@ class MVVMTemplateApplication : MultiDexApplication() {
         // 初始化机器人控制器
         initializeRobotController()
         
-        // 初始化视觉管理器
-        initializeVisionManager()
+        // 初始化视觉服务
+        initializeVisionService()
     }
 
     /**
@@ -210,25 +213,25 @@ class MVVMTemplateApplication : MultiDexApplication() {
     }
 
     /**
-     * 初始化视觉管理器
+     * 初始化视觉服务
      */
-    private fun initializeVisionManager() {
+    private fun initializeVisionService() {
         applicationScope.launch {
             try {
-                Timber.d("开始初始化视觉管理器...")
+                Timber.d("开始初始化视觉服务...")
                 
                 // 延迟一段时间再初始化
                 kotlinx.coroutines.delay(3000)
                 
-                val result = VisionManager.initialize(this@MVVMTemplateApplication)
+                val result = visionService.initialize()
                 if (result.isSuccess) {
-                    Timber.d("✅ 视觉管理器初始化成功")
+                    Timber.d("✅ 视觉服务初始化成功")
                     
                     // 监听检测结果
                     launch {
-                        VisionManager.detectionResults.collect { result ->
+                        visionService.detectionResults.collect { result ->
                             val summary = result.detections.joinToString(", ") { 
-                                "${it.label}(${String.format("%.2f", it.confidence)})" 
+                                "${it.displayName}(${String.format("%.2f", it.score)})" 
                             }
                             Timber.i("🔍 [${result.type}] 检测结果: $summary")
                         }
@@ -236,10 +239,10 @@ class MVVMTemplateApplication : MultiDexApplication() {
                     
                 } else {
                     val error = result.exceptionOrNull()
-                    Timber.w("⚠️ 视觉管理器初始化失败: ${error?.message}")
+                    Timber.w("⚠️ 视觉服务初始化失败: ${error?.message}")
                 }
             } catch (e: Exception) {
-                Timber.e(e, "❌ 视觉管理器初始化异常: ${e.message}")
+                Timber.e(e, "❌ 视觉服务初始化异常: ${e.message}")
                 Timber.i("💡 应用启动不受影响，视觉功能暂时不可用")
             }
         }
@@ -247,8 +250,10 @@ class MVVMTemplateApplication : MultiDexApplication() {
 
     override fun onTerminate() {
         super.onTerminate()
-        // 释放视觉管理器资源
-        VisionManager.release()
+        // 释放视觉服务资源
+        applicationScope.launch {
+            visionService.release()
+        }
         // 取消应用级协程作用域
         applicationScope.cancel()
     }
