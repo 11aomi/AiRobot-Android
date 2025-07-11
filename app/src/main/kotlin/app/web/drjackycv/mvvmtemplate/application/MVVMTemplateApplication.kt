@@ -18,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -222,6 +224,21 @@ class MVVMTemplateApplication : MultiDexApplication() {
                 
                 // 延迟一段时间再初始化
                 kotlinx.coroutines.delay(3000)
+                
+                // 检查摄像头权限
+                val hasCameraPermission = ContextCompat.checkSelfPermission(
+                    this@MVVMTemplateApplication,
+                    android.Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                
+                Timber.i("📷 摄像头权限状态: ${if (hasCameraPermission) "已授予" else "未授予"}")
+                visionService.setCameraPermission(hasCameraPermission)
+                
+                if (!hasCameraPermission) {
+                    Timber.w("⚠️ 摄像头权限未授予，Vision服务将无法工作")
+                    Timber.w("💡 请在应用设置中授予摄像头权限，或通过系统提醒授予")
+                    return@launch
+                }
                 
                 val result = visionService.initialize()
                 if (result.isSuccess) {

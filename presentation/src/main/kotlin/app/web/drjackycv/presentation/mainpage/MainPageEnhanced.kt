@@ -7,6 +7,10 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,17 +64,44 @@ fun EnhancedMainPageScreen(
         voiceViewModel.updatePermissionState(isGranted)
     }
     
-    // 检查并请求录音权限
+    // 摄像头权限请求器
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Timber.d("摄像头权限请求结果: $isGranted")
+        mainViewModel.setCameraPermission(isGranted)
+        if (isGranted) {
+            mainViewModel.initializeVision()
+        }
+    }
+    
+    // 检查并请求录音/摄像头权限
     LaunchedEffect(Unit) {
-        val hasPermission = ContextCompat.checkSelfPermission(
+        val hasRecordPermission = ContextCompat.checkSelfPermission(
             context, 
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         
-        Timber.d("当前录音权限状态: $hasPermission")
-        voiceViewModel.updatePermissionState(hasPermission)
+        Timber.d("当前录音权限状态: $hasRecordPermission")
+        voiceViewModel.updatePermissionState(hasRecordPermission)
         
-        // 如果没有权限，等待用户主动点击语音按钮时再请求
+        // 检查摄像头权限
+        val hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        
+        Timber.d("当前摄像头权限状态: $hasCameraPermission")
+        mainViewModel.setCameraPermission(hasCameraPermission)
+        
+        // 如果有摄像头权限，自动初始化Vision服务
+        if (hasCameraPermission) {
+            mainViewModel.initializeVision()
+        } else {
+            Timber.w("⚠️ 摄像头权限未授予，需要用户手动授权")
+        }
+        
+        // 如果没有权限，等待用户主动点击按钮时再请求
         // 这样可以避免页面加载时立即弹出权限请求
     }
     
@@ -192,10 +223,91 @@ fun EnhancedMainPageScreen(
                         .align(Alignment.TopEnd)
                         .padding(16.dp)
                 )
+                
+                // 视觉控制面板（右上角，在语音面板下方）
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 120.dp, end = 16.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    VisionControlPanel(
+                        mainViewModel = mainViewModel,
+                        cameraPermissionLauncher = cameraPermissionLauncher,
+                        context = context
+                    )
+                    
+                    // 权限状态提示
+                    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+                    if (!hasCameraPermission) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+                            )
+                        ) {
+                            Text(
+                                text = "📷 摄像头",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
             }
         }
     }
 }
+        }
+    }
+}
+
+/**
+ * 视觉控制面板组件
+ */
+@Composable
+fun VisionControlPanel(
+    mainViewModel: MainPageViewModel,
+    cameraPermissionLauncher: androidx.activity.compose.ManagedActivityResultLauncher<String, Boolean>,
+    context: android.content.Context,
+    modifier: Modifier = Modifier
+) {
+    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+    
+    // 简化版的摄像头权限控制按钮
+    FloatingActionButton(
+        onClick = {
+            if (!hasCameraPermission) {
+                Timber.d("📷 请求摄像头权限")
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            } else {
+                Timber.i("📷 摄像头权限已获取，开始人脸检测")
+                mainViewModel.startFaceDetection()
+            }
+        },
+        modifier = modifier.size(48.dp),
+        containerColor = if (hasCameraPermission) 
+            MaterialTheme.colorScheme.primary 
+        else 
+            MaterialTheme.colorScheme.errorContainer,
+        contentColor = if (hasCameraPermission) 
+            MaterialTheme.colorScheme.onPrimary 
+        else 
+            MaterialTheme.colorScheme.onErrorContainer
+    ) {
+        Icon(
+            imageVector = if (hasCameraPermission) 
+                Icons.Filled.CameraAlt 
+            else 
+                Icons.Filled.MicOff,  // 重用这个图标表示权限缺失
+            contentDescription = if (hasCameraPermission) 
+                "开始视觉检测" 
+            else 
+                "需要摄像头权限",
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
 
 /**
  * 聊天内容包装器，将原有chatContent与增强功能结合

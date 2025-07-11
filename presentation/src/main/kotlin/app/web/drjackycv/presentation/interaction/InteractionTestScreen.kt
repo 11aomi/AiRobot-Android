@@ -26,6 +26,18 @@ import app.web.drjackycv.presentation.chat.ChatDialog
 import app.web.drjackycv.presentation.chat.ChatTestInterface
 import app.web.drjackycv.presentation.chat.ChatStateMonitor
 import app.web.drjackycv.domain.chat.entity.ApiType
+// 新的aivision-library导入
+import com.airobot.aivision.compose.VisionCameraView
+import com.airobot.aivision.viewmodel.VisionViewModel
+import com.airobot.aivision.core.*
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.text.style.TextAlign
 
 @Composable
 fun InteractionTestScreen(
@@ -102,6 +114,23 @@ fun InteractionTestScreen(
         // 人脸识别测试
         FaceDetectionCard(
             onFaceDetected = mainViewModel::handleFaceDetection
+        )
+        
+        // 新增：实时视觉检测测试
+        VisionDetectionTestCard(
+            onVisionResult = { result ->
+                // 当有检测结果时，可以触发相关的处理逻辑
+                if (result.detections.isNotEmpty()) {
+                    val detection = result.detections.first()
+                    val detectionType = if (detection.keyPoints.size == 21) "手势" else "人脸"
+                    val detectionInfo = if (detection.categories.isNotEmpty()) {
+                        detection.categories.first().displayName
+                    } else {
+                        "未知"
+                    }
+                    mainViewModel.handleFaceDetection("检测到${detectionType}: ${detectionInfo}")
+                }
+            }
         )
         
         // 模式切换
@@ -1019,6 +1048,378 @@ fun RobotModeCard(
                         )
                     ) {
                         Text(mode.name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * AI视觉检测测试卡片 - 基于新的aivision-library实现
+ */
+@Composable
+fun VisionDetectionTestCard(
+    onVisionResult: (VisionResult) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val visionViewModel: VisionViewModel = viewModel()
+    var isExpanded by remember { mutableStateOf(false) }
+    
+    // 监听ViewModel状态
+    val detectorState by visionViewModel.detectorState.collectAsStateWithLifecycle()
+    val detectionResults by visionViewModel.detectionResults.collectAsStateWithLifecycle()
+    val errorState by visionViewModel.errorState.collectAsStateWithLifecycle()
+    val currentConfig by visionViewModel.currentConfig.collectAsStateWithLifecycle()
+    val performanceStats by visionViewModel.performanceStats.collectAsStateWithLifecycle()
+    
+    // 当有检测结果时通知父组件
+    LaunchedEffect(detectionResults) {
+        detectionResults?.let { result ->
+            onVisionResult(result)
+        }
+    }
+    
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2D2D2D))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 标题和展开按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "AI前置相机人脸识别 📹",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                
+                Button(
+                    onClick = { isExpanded = !isExpanded }
+                ) {
+                    Text(if (isExpanded) "收起" else "展开")
+                }
+            }
+            
+            // 初始化按钮
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = {
+                        visionViewModel.initializeFaceDetector(
+                            context = context,
+                            confidence = 0.5f,
+                            delegateType = DelegateType.GPU,
+                            runningMode = RunningMode.LIVE_STREAM
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = when (detectorState) {
+                            is DetectorState.Ready -> Color(0xFF4CAF50)
+                            is DetectorState.Initializing -> Color(0xFFFF9800)
+                            is DetectorState.Error -> Color(0xFFFF5722)
+                            else -> Color(0xFF2196F3)
+                        }
+                    )
+                ) {
+                    Text(
+                        when (detectorState) {
+                            is DetectorState.Ready -> "✅ 已就绪"
+                            is DetectorState.Initializing -> "⚡ 初始化中"
+                            is DetectorState.Error -> "❌ 错误"
+                            else -> "🚀 初始化检测器"
+                        },
+                        fontSize = 12.sp
+                    )
+                }
+                
+                // 配置按钮
+                Button(
+                    onClick = {
+                        visionViewModel.switchDelegate(
+                            if (currentConfig?.delegateType == DelegateType.GPU) 
+                                DelegateType.CPU 
+                            else 
+                                DelegateType.GPU
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = detectorState is DetectorState.Ready
+                ) {
+                    Text(
+                        "🔄 ${currentConfig?.delegateType?.name ?: "GPU"}",
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            
+            // 状态信息
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                StatusItem("检测器状态", when (detectorState) {
+                    is DetectorState.Uninitialized -> "未初始化"
+                    is DetectorState.Initializing -> "初始化中"
+                    is DetectorState.Ready -> "就绪"
+                    is DetectorState.Processing -> "处理中"
+                    is DetectorState.Error -> "错误"
+                })
+                StatusItem("推理硬件", currentConfig?.delegateType?.name ?: "未配置")
+            }
+            
+            // 性能统计
+            if (performanceStats.totalInferences > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    StatusItem("推理次数", "${performanceStats.totalInferences}")
+                    StatusItem("平均推理时间", "${performanceStats.averageInferenceTime}ms")
+                }
+            }
+            
+            // 最新检测结果
+            detectionResults?.let { result ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E3A8A).copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "🎯 最新检测结果",
+                            color = Color.Cyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        
+                        if (result.detections.isNotEmpty()) {
+                            val detection = result.detections.first()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "人脸: ${result.detections.size}个",
+                                    color = Color.White,
+                                    fontSize = 11.sp
+                                )
+                                Text(
+                                    "置信度: ${String.format("%.2f", detection.confidence)}",
+                                    color = Color.White,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "推理时间: ${result.inferenceTime}ms",
+                                    color = Color.Gray,
+                                    fontSize = 10.sp
+                                )
+                                Text(
+                                    "图像: ${result.inputImageWidth}x${result.inputImageHeight}",
+                                    color = Color.Gray,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        } else {
+                            Text(
+                                "❌ 未检测到人脸",
+                                color = Color.Yellow,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+            
+            // 错误信息
+            errorState?.let { error ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF8B0000).copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "⚠️ 错误: $error",
+                        color = Color(0xFFFFAAAA),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(8.dp)
+                    )
+                }
+            }
+            
+            // 展开的相机预览区域
+            if (isExpanded) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(400.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Black)
+                ) {
+                    val currentDetector = visionViewModel.getCurrentDetector()
+                    
+                    if (currentDetector != null && detectorState is DetectorState.Ready) {
+                        // 使用新的VisionCameraView组件
+                        VisionCameraView(
+                            detector = currentDetector,
+                            modifier = Modifier.fillMaxSize(),
+                            onResults = { result ->
+                                // 结果已经通过ViewModel流式传递，这里不需要额外处理
+                            },
+                            onError = { error, cause ->
+                                // 错误已经通过ViewModel流式传递
+                            },
+                            enableOverlay = true
+                        ) { result ->
+                            // 自定义覆盖层
+                            result?.let { visionResult ->
+                                if (visionResult.detections.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.TopStart
+                                    ) {
+                                        Card(
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = Color.Black.copy(alpha = 0.7f)
+                                            )
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(8.dp)
+                                            ) {
+                                                Text(
+                                                    "👤 检测到 ${visionResult.detections.size} 个人脸",
+                                                    color = Color.Green,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    "⚡ ${visionResult.inferenceTime}ms",
+                                                    color = Color.White,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // 显示初始化状态
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                when (detectorState) {
+                                    is DetectorState.Uninitialized -> {
+                                        Text(
+                                            "📷",
+                                            fontSize = 48.sp
+                                        )
+                                        Text(
+                                            "点击初始化按钮开始",
+                                            color = Color.White,
+                                            fontSize = 16.sp,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    is DetectorState.Initializing -> {
+                                        CircularProgressIndicator(
+                                            color = Color.Cyan,
+                                            modifier = Modifier.size(40.dp)
+                                        )
+                                        Text(
+                                            "🔧 正在初始化人脸检测器...",
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    is DetectorState.Error -> {
+                                        Text(
+                                            "❌",
+                                            fontSize = 48.sp
+                                        )
+                                        Text(
+                                            "检测器初始化失败",
+                                            color = Color.Red,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        errorState?.let { error ->
+                                            Text(
+                                                error,
+                                                color = Color.Gray,
+                                                fontSize = 12.sp,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        Text(
+                                            "⚠️",
+                                            fontSize = 48.sp
+                                        )
+                                        Text(
+                                            "检测器状态异常",
+                                            color = Color(0xFFFF9800),
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // 控制按钮
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { visionViewModel.resetPerformanceStats() },
+                        modifier = Modifier.weight(1f),
+                        enabled = performanceStats.totalInferences > 0
+                    ) {
+                        Text("🔄 重置统计", fontSize = 12.sp)
+                    }
+                    
+                    Button(
+                        onClick = { 
+                            visionViewModel.adjustConfidence(
+                                if (currentConfig?.confidence ?: 0.5f >= 0.7f) 0.3f else 0.7f
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        enabled = detectorState is DetectorState.Ready
+                    ) {
+                        Text(
+                            "🎯 置信度: ${String.format("%.1f", currentConfig?.confidence ?: 0.5f)}",
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

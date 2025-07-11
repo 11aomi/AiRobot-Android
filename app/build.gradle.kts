@@ -178,7 +178,7 @@ dependencies {
     implementation(project(":presentation"))
     implementation(project(":data"))
     implementation(project(":domain"))
-    implementation(project(":visionkit"))
+    // implementation(project(":visionkit"))  // 已被 aivision-library 替代
     //    implementation(project(":rivekit"))
     implementation(libs.material3.android)
     implementation("androidx.startup:startup-runtime:1.1.1")

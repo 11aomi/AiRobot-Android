@@ -23,6 +23,8 @@ import app.web.drjackycv.domain.usecase.settings.SettingsUseCase
 import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.controller.RobotConnectionState
 import app.web.drjackycv.presentation.chat.ChatViewModel
+import app.web.drjackycv.domain.service.VisionService
+import timber.log.Timber
 
 // 全局交互类型
 enum class InteractionType {
@@ -81,7 +83,8 @@ class MainPageViewModel @Inject constructor (
     private val robotCoordinator: RobotCoordinator,
     private val viewModelBridge: ViewModelBridge,
     private val settingsUseCase: SettingsUseCase,
-    private val robotController: RobotController
+    private val robotController: RobotController,
+    private val visionService: VisionService
 ) : ViewModel() {
     
     private val _mainPageState = MutableStateFlow(MainPageState())
@@ -590,6 +593,162 @@ class MainPageViewModel @Inject constructor (
     fun getChatViewModel(): ChatViewModel {
         Log.d("MainPageViewModel", "getChatViewModel() 被调用")
         return viewModelBridge.getChatViewModel()
+    }
+    
+    // ============ 新增：Vision相关控制方法 ============
+    
+    /**
+     * 设置摄像头权限状态
+     */
+    fun setCameraPermission(hasPermission: Boolean) {
+        visionService.setCameraPermission(hasPermission)
+        Timber.d("摄像头权限状态更新: $hasPermission")
+        
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.SYSTEM,
+                description = "摄像头权限: ${if (hasPermission) "已授予" else "未授予"}"
+            )
+        )
+    }
+    
+    /**
+     * 获取摄像头权限状态
+     */
+    fun hasCameraPermission(): StateFlow<Boolean> {
+        return visionService.hasCameraPermission
+    }
+    
+    /**
+     * 初始化Vision服务
+     */
+    fun initializeVision() {
+        viewModelScope.launch {
+            try {
+                val result = visionService.initialize()
+                if (result.isSuccess) {
+                    Timber.i("🔍 Vision服务初始化成功")
+                    sendChatMessage("视觉系统已启动，开始检测", false)
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "未知错误"
+                    Timber.w("⚠️ Vision服务初始化失败: $error")
+                    sendChatMessage("视觉系统启动失败: $error", false)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "❌ Vision服务初始化异常")
+                sendChatMessage("视觉系统异常: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 开始人脸检测
+     */
+    fun startFaceDetection() {
+        viewModelScope.launch {
+            try {
+                val result = visionService.startFaceDetection()
+                if (result.isSuccess) {
+                    Timber.i("👤 人脸检测已开始")
+                    sendChatMessage("开始人脸检测", false)
+                    
+                    recordInteraction(
+                        InteractionEvent(
+                            type = InteractionType.FACE_DETECTION,
+                            description = "人脸检测已启动"
+                        )
+                    )
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "启动失败"
+                    Timber.w("人脸检测启动失败: $error")
+                    sendChatMessage("人脸检测启动失败: $error", false)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "人脸检测启动异常")
+                sendChatMessage("人脸检测异常: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 开始手势识别
+     */
+    fun startGestureRecognition() {
+        viewModelScope.launch {
+            try {
+                val result = visionService.startGestureRecognition()
+                if (result.isSuccess) {
+                    Timber.i("👋 手势识别已开始")
+                    sendChatMessage("开始手势识别", false)
+                    
+                    recordInteraction(
+                        InteractionEvent(
+                            type = InteractionType.GESTURE,
+                            description = "手势识别已启动"
+                        )
+                    )
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "启动失败"
+                    Timber.w("手势识别启动失败: $error")
+                    sendChatMessage("手势识别启动失败: $error", false)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "手势识别启动异常")
+                sendChatMessage("手势识别异常: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 开始物体检测
+     */
+    fun startObjectDetection() {
+        viewModelScope.launch {
+            try {
+                val result = visionService.startObjectDetection()
+                if (result.isSuccess) {
+                    Timber.i("📦 物体检测已开始")
+                    sendChatMessage("开始物体检测", false)
+                    
+                    recordInteraction(
+                        InteractionEvent(
+                            type = InteractionType.ENVIRONMENT,
+                            description = "物体检测已启动"
+                        )
+                    )
+                } else {
+                    val error = result.exceptionOrNull()?.message ?: "启动失败"
+                    Timber.w("物体检测启动失败: $error")
+                    sendChatMessage("物体检测启动失败: $error", false)
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "物体检测启动异常")
+                sendChatMessage("物体检测异常: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 停止所有视觉检测
+     */
+    fun stopAllVisionDetection() {
+        viewModelScope.launch {
+            try {
+                visionService.stopDetection()
+                Timber.i("🛑 所有视觉检测已停止")
+                sendChatMessage("视觉检测已停止", false)
+                
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "所有视觉检测已停止"
+                    )
+                )
+            } catch (e: Exception) {
+                Timber.e(e, "停止视觉检测异常")
+                sendChatMessage("停止视觉检测异常: ${e.message}", false)
+            }
+        }
     }
 
     /**

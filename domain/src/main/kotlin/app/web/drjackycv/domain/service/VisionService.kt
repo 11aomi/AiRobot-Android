@@ -19,6 +19,11 @@ interface VisionService {
     val detectionResults: SharedFlow<VisionDetectionResult>
     
     /**
+     * 是否有摄像头权限
+     */
+    val hasCameraPermission: StateFlow<Boolean>
+    
+    /**
      * 初始化视觉服务
      */
     suspend fun initialize(): Result<Unit>
@@ -41,17 +46,17 @@ interface VisionService {
     /**
      * 停止所有检测
      */
-    suspend fun stopAllDetection(): Result<Unit>
-    
-    /**
-     * 切换检测类型
-     */
-    suspend fun switchDetectionType(type: VisionDetectionType): Result<Unit>
+    suspend fun stopDetection(): Result<Unit>
     
     /**
      * 释放资源
      */
     suspend fun release()
+    
+    /**
+     * 设置摄像头权限状态
+     */
+    fun setCameraPermission(hasPermission: Boolean)
 }
 
 /**
@@ -61,7 +66,7 @@ sealed class VisionDetectionState {
     object Uninitialized : VisionDetectionState()
     object Initializing : VisionDetectionState()
     object Ready : VisionDetectionState()
-    data class Detecting(val type: VisionDetectionType) : VisionDetectionState()
+    data class Processing(val type: VisionDetectionType) : VisionDetectionState()
     data class Error(val message: String, val cause: Throwable? = null) : VisionDetectionState()
 }
 

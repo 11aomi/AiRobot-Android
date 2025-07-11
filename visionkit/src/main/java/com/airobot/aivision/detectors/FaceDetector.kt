@@ -2,12 +2,17 @@ package com.airobot.aivision.detectors
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.RectF
+import android.graphics.YuvImage
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import androidx.camera.core.ImageProxy
 import com.airobot.aivision.core.*
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -43,7 +48,7 @@ class FaceDetector(
         fun create(
             context: Context,
             confidence: Float = 0.5f,
-            delegateType: DelegateType = DelegateType.GPU,
+            delegateType: DelegateType = DelegateType.CPU,
             runningMode: RunningMode = RunningMode.LIVE_STREAM
         ): FaceDetector {
             val config = DetectorConfig(
@@ -217,30 +222,8 @@ class FaceDetector(
             try {
                 val frameTime = SystemClock.uptimeMillis()
                 
-                // 转换ImageProxy为Bitmap
-                val bitmapBuffer = Bitmap.createBitmap(
-                    imageProxy.width,
-                    imageProxy.height,
-                    Bitmap.Config.ARGB_8888
-                )
-                
-                imageProxy.use { 
-                    bitmapBuffer.copyPixelsFromBuffer(imageProxy.planes[0].buffer) 
-                }
-                
-                // 旋转和镜像处理
-                val matrix = Matrix().apply {
-                    postRotate(imageProxy.imageInfo.rotationDegrees.toFloat())
-                    postScale(-1f, 1f, imageProxy.width.toFloat(), imageProxy.height.toFloat())
-                }
-                
-                val rotatedBitmap = Bitmap.createBitmap(
-                    bitmapBuffer, 0, 0,
-                    bitmapBuffer.width, bitmapBuffer.height,
-                    matrix, true
-                )
-                
-                val mpImage = BitmapImageBuilder(rotatedBitmap).build()
+                // 直接使用MediaPipe的图像转换，避免手动YUV到RGB转换
+                val mpImage = BitmapImageBuilder(imageProxyToBitmap(imageProxy)).build()
                 
                 // 异步检测，结果将通过handleLiveStreamResult返回
                 mpFaceDetector?.detectAsync(mpImage, frameTime)
@@ -257,6 +240,101 @@ class FaceDetector(
                 continuation.resume(Result.failure(e))
             }
         }
+    }
+    
+    /**
+     * 将ImageProxy转换为Bitmap
+     * 支持YUV_420_888格式的正确转换
+     */
+    private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap {
+        return when (imageProxy.format) {
+            ImageFormat.YUV_420_888 -> {
+                yuv420ToBitmap(imageProxy)
+            }
+            else -> {
+                // 对于其他格式，尝试使用第一个平面
+                val buffer = imageProxy.planes[0].buffer
+                val bytes = ByteArray(buffer.remaining())
+                buffer.get(bytes)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: createDummyBitmap(imageProxy.width, imageProxy.height)
+            }
+        }
+    }
+    
+    /**
+     * 将YUV_420_888格式的ImageProxy转换为Bitmap
+     */
+    private fun yuv420ToBitmap(imageProxy: ImageProxy): Bitmap {
+        val yPlane = imageProxy.planes[0]
+        val uPlane = imageProxy.planes[1]
+        val vPlane = imageProxy.planes[2]
+        
+        val ySize = yPlane.buffer.remaining()
+        val uSize = uPlane.buffer.remaining()
+        val vSize = vPlane.buffer.remaining()
+        
+        val nv21 = ByteArray(ySize + uSize + vSize)
+        
+        // 复制Y平面
+        yPlane.buffer.get(nv21, 0, ySize)
+        
+        // 交错复制U和V平面为NV21格式
+        val uvPixelStride = uPlane.pixelStride
+        if (uvPixelStride == 1) {
+            // 像素步幅为1时，直接复制UV数据
+            uPlane.buffer.get(nv21, ySize, uSize)
+            vPlane.buffer.get(nv21, ySize + uSize, vSize)
+        } else {
+            // 像素步幅不为1时，需要交错复制
+            val uvBuffer = ByteArray(uSize + vSize)
+            uPlane.buffer.get(uvBuffer, 0, uSize)
+            vPlane.buffer.get(uvBuffer, uSize, vSize)
+            
+            var uvIndex = 0
+            for (i in 0 until uSize step uvPixelStride) {
+                nv21[ySize + uvIndex] = uvBuffer[i]
+                nv21[ySize + uvIndex + 1] = uvBuffer[uSize + i]
+                uvIndex += 2
+            }
+        }
+        
+        val yuvImage = YuvImage(nv21, ImageFormat.NV21, imageProxy.width, imageProxy.height, null)
+        val out = ByteArrayOutputStream()
+        yuvImage.compressToJpeg(android.graphics.Rect(0, 0, imageProxy.width, imageProxy.height), 100, out)
+        val imageBytes = out.toByteArray()
+        
+        val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+            ?: createDummyBitmap(imageProxy.width, imageProxy.height)
+        
+        // 应用旋转和镜像
+        return applyImageTransformations(bitmap, imageProxy.imageInfo.rotationDegrees)
+    }
+    
+    /**
+     * 应用图像变换（旋转和镜像）
+     */
+    private fun applyImageTransformations(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+        val matrix = Matrix().apply {
+            postRotate(rotationDegrees.toFloat())
+            // 对于前置摄像头，水平镜像
+            postScale(-1f, 1f, bitmap.width / 2f, bitmap.height / 2f)
+        }
+        
+        return Bitmap.createBitmap(
+            bitmap, 0, 0,
+            bitmap.width, bitmap.height,
+            matrix, true
+        )
+    }
+    
+    /**
+     * 创建一个占位的Bitmap
+     */
+    private fun createDummyBitmap(width: Int, height: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.BLACK)
+        return bitmap
     }
     
     override suspend fun updateConfig(newConfig: DetectorConfig): Result<Unit> {

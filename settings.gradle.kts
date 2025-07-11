@@ -1,2 +1,2 @@
 rootProject.name = "MVVMTemplate"
-include(":app", ":domain", ":data", ":presentation", ":rivekit", ":visionkit")
+include(":app", ":domain", ":data", ":presentation", ":rivekit", ":aivision-library")
