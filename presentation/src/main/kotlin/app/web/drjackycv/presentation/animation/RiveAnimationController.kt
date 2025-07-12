@@ -24,6 +24,7 @@ sealed class RiveAnimationType {
     object Panic : RiveAnimationType()
     object Sad : RiveAnimationType()
     object Repair : RiveAnimationType()
+    object Surprise : RiveAnimationType() // 惊喜表情
 }
 
 // 动画状态
@@ -233,6 +234,7 @@ class RiveAnimationController @Inject constructor(
             RiveAnimationType.Blink -> 2000L
             RiveAnimationType.Sad -> 4500L
             RiveAnimationType.Repair -> 3000L
+            RiveAnimationType.Surprise -> 2000L
             else -> 2000L
         }
     }

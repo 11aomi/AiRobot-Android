@@ -24,7 +24,15 @@ import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.controller.RobotConnectionState
 import app.web.drjackycv.presentation.chat.ChatViewModel
 import app.web.drjackycv.domain.service.VisionService
+import app.web.drjackycv.domain.voice.VoiceManager
+import app.web.drjackycv.domain.chat.repository.ChatRepository
+import com.airobot.aivision.core.VisionResult
 import timber.log.Timber
+import android.app.Application
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+// import app.web.drjackycv.domain.animation.RiveAnimationType
+// import app.web.drjackycv.domain.animation.AnimationPriority
 
 // 全局交互类型
 enum class InteractionType {
@@ -84,7 +92,10 @@ class MainPageViewModel @Inject constructor (
     private val viewModelBridge: ViewModelBridge,
     private val settingsUseCase: SettingsUseCase,
     private val robotController: RobotController,
-    private val visionService: VisionService
+    private val visionService: VisionService,
+    private val voiceManager: VoiceManager,
+    private val chatRepository: ChatRepository,
+    private val application: Application
 ) : ViewModel() {
     
     private val _mainPageState = MutableStateFlow(MainPageState())
@@ -181,6 +192,19 @@ class MainPageViewModel @Inject constructor (
                 settingsUseCase.setBluetoothConnected(newStatus == ConnectionStatus.CONNECTED)
             }
         }
+        
+        // TODO: 监听 VisionService 检测结果 - 暂时禁用，使用现有的aivision流程
+         viewModelScope.launch {
+             visionService.detectionResults.collect { domainResult ->
+                 try {
+                     Timber.tag("MainPageViewModel")
+                         .d("🔍 收到VisionService检测结果: ${domainResult.detections.size}个目标")
+//                     handleVisionDetectionResultFromDomain(domainResult)
+                 } catch (e: Exception) {
+                     Log.e("MainPageViewModel", "处理VisionService检测结果失败", e)
+                 }
+             }
+         }
     }
     
     /**
@@ -647,6 +671,9 @@ class MainPageViewModel @Inject constructor (
     fun startFaceDetection() {
         viewModelScope.launch {
             try {
+                // 创建和初始化人脸检测器
+                createAndSetupFaceDetector()
+                
                 val result = visionService.startFaceDetection()
                 if (result.isSuccess) {
                     Timber.i("👤 人脸检测已开始")
@@ -667,6 +694,82 @@ class MainPageViewModel @Inject constructor (
                 Timber.e(e, "人脸检测启动异常")
                 sendChatMessage("人脸检测异常: ${e.message}", false)
             }
+        }
+    }
+    
+    /**
+     * 创建并设置人脸检测器
+     * 确保检测结果能传递给handleVisionDetectionResult方法
+     */
+    private fun createAndSetupFaceDetector() {
+        try {
+            Timber.d("开始创建和设置人脸检测器")
+            
+            // 释放旧的检测器（如果存在）
+            faceDetector?.let {
+                viewModelScope.launch {
+                    try {
+                        it.release()
+                        Timber.d("旧的人脸检测器已释放")
+                    } catch (e: Exception) {
+                        Timber.e(e, "释放旧的人脸检测器失败")
+                    }
+                }
+            }
+            
+            // 创建人脸检测器
+            val newDetector = com.airobot.aivision.detectors.FaceDetector.create(
+                context = application,
+                confidence = 0.5f,
+                delegateType = com.airobot.aivision.core.DelegateType.GPU,
+                runningMode = com.airobot.aivision.core.RunningMode.LIVE_STREAM
+            )
+            
+            // 设置检测结果监听器 - 确保结果传递给handleVisionDetectionResult
+            newDetector.setListener(object : com.airobot.aivision.core.DetectorListener {
+                override fun onResults(result: com.airobot.aivision.core.VisionResult) {
+                    Timber.tag("MainPageViewModel").d("🎯 人脸检测器收到结果: ${result.detections.size}个人脸")
+                    // 直接调用处理方法，确保在主线程中执行
+                    viewModelScope.launch {
+                        handleVisionDetectionResult(result)
+                    }
+                }
+                
+                override fun onError(error: String, cause: Throwable?) {
+                    Timber.e("❌ 人脸检测器错误: $error")
+                    viewModelScope.launch {
+                        sendChatMessage("人脸检测错误: $error", false)
+                    }
+                }
+                
+                override fun onStateChanged(state: com.airobot.aivision.core.DetectorState) {
+                    Timber.d("👁️ 人脸检测器状态变化: $state")
+                }
+            })
+            
+            // 初始化检测器
+            viewModelScope.launch {
+                try {
+                    val initResult = newDetector.initialize()
+                    if (initResult.isSuccess) {
+                        Timber.i("✅ 人脸检测器初始化成功")
+                        // 保存检测器实例
+                        faceDetector = newDetector
+                    } else {
+                        Timber.e("❌ 初始化人脸检测器失败: ${initResult.exceptionOrNull()?.message}")
+                        sendChatMessage("初始化人脸检测器失败: ${initResult.exceptionOrNull()?.message}", false)
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "❌ 初始化人脸检测器异常")
+                    sendChatMessage("初始化人脸检测器异常: ${e.message}", false)
+                }
+            }
+            
+            Timber.i("✅ 人脸检测器创建和设置成功")
+            
+        } catch (e: Exception) {
+            Timber.e(e, "❌ 创建和设置人脸检测器失败")
+            sendChatMessage("初始化人脸检测器失败: ${e.message}", false)
         }
     }
     
@@ -734,6 +837,17 @@ class MainPageViewModel @Inject constructor (
     fun stopAllVisionDetection() {
         viewModelScope.launch {
             try {
+                // 释放人脸检测器
+                faceDetector?.let {
+                    try {
+                        it.release()
+                        Timber.d("人脸检测器已释放")
+                    } catch (e: Exception) {
+                        Timber.e(e, "释放人脸检测器失败")
+                    }
+                }
+                faceDetector = null
+                
                 visionService.stopDetection()
                 Timber.i("🛑 所有视觉检测已停止")
                 sendChatMessage("视觉检测已停止", false)
@@ -1091,6 +1205,604 @@ class MainPageViewModel @Inject constructor (
                 Log.e("MainPageViewModel", "语音控制测试失败", e)
                 sendChatMessage("语音控制测试失败: ${e.message}", false)
                 triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
+            }
+        }
+    }
+
+    // ============ 新增：人脸检测智能交互功能 ============
+    
+    // 后台人脸检测协程作业
+    private var backgroundDetectionJob: Job? = null
+
+    // 人脸追踪状态
+    data class FaceTrackingState(
+        val isTracking: Boolean = false,
+        val facePosition: FacePosition? = null,
+        val lastDetectionTime: Long = 0L,
+        val trackingDuration: Long = 0L,
+        val hasGreeted: Boolean = false,
+        val faceCount: Int = 0
+    )
+
+    // 人脸位置数据
+    data class FacePosition(
+        val centerX: Float,
+        val centerY: Float,
+        val width: Float,
+        val height: Float,
+        val confidence: Float,
+        val boundingBox: android.graphics.RectF,
+        // 相对于图像中心的偏移（-1到1之间）
+        val horizontalOffset: Float,
+        val verticalOffset: Float,
+        // 人脸大小相对于图像的比例
+        val sizeRatio: Float
+    )
+
+    // 人脸追踪状态流
+    private val _faceTrackingState = MutableStateFlow(FaceTrackingState())
+    val faceTrackingState: StateFlow<FaceTrackingState> = _faceTrackingState.asStateFlow()
+
+    // 人脸检测设置
+    data class FaceDetectionSettings(
+        val centeringThreshold: Float = 0.15f,  // 居中阈值（相对于图像宽度）
+        val greetingDelay: Long = 0L,            // 检测到人脸后多久问候（毫秒）(0 = 立即问候)
+        val trackingTimeout: Long = 5000L,       // 人脸丢失多久后停止追踪（毫秒）
+        val sizeCenteredThreshold: Float = 0.2f, // 认为人脸大小合适的阈值
+        val maxAdjustmentSpeed: Float = 0.3f,    // 最大调整速度
+        val enableAutoGreeting: Boolean = true,  // 是否自动问候
+        val enableFaceCentering: Boolean = true  // 是否自动居中
+    )
+
+    private val faceDetectionSettings = FaceDetectionSettings()
+    
+    // 保存人脸检测器实例
+    private var faceDetector: com.airobot.aivision.detectors.FaceDetector? = null
+
+    /**
+     * 处理人脸检测结果 - 增强版本，包含智能交互和居中逻辑
+     */
+    fun handleVisionDetectionResult(result: com.airobot.aivision.core.VisionResult) {
+        viewModelScope.launch {
+            Timber.tag("MainPageViewModel").d("handleVisionDetectionResult called, detections: ${result.detections.size}")
+            
+            if (result.detections.isNotEmpty()) {
+                val bestDetection = result.detections.maxByOrNull { it.confidence }
+                Timber.tag("MainPageViewModel").d("bestDetection: $bestDetection")
+                
+                if (bestDetection != null) {
+                    val facePosition = calculateFacePosition(bestDetection, result)
+                    
+                    Timber.tag("MainPageViewModel").d("""
+                        🎯 人脸检测详情:
+                        - 位置: (${facePosition.centerX}, ${facePosition.centerY})
+                        - 大小: ${facePosition.width} x ${facePosition.height}
+                        - 置信度: ${facePosition.confidence}
+                        - 水平偏移: ${String.format("%.2f", facePosition.horizontalOffset)}
+                        - 垂直偏移: ${String.format("%.2f", facePosition.verticalOffset)}
+                        - 大小比例: ${String.format("%.2f", facePosition.sizeRatio)}
+                    """.trimIndent())
+                    
+                    // 更新追踪状态
+                    val currentTrackingState = _faceTrackingState.value
+                    val currentTime = System.currentTimeMillis()
+                    
+                    val newTrackingState = currentTrackingState.copy(
+                        isTracking = true,
+                        facePosition = facePosition,
+                        lastDetectionTime = currentTime,
+                        trackingDuration = if (currentTrackingState.isTracking) {
+                            currentTrackingState.trackingDuration + (currentTime - currentTrackingState.lastDetectionTime)
+                        } else {
+                            0L
+                        },
+                        faceCount = result.detections.size
+                    )
+                    
+                    // 立即更新状态
+                    _faceTrackingState.value = newTrackingState
+                    Timber.tag("MainPageViewModel").d("人脸追踪状态已更新: isTracking=${newTrackingState.isTracking}, faceCount=${newTrackingState.faceCount}")
+                    
+                    // 执行人脸居中逻辑
+                    if (faceDetectionSettings.enableFaceCentering) {
+                        performFaceCentering(facePosition)
+                    }
+                    
+                    // 执行自动问候逻辑
+                    if (faceDetectionSettings.enableAutoGreeting && 
+                        !newTrackingState.hasGreeted && 
+                        newTrackingState.trackingDuration >= faceDetectionSettings.greetingDelay) {
+                        
+                        performAutoGreeting(facePosition)
+                        _faceTrackingState.value = newTrackingState.copy(hasGreeted = true)
+                    }
+                    
+                    // 记录详细的交互事件
+                    recordInteraction(
+                        InteractionEvent(
+                            type = InteractionType.FACE_DETECTION,
+                            description = "人脸追踪: ${result.detections.size}人, 置信度${String.format("%.2f", facePosition.confidence)}, 偏移(${String.format("%.2f", facePosition.horizontalOffset)}, ${String.format("%.2f", facePosition.verticalOffset)})"
+                        )
+                    )
+                }
+            } else {
+                Timber.tag("MainPageViewModel").d("⚠️ 人脸检测结果为空，检查是否需要重置追踪状态")
+                
+                // 如果当前正在追踪，但检测结果为空，可能需要处理丢失逻辑
+                val currentTrackingState = _faceTrackingState.value
+                if (currentTrackingState.isTracking) {
+                    val timeSinceLastDetection = System.currentTimeMillis() - currentTrackingState.lastDetectionTime
+                    
+                    // 如果超过5秒没有检测到人脸，停止追踪
+                    if (timeSinceLastDetection > faceDetectionSettings.trackingTimeout) {
+                        Timber.tag("MainPageViewModel").d("人脸丢失超时，停止追踪")
+                        _faceTrackingState.value = FaceTrackingState()
+                        stopRobotMovement()
+                    }
+                }
+            }
+        }
+    }
+
+
+
+    /**
+     * 计算人脸位置数据
+     */
+    private fun calculateFacePosition(
+        detection: com.airobot.aivision.core.Detection, 
+        result: com.airobot.aivision.core.VisionResult
+    ): FacePosition {
+        val boundingBox = detection.boundingBox
+        val imageWidth = result.inputImageWidth.toFloat()
+        val imageHeight = result.inputImageHeight.toFloat()
+        
+        // 计算人脸中心点
+        val centerX = boundingBox.centerX()
+        val centerY = boundingBox.centerY()
+        
+        // 计算人脸尺寸
+        val faceWidth = boundingBox.width()
+        val faceHeight = boundingBox.height()
+        
+        // 计算相对于图像中心的偏移（归一化到-1到1之间）
+        val imageCenterX = imageWidth / 2f
+        val imageCenterY = imageHeight / 2f
+        
+        val horizontalOffset = (centerX - imageCenterX) / (imageWidth / 2f)
+        val verticalOffset = (centerY - imageCenterY) / (imageHeight / 2f)
+        
+        // 计算人脸大小相对于图像的比例
+        val sizeRatio = (faceWidth * faceHeight) / (imageWidth * imageHeight)
+        
+        return FacePosition(
+            centerX = centerX,
+            centerY = centerY,
+            width = faceWidth,
+            height = faceHeight,
+            confidence = detection.confidence,
+            boundingBox = boundingBox,
+            horizontalOffset = horizontalOffset,
+            verticalOffset = verticalOffset,
+            sizeRatio = sizeRatio
+        )
+    }
+
+    /**
+     * 执行人脸居中逻辑
+     */
+    private fun performFaceCentering(facePosition: FacePosition) {
+        val horizontalOffset = facePosition.horizontalOffset
+        val threshold = faceDetectionSettings.centeringThreshold
+        
+        Log.d("MainPageViewModel", "🎯 人脸居中分析: 水平偏移=${String.format("%.3f", horizontalOffset)}, 阈值=$threshold")
+        
+        // 检查是否需要调整机器人朝向
+        when {
+            horizontalOffset > threshold -> {
+                // 人脸在右侧，机器人需要右转
+                val turnSpeed = kotlin.math.min(
+                    kotlin.math.abs(horizontalOffset) * faceDetectionSettings.maxAdjustmentSpeed,
+                    faceDetectionSettings.maxAdjustmentSpeed
+                )
+                
+                Log.d("MainPageViewModel", "👉 人脸在右侧，机器人右转 (速度: ${String.format("%.2f", turnSpeed)})")
+                
+                // 实际执行小车右转
+                viewModelScope.launch {
+                    try {
+                        Log.d("MainPageViewModel", "🤖 执行小车右转命令")
+                        robotController.turnRight(turnSpeed)
+                    } catch (e: Exception) {
+                        Log.e("MainPageViewModel", "❌ 小车右转命令失败", e)
+                    }
+                }
+                
+                sendChatMessage("正在调整朝向，面向您", false)
+                triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
+            }
+            horizontalOffset < -threshold -> {
+                // 人脸在左侧，机器人需要左转
+                val turnSpeed = kotlin.math.min(
+                    kotlin.math.abs(horizontalOffset) * faceDetectionSettings.maxAdjustmentSpeed,
+                    faceDetectionSettings.maxAdjustmentSpeed
+                )
+                
+                Log.d("MainPageViewModel", "👈 人脸在左侧，机器人左转 (速度: ${String.format("%.2f", turnSpeed)})")
+                
+                // 实际执行小车左转
+                viewModelScope.launch {
+                    try {
+                        Log.d("MainPageViewModel", "🤖 执行小车左转命令")
+                        robotController.turnLeft(turnSpeed)
+                    } catch (e: Exception) {
+                        Log.e("MainPageViewModel", "❌ 小车左转命令失败", e)
+                    }
+                }
+                
+                sendChatMessage("正在调整朝向，面向您", false)
+                triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
+            }
+            else -> {
+                // 人脸已居中，停止移动
+                Log.d("MainPageViewModel", "✅ 人脸已居中，停止调整")
+                stopRobotMovement()
+                
+                // 只在刚刚居中时触发动画，避免重复
+                val currentState = _faceTrackingState.value
+                if (currentState.trackingDuration > 1000L) { // 追踪超过1秒才算稳定居中
+                    triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
+                }
+            }
+        }
+    }
+
+    /**
+     * 执行自动问候
+     */
+    private fun performAutoGreeting(facePosition: FacePosition) {
+        Log.d("MainPageViewModel", "👋 执行自动问候逻辑")
+        
+        // 问候语固定为“你好啊”
+        val greetingMessage = "你好啊"
+        
+        // 发送问候消息（会触发TTS）
+        sendChatMessage(greetingMessage, false)
+        
+        // 直接调用TTS语音播放
+        viewModelScope.launch {
+            try {
+                Log.d("MainPageViewModel", "🔊 开始播放问候语音: $greetingMessage")
+                voiceManager.speakText(greetingMessage)
+                Log.i("MainPageViewModel", "✅ 问候语音播放成功")
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "❌ 问候语音播放失败", e)
+            }
+        }
+        
+        // 触发惊喜/惊讶的表情动画（使用 Panic 代表惊喜）
+        triggerAnimation(RiveAnimationType.Surprise, AnimationPriority.HIGH)
+        
+        // 记录问候事件
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.FACE_DETECTION,
+                description = "自动问候: $greetingMessage"
+            )
+        )
+        
+        Log.i("MainPageViewModel", "✅ 自动问候完成: $greetingMessage")
+    }
+
+    /**
+     * 停止机器人移动
+     */
+    private fun stopRobotMovement() {
+        viewModelScope.launch {
+            try {
+                Log.d("MainPageViewModel", "🛑 停止机器人移动")
+                robotController.stop()
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "❌ 停止机器人移动失败", e)
+            }
+        }
+        Log.d("MainPageViewModel", "🛑 机器人移动已停止")
+    }
+    
+    /**
+     * 启动后台人脸检测服务（模拟真实摄像头检测）
+     */
+    fun startBackgroundFaceDetection() {
+        stopBackgroundFaceDetection() // 先停止之前的任务
+        
+        backgroundDetectionJob = viewModelScope.launch {
+            Log.i("MainPageViewModel", "🎥 启动后台人脸检测服务")
+            
+            try {
+                // 创建人脸检测器  
+                val faceDetector = com.airobot.aivision.detectors.FaceDetector.create(
+                    context = application,
+                    confidence = 0.5f,
+                    delegateType = com.airobot.aivision.core.DelegateType.GPU,
+                    runningMode = com.airobot.aivision.core.RunningMode.LIVE_STREAM
+                )
+                
+                // 设置检测结果监听器
+                faceDetector.setListener(object : com.airobot.aivision.core.DetectorListener {
+                    override fun onResults(result: com.airobot.aivision.core.VisionResult) {
+                        // 处理检测结果
+                        handleVisionDetectionResult(result)
+                    }
+                    
+                    override fun onError(error: String, cause: Throwable?) {
+                        Log.e("MainPageViewModel", "后台人脸检测错误: $error", cause)
+                        sendChatMessage("人脸检测错误: $error", false)
+                    }
+                })
+                
+                // 启动相机权限检查和初始化
+                delay(1000) // 给界面一点时间响应
+                
+                // 模拟开始检测流程
+                Log.i("MainPageViewModel", "🎯 开始监听人脸检测结果...")
+                sendChatMessage("人脸检测系统已就绪，正在搜索人脸...", false)
+                
+                // 这里可以根据实际需要扩展，比如：
+                // 1. 启动真实的相机服务
+                // 2. 连接到外部摄像头API
+                // 3. 使用测试数据进行模拟
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "启动后台人脸检测失败", e)
+                sendChatMessage("启动人脸检测失败: ${e.message}", false)
+            }
+        }
+    }
+    
+    /**
+     * 停止后台人脸检测服务
+     */
+    fun stopBackgroundFaceDetection() {
+        backgroundDetectionJob?.cancel()
+        backgroundDetectionJob = null
+        Log.i("MainPageViewModel", "🛑 后台人脸检测服务已停止")
+    }
+    
+    /**
+     * 模拟人脸检测数据（用于测试）
+     */
+    fun simulateFaceDetection(
+        centerX: Float = 0.5f,
+        centerY: Float = 0.5f,
+        width: Float = 0.3f,
+        height: Float = 0.4f,
+        confidence: Float = 0.95f
+    ) {
+        viewModelScope.launch {
+            try {
+                // 创建模拟的检测结果
+                val detectionResult = createMockVisionResult(centerX, centerY, width, height, confidence)
+                
+                Log.d("MainPageViewModel", "🎭 模拟人脸检测: centerX=$centerX, centerY=$centerY, confidence=$confidence")
+                
+                // 处理模拟检测结果
+                handleVisionDetectionResult(detectionResult)
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "模拟人脸检测失败", e)
+            }
+        }
+    }
+    
+    /**
+     * 创建模拟的视觉检测结果
+     */
+    private fun createMockVisionResult(
+        centerX: Float,
+        centerY: Float,
+        width: Float, 
+        height: Float,
+        confidence: Float
+    ): com.airobot.aivision.core.VisionResult {
+        // 创建边界框
+        val boundingBox = android.graphics.RectF(
+            centerX - width/2,
+            centerY - height/2,
+            centerX + width/2,
+            centerY + height/2
+        )
+        
+        // 创建检测结果
+        val detection = com.airobot.aivision.core.Detection(
+            boundingBox = boundingBox,
+            categories = listOf(
+                com.airobot.aivision.core.Category(
+                    label = "face",
+                    score = confidence,
+                    displayName = "face"
+                )
+            ),
+            keyPoints = emptyList(),
+            confidence = confidence
+        )
+        
+        return com.airobot.aivision.core.VisionResult(
+            detections = listOf(detection),
+            inferenceTime = 50L,
+            inputImageWidth = 1920,
+            inputImageHeight = 1080
+        )
+    }
+
+    /**
+     * 启动智能交互模式（包含动画和语音）
+     */
+    fun startIntelligentInteractionMode() {
+        viewModelScope.launch {
+            try {
+                // 播放启动动画
+                // TODO: 修复动画引用
+                // triggerAnimation(RiveAnimationType.Happy, AnimationPriority.HIGH)
+                
+                // 语音提示
+                delay(500)
+                voiceManager.speakText("AI智能交互模式已启动，我正在寻找您的脸部")
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "启动智能交互模式失败", e)
+            }
+        }
+    }
+    
+    /**
+     * 停止智能交互模式（包含动画和语音）
+     */
+    fun stopIntelligentInteractionMode() {
+        viewModelScope.launch {
+            try {
+                // 停止小车移动
+                robotController.stop()
+                
+                // 播放停止动画  
+                // TODO: 修复动画引用
+                // triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                
+                // 语音提示
+                delay(300)
+                voiceManager.speakText("AI智能交互模式已关闭")
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "停止智能交互模式失败", e)
+            }
+        }
+    }
+    
+    /**
+     * 启动人脸检测测试序列
+     */
+    fun startFaceDetectionTest(scenarios: List<Triple<Float, Float, String>>) {
+        viewModelScope.launch {
+            try {
+                scenarios.forEach { (centerX, centerY, position) ->
+                    sendChatMessage("🧪 测试模式: 模拟人脸在$position", false)
+                    simulateFaceDetection(
+                        centerX = centerX,
+                        centerY = centerY,
+                        confidence = 0.95f
+                    )
+                    delay(3000) // 等待3秒观察反应
+                }
+                sendChatMessage("✅ 智能交互测试完成", false)
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "人脸检测测试失败", e)
+            }
+        }
+    }
+
+    /**
+     * 处理人脸识别 - 保持向后兼容（旧版本接口）
+     */
+    fun handleFaceDetectionLegacy(faceInfo: String) {
+        recordInteraction(
+            InteractionEvent(
+                type = InteractionType.FACE_DETECTION,
+                description = "检测到人脸: $faceInfo"
+            )
+        )
+        
+        // 通过Bridge触发人脸检测反应动画
+        viewModelBridge.triggerReaction(ReactionTrigger.FaceDetected)
+        
+        // 发送问候消息
+        viewModelBridge.addMessage(
+            ChatMessage(
+                content = "检测到有人，你好！",
+                isFromUser = false,
+                type = MessageType.REACTION
+            )
+        )
+        
+        robotCoordinator.executeCommand(RobotCommand.TriggerAnimation("face_detected"))
+    }
+
+    /**
+     * 获取人脸检测统计信息
+     */
+    fun getFaceDetectionStats(): String {
+        val state = _faceTrackingState.value
+        return if (state.isTracking) {
+            """
+            人脸追踪状态: 
+            - 检测到 ${state.faceCount} 个人脸
+            - 追踪时长: ${state.trackingDuration / 1000}秒
+            - 已问候: ${if (state.hasGreeted) "是" else "否"}
+            - 位置偏移: ${state.facePosition?.let { 
+                "(${String.format("%.2f", it.horizontalOffset)}, ${String.format("%.2f", it.verticalOffset)})"
+            } ?: "未知"}
+            """.trimIndent()
+        } else {
+            "当前未检测到人脸"
+        }
+    }
+
+    /**
+     * 手动重置人脸追踪状态
+     */
+    fun resetFaceTracking() {
+        _faceTrackingState.value = FaceTrackingState()
+        stopRobotMovement()
+        Log.d("MainPageViewModel", "🔄 人脸追踪状态已重置")
+        sendChatMessage("人脸追踪已重置", false)
+    }
+
+    /**
+     * 测试人脸居中功能
+     */
+    fun testFaceCenteringFunction() {
+        Log.d("MainPageViewModel", "🧪 开始测试人脸居中功能")
+        
+        viewModelScope.launch {
+            try {
+                sendChatMessage("开始测试人脸居中功能", false)
+                
+                // 模拟人脸在不同位置的场景
+                val testScenarios = listOf(
+                    "右侧" to 0.5f,    // 人脸在右侧
+                    "左侧" to -0.5f,   // 人脸在左侧  
+                    "居中" to 0.0f     // 人脸居中
+                )
+                
+                for ((position, offset) in testScenarios) {
+                    sendChatMessage("模拟人脸在${position}: 偏移$offset", false)
+                    
+                    // 创建模拟人脸位置
+                    val mockFacePosition = FacePosition(
+                        centerX = 320f + offset * 300f,
+                        centerY = 240f,
+                        width = 100f,
+                        height = 120f,
+                        confidence = 0.9f,
+                        boundingBox = android.graphics.RectF(270f, 180f, 370f, 300f),
+                        horizontalOffset = offset,
+                        verticalOffset = 0f,
+                        sizeRatio = 0.25f
+                    )
+                    
+                    // 执行居中逻辑
+                    performFaceCentering(mockFacePosition)
+                    
+                    // 等待2秒观察效果
+                    delay(2000)
+                    
+                    // 停止移动
+                    stopRobotMovement()
+                    delay(1000)
+                }
+                
+                sendChatMessage("✅ 人脸居中功能测试完成", false)
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "人脸居中功能测试失败", e)
+                sendChatMessage("测试失败: ${e.message}", false)
             }
         }
     }

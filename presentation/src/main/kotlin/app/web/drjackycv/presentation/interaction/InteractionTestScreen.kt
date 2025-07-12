@@ -1,8 +1,11 @@
 package app.web.drjackycv.presentation.interaction
 
+import android.annotation.SuppressLint
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +41,9 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.text.style.TextAlign
+import timber.log.Timber
 
+@SuppressLint("TimberTagLength")
 @Composable
 fun InteractionTestScreen(
     modifier: Modifier = Modifier,
@@ -113,13 +118,18 @@ fun InteractionTestScreen(
         
         // 人脸识别测试
         FaceDetectionCard(
-            onFaceDetected = mainViewModel::handleFaceDetection
+            onFaceDetected = mainViewModel::handleFaceDetectionLegacy
         )
         
         // 新增：实时视觉检测测试
         VisionDetectionTestCard(
             onVisionResult = { result ->
-                // 当有检测结果时，可以触发相关的处理逻辑
+                // 使用新的增强版人脸检测处理方法
+                Timber.tag(">>>>>>InteractionTestSt").d("onVisionResult: $result")
+                mainViewModel.handleVisionDetectionResult(result)
+                Timber.tag(">>>>>>InteractionTEnd").d("onVisionResult: $result")
+
+                // 保持向后兼容的旧方法调用（可选）
                 if (result.detections.isNotEmpty()) {
                     val detection = result.detections.first()
                     val detectionType = if (detection.keyPoints.size == 21) "手势" else "人脸"
@@ -128,7 +138,8 @@ fun InteractionTestScreen(
                     } else {
                         "未知"
                     }
-                    mainViewModel.handleFaceDetection("检测到${detectionType}: ${detectionInfo}")
+                    // 注释掉旧的处理方法，使用新的增强版本
+                    // mainViewModel.handleFaceDetection("检测到${detectionType}: ${detectionInfo}")
                 }
             }
         )
@@ -137,6 +148,12 @@ fun InteractionTestScreen(
         RobotModeCard(
             currentMode = mainPageState.robotState.currentMode,
             onModeChange = mainViewModel::switchRobotMode
+        )
+        
+        // 人脸追踪状态卡片
+        FaceTrackingStatusCard(
+            trackingState = mainPageState,
+            mainViewModel = mainViewModel
         )
         
         // 最近交互记录
@@ -158,6 +175,133 @@ fun InteractionTestScreen(
                     // 可以在这里处理动画状态变化
                 }
             )
+        }
+    }
+}
+
+/**
+ * 人脸追踪状态卡片
+ */
+@Composable
+fun FaceTrackingStatusCard(
+    trackingState: app.web.drjackycv.presentation.mainpage.MainPageState,
+    mainViewModel: MainPageViewModel,
+    modifier: Modifier = Modifier
+) {
+    val faceTrackingState by mainViewModel.faceTrackingState.collectAsStateWithLifecycle()
+    
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (faceTrackingState.isTracking) 
+                Color(0xFF1B4332) else Color(0xFF2D2D2D)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 标题行
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "🎯 人脸追踪状态",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                )
+                
+                // 状态指示器
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .background(
+                            color = if (faceTrackingState.isTracking) Color.Green else Color.Gray,
+                            shape = CircleShape
+                        )
+                )
+            }
+            
+            // 追踪信息
+            if (faceTrackingState.isTracking) {
+                val facePos = faceTrackingState.facePosition
+                
+                Text(
+                    text = "👥 检测人数: ${faceTrackingState.faceCount}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
+                )
+                
+                Text(
+                    text = "⏱️ 追踪时长: ${faceTrackingState.trackingDuration / 1000}秒",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
+                )
+                
+                Text(
+                    text = "👋 已问候: ${if (faceTrackingState.hasGreeted) "是" else "否"}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
+                )
+                
+                facePos?.let { pos ->
+                    Text(
+                        text = "📍 位置偏移: (${String.format("%.2f", pos.horizontalOffset)}, ${String.format("%.2f", pos.verticalOffset)})",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Color.LightGray)
+                    )
+                    
+                    Text(
+                        text = "🎯 置信度: ${String.format("%.2f", pos.confidence)}",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Color.LightGray)
+                    )
+                    
+                    Text(
+                        text = "📏 尺寸比例: ${String.format("%.3f", pos.sizeRatio)}",
+                        style = MaterialTheme.typography.bodySmall.copy(color = Color.LightGray)
+                    )
+                }
+            } else {
+                Text(
+                    text = "📵 当前未检测到人脸",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.Gray)
+                )
+            }
+            
+            // 控制按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                // 重置追踪按钮
+                OutlinedButton(
+                    onClick = { mainViewModel.resetFaceTracking() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "🔄 重置",
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
+                }
+                
+                Spacer(modifier = Modifier.width(8.dp))
+                
+                // 测试居中功能按钮
+                OutlinedButton(
+                    onClick = { mainViewModel.testFaceCenteringFunction() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "🧪 测试居中",
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
     }
 }
@@ -1077,6 +1221,7 @@ fun VisionDetectionTestCard(
     // 当有检测结果时通知父组件
     LaunchedEffect(detectionResults) {
         detectionResults?.let { result ->
+            Timber.tag("VisionDetectionTestCard").d("检测结果传递给父组件: ${result.detections.size}个检测目标")
             onVisionResult(result)
         }
     }
@@ -1116,6 +1261,7 @@ fun VisionDetectionTestCard(
             ) {
                 Button(
                     onClick = {
+                        Timber.tag("VisionDetectionTestCard").d("开始初始化人脸检测器")
                         visionViewModel.initializeFaceDetector(
                             context = context,
                             confidence = 0.5f,
@@ -1190,19 +1336,22 @@ fun VisionDetectionTestCard(
                 }
             }
             
-            // 最新检测结果
-            detectionResults?.let { result ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E3A8A).copy(alpha = 0.3f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            "🎯 最新检测结果",
-                            color = Color.Cyan,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
+            // 最新检测结果 - 修复显示问题
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E3A8A).copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        "🎯 最新检测结果",
+                        color = Color.Cyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                    
+                    // 显示检测结果
+                    detectionResults?.let { result ->
+                        Timber.tag("VisionDetectionTestCard").d("UI显示检测结果: ${result.detections.size}个人脸")
                         
                         if (result.detections.isNotEmpty()) {
                             val detection = result.detections.first()
@@ -1244,6 +1393,12 @@ fun VisionDetectionTestCard(
                                 fontSize = 11.sp
                             )
                         }
+                    } ?: run {
+                        Text(
+                            "⏳ 等待检测结果...",
+                            color = Color.Gray,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -1279,9 +1434,11 @@ fun VisionDetectionTestCard(
                             detector = currentDetector,
                             modifier = Modifier.fillMaxSize(),
                             onResults = { result ->
+                                Timber.tag("VisionDetectionTestCard").d("相机检测结果: ${result.detections.size}个人脸")
                                 // 结果已经通过ViewModel流式传递，这里不需要额外处理
                             },
                             onError = { error, cause ->
+                                Timber.tag("VisionDetectionTestCard").e("相机检测错误: $error")
                                 // 错误已经通过ViewModel流式传递
                             },
                             enableOverlay = true

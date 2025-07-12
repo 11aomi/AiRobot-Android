@@ -37,6 +37,11 @@ import app.web.drjackycv.presentation.chassis.ChassisDataView
 import app.web.drjackycv.presentation.voice.VoiceAssistantViewModel
 import kotlinx.coroutines.delay
 import timber.log.Timber
+import com.airobot.aivision.compose.VisionCameraView
+import com.airobot.aivision.core.DelegateType
+import com.airobot.aivision.core.RunningMode
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 
 /**
  * 增强版的主页面，整合了所有新功能
@@ -224,6 +229,14 @@ fun EnhancedMainPageScreen(
                         .padding(16.dp)
                 )
                 
+                // 人脸追踪状态显示（左下角）
+                FaceTrackingStatusCard(
+                    mainViewModel = mainViewModel,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 16.dp)
+                )
+                
                 // 视觉控制面板（右上角，在语音面板下方）
                 Column(
                     modifier = Modifier
@@ -262,7 +275,7 @@ fun EnhancedMainPageScreen(
 }
 
 /**
- * 视觉控制面板组件
+ * 视觉控制面板组件 - 集成实时人脸检测
  */
 @Composable
 fun VisionControlPanel(
@@ -272,42 +285,229 @@ fun VisionControlPanel(
     modifier: Modifier = Modifier
 ) {
     val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+    var showCameraPreview by remember { mutableStateOf(false) }
     
-    // 简化版的摄像头权限控制按钮
-    FloatingActionButton(
-        onClick = {
-            if (!hasCameraPermission) {
-                Timber.d("📷 请求摄像头权限")
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            } else {
-                Timber.i("📷 摄像头权限已获取，开始人脸检测")
-                mainViewModel.startFaceDetection()
-            }
-        },
-        modifier = modifier.size(48.dp),
-        containerColor = if (hasCameraPermission) 
-            MaterialTheme.colorScheme.primary 
-        else 
-            MaterialTheme.colorScheme.errorContainer,
-        contentColor = if (hasCameraPermission) 
-            MaterialTheme.colorScheme.onPrimary 
-        else 
-            MaterialTheme.colorScheme.onErrorContainer
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            imageVector = if (hasCameraPermission) 
-                Icons.Filled.CameraAlt 
-            else 
-                Icons.Filled.MicOff,  // 重用这个图标表示权限缺失
-            contentDescription = if (hasCameraPermission) 
-                "开始视觉检测" 
-            else 
-                "需要摄像头权限",
-            modifier = Modifier.size(20.dp)
-        )
+        // 智能人脸检测控制按钮
+        FloatingActionButton(
+            onClick = {
+                if (!hasCameraPermission) {
+                    Timber.d("📷 请求摄像头权限")
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    showCameraPreview = !showCameraPreview
+                    if (showCameraPreview) {
+                        Timber.i("🤖 启动智能人脸检测与交互系统")
+                        mainViewModel.sendChatMessage("🤖 启动AI智能交互模式：人脸检测、自动姿势调整、语音问候", false)
+                        
+                        // 启动完整的智能人脸检测系统
+                        mainViewModel.startFaceDetection()
+                        
+                        // 播放启动动画和语音提示
+                        mainViewModel.startIntelligentInteractionMode()
+                        
+                    } else {
+                        Timber.i("🛑 停止智能人脸检测与交互系统")
+                        mainViewModel.sendChatMessage("🛑 AI智能交互模式已停止", false)
+                        
+                        // 停止所有检测和控制
+                        mainViewModel.stopAllVisionDetection()
+                        mainViewModel.resetFaceTracking()
+                        
+                        // 停止动画和语音提示
+                        mainViewModel.stopIntelligentInteractionMode()
+                    }
+                }
+            },
+            modifier = Modifier.size(48.dp),
+            containerColor = when {
+                !hasCameraPermission -> MaterialTheme.colorScheme.errorContainer
+                showCameraPreview -> Color(0xFF4CAF50)
+                else -> MaterialTheme.colorScheme.primary
+            },
+            contentColor = when {
+                !hasCameraPermission -> MaterialTheme.colorScheme.onErrorContainer
+                else -> Color.White
+            }
+        ) {
+            Icon(
+                imageVector = when {
+                    !hasCameraPermission -> Icons.Filled.MicOff
+                    showCameraPreview -> Icons.Filled.Videocam
+                    else -> Icons.Filled.CameraAlt
+                },
+                contentDescription = when {
+                    !hasCameraPermission -> "需要摄像头权限"
+                    showCameraPreview -> "停止人脸检测"
+                    else -> "开始人脸检测"
+                },
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
+/**
+ * 人脸追踪状态卡片 - 显示实时人脸检测状态
+ */
+@Composable
+fun FaceTrackingStatusCard(
+    mainViewModel: MainPageViewModel,
+    modifier: Modifier = Modifier
+) {
+    val faceTrackingState by mainViewModel.faceTrackingState.collectAsStateWithLifecycle()
+    
+    Card(
+        modifier = modifier.width(200.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (faceTrackingState.isTracking) 
+                Color(0xFF1B4332).copy(alpha = 0.9f) 
+            else 
+                Color(0xFF2D2D2D).copy(alpha = 0.9f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // 标题行
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "👤 人脸追踪",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                // 状态指示器
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(
+                            color = if (faceTrackingState.isTracking) Color.Green else Color.Gray,
+                            shape = androidx.compose.foundation.shape.CircleShape
+                        )
+                )
+            }
+            
+            // 详细状态信息
+            if (faceTrackingState.isTracking) {
+                Text(
+                    text = "检测到 ${faceTrackingState.faceCount} 个人脸",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+                
+                faceTrackingState.facePosition?.let { position ->
+                    Text(
+                        text = "置信度: ${String.format("%.2f", position.confidence)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                    
+                    val offsetText = "(${String.format("%.2f", position.horizontalOffset)}, ${String.format("%.2f", position.verticalOffset)})"
+                    Text(
+                        text = "偏移: $offsetText",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                    
+                    // 居中状态指示
+                    val isCentered = kotlin.math.abs(position.horizontalOffset) < 0.15f
+                    Text(
+                        text = if (isCentered) "✅ 已居中" else "🎯 调整中",
+                        color = if (isCentered) Color.Green else Color.Yellow,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                
+                Text(
+                    text = "追踪: ${faceTrackingState.trackingDuration / 1000}s",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+                
+                if (faceTrackingState.hasGreeted) {
+                    Text(
+                        text = "✅ 已问候",
+                        color = Color.Green,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                }
+            } else {
+                Text(
+                    text = "未检测到人脸",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+            }
+            
+            // 控制按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Button(
+                    onClick = { mainViewModel.resetFaceTracking() },
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    contentPadding = PaddingValues(2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF666666)
+                    )
+                ) {
+                    Text(
+                        text = "重置",
+                        color = Color.White,
+                        fontSize = 8.sp
+                    )
+                }
+                
+                Button(
+                    onClick = { 
+                        // 模拟不同位置的人脸检测来测试智能交互系统
+                        val scenarios = listOf(
+                            Triple(0.3f, 0.5f, "左侧"), // 人脸在左侧，应该右转
+                            Triple(0.7f, 0.5f, "右侧"), // 人脸在右侧，应该左转
+                            Triple(0.5f, 0.5f, "居中")  // 人脸居中，应该问候
+                        )
+                        
+                        // 启动测试序列
+                        mainViewModel.startFaceDetectionTest(scenarios)
+                    },
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    contentPadding = PaddingValues(2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF04a3a3)
+                    )
+                ) {
+                    Text(
+                        text = "测试",
+                        color = Color.White,
+                        fontSize = 8.sp
+                    )
+                }
+            }
+        }
+    }
+}
 
 /**
  * 聊天内容包装器，将原有chatContent与增强功能结合

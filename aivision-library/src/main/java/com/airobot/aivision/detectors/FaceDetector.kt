@@ -324,7 +324,8 @@ class FaceDetector(
             // 异步检测，结果将通过handleLiveStreamResult返回
             detector.detectAsync(mpImage, frameTime)
             
-            // 对于实时流，我们通过监听器获取结果
+            // 对于实时流模式，我们需要使用suspendCancellableCoroutine等待结果
+            // 但由于MediaPipe的异步特性，我们返回一个空结果，真正的结果通过监听器传递
             Result.success(VisionResult(
                 detections = emptyList(),
                 inferenceTime = 0,

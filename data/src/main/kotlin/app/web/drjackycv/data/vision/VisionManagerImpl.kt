@@ -198,7 +198,7 @@ class VisionManagerImpl @Inject constructor(
      * 根据检测类型创建检测器
      */
     private suspend fun createVisionDetector(type: VisionDetectionType): BaseVisionDetector {
-        return when (type) {
+        val detector = when (type) {
             VisionDetectionType.FACE_DETECTION -> {
                 FaceDetector.create(
                     context = context,
@@ -214,6 +214,76 @@ class VisionManagerImpl @Inject constructor(
                 throw UnsupportedOperationException("物体检测功能暂时不可用")
             }
         }
+        
+        // 设置检测器监听器来接收实时流检测结果
+        detector.setListener(object : DetectorListener {
+            override fun onResults(result: com.airobot.aivision.core.VisionResult) {
+                Timber.d("$TAG: 🎯 收到检测器结果: ${result.detections.size}个检测结果")
+                
+                // 在协程中处理结果
+                serviceScope.launch {
+                    try {
+                        // 转换VisionKit结果为domain模型
+                        val domainResult = convertVisionResultToDomain(result, type)
+                        
+                        // 发送检测结果
+                        val emitResult = _detectionResults.tryEmit(domainResult)
+                        if (!emitResult) {
+                            Timber.w("$TAG: ⚠️ 检测结果发送失败，缓冲区可能已满")
+                        } else {
+                            Timber.d("$TAG: ✅ 检测结果已发送到flow")
+                        }
+                        
+                        // 详细的检测日志
+                        if (domainResult.detections.isNotEmpty()) {
+                            val summary = domainResult.detections.joinToString(", ") { detection ->
+                                "${detection.displayName}(${String.format("%.2f", detection.score)})"
+                            }
+                            Timber.i("$TAG: 🔍 [${type.name}] 检测结果: $summary")
+                            
+                            // 详细的检测信息
+                            domainResult.detections.forEachIndexed { index, detection ->
+                                val bbox = detection.boundingBox
+                                val landmarks = if (detection.landmarks.isNotEmpty()) 
+                                    " | 关键点数量: ${detection.landmarks.size}" else ""
+                                Timber.d("$TAG:   [$index] ${detection.displayName} 置信度=${String.format("%.3f", detection.score)} " +
+                                        "边界框=[${String.format("%.1f", bbox?.left ?: 0f)},${String.format("%.1f", bbox?.top ?: 0f)}," +
+                                        "${String.format("%.1f", bbox?.right ?: 0f)},${String.format("%.1f", bbox?.bottom ?: 0f)}]$landmarks")
+                            }
+                        } else {
+                            // 定期输出无检测结果的日志(每60帧输出一次，约2秒一次)
+                            if (frameCount % 60 == 0L) {
+                                Timber.i("$TAG: 🔍 [${type.name}] 检测结果: ")
+                            }
+                        }
+                        
+                    } catch (e: Exception) {
+                        Timber.e(e, "$TAG: ❌ 处理检测结果时出错")
+                    }
+                }
+            }
+            
+            override fun onError(error: String, cause: Throwable?) {
+                Timber.e(cause, "$TAG: ❌ 检测器错误: $error")
+                serviceScope.launch {
+                    _detectionState.value = VisionDetectionState.Error(error, cause)
+                }
+            }
+            
+            override fun onStateChanged(state: DetectorState) {
+                Timber.d("$TAG: 🔄 检测器状态变化: $state")
+                serviceScope.launch {
+                    when (state) {
+                        is DetectorState.Ready -> _detectionState.value = VisionDetectionState.Ready
+                        is DetectorState.Processing -> _detectionState.value = VisionDetectionState.Processing(type)
+                        is DetectorState.Error -> _detectionState.value = VisionDetectionState.Error(state.message, state.cause)
+                        else -> { /* 其他状态不需要特殊处理 */ }
+                    }
+                }
+            }
+        })
+        
+        return detector
     }
     
     /**
@@ -385,55 +455,31 @@ class VisionManagerImpl @Inject constructor(
             val processingStartTime = System.currentTimeMillis()
             
             try {
-                // 使用视觉检测器处理图像
+                // 使用检测器处理图像帧
+                // 检测器监听器会处理结果，这里直接调用detectLiveStream让检测器处理图像
                 detector.detectLiveStream(imageProxy).fold(
-                    onSuccess = { visionResult ->
-                        // 转换VisionKit结果为domain模型
-                        val domainResult = convertVisionResultToDomain(visionResult, detectionType)
-                        
-                        // 发送检测结果
-                        _detectionResults.emit(domainResult)
-                        
-                        // 详细的检测日志
-                        if (domainResult.detections.isNotEmpty()) {
-                            val summary = domainResult.detections.joinToString(", ") { detection ->
-                                "${detection.displayName}(${String.format("%.2f", detection.score)})"
-                            }
-                            Timber.i("$TAG: 🔍 [${detectionType.name}] 检测到 ${domainResult.detections.size} 个目标: $summary")
-                            
-                            // 详细的检测信息
-                            domainResult.detections.forEachIndexed { index, detection ->
-                                val bbox = detection.boundingBox
-                                val landmarks = if (detection.landmarks.isNotEmpty()) 
-                                    " | 关键点数量: ${detection.landmarks.size}" else ""
-                                Timber.d("$TAG:   [$index] ${detection.displayName} 置信度=${String.format("%.3f", detection.score)} " +
-                                        "边界框=[${String.format("%.1f", bbox?.left ?: 0f)},${String.format("%.1f", bbox?.top ?: 0f)}," +
-                                        "${String.format("%.1f", bbox?.right ?: 0f)},${String.format("%.1f", bbox?.bottom ?: 0f)}]$landmarks")
-                            }
-                        } else {
-                            // 定期输出无检测结果的日志(每60帧输出一次，约2秒一次)
-                            if (frameCount % 60 == 0L) {
-                                Timber.i("$TAG: 🔍 [${detectionType.name}] 未检测到目标 (Frame #${frameCount})")
-                            }
-                        }
-                        
-                        // 检测性能统计 - 修复时间计算
-                        val processingTime = System.currentTimeMillis() - processingStartTime
-                        if (processingTime > 100) { // 如果处理时间超过100ms则记录
-                            Timber.w("$TAG: ⚠️ 检测处理耗时较长: ${processingTime}ms")
-                        }
-                        
-                        // 每200帧输出一次性能统计
-                        if (frameCount % 200 == 0L) {
-                            val frameTimestamp = imageProxy.imageInfo.timestamp / 1_000_000 // 转换为毫秒
-                            val frameAge = System.currentTimeMillis() - frameTimestamp
-                            Timber.d("$TAG: 📊 [Frame #${frameCount}] 处理耗时: ${processingTime}ms, 帧延迟: ${frameAge}ms")
-                        }
+                    onSuccess = { _ ->
+                        // 结果会通过监听器传递，这里不需要处理
+                        Timber.d("$TAG: 🎯 图像帧已提交给检测器处理")
                     },
                     onFailure = { error ->
                         Timber.e(error, "$TAG: ❌ 检测处理失败: ${error.message}")
                     }
                 )
+                
+                // 检测性能统计 - 修复时间计算
+                val processingTime = System.currentTimeMillis() - processingStartTime
+                if (processingTime > 100) { // 如果处理时间超过100ms则记录
+                    Timber.w("$TAG: ⚠️ 检测处理耗时较长: ${processingTime}ms")
+                }
+                
+                // 每200帧输出一次性能统计
+                if (frameCount % 200 == 0L) {
+                    val frameTimestamp = imageProxy.imageInfo.timestamp / 1_000_000 // 转换为毫秒
+                    val frameAge = System.currentTimeMillis() - frameTimestamp
+                    Timber.d("$TAG: 📊 [Frame #${frameCount}] 处理耗时: ${processingTime}ms, 帧延迟: ${frameAge}ms")
+                }
+                
             } catch (e: Exception) {
                 Timber.e(e, "$TAG: ❌ 图像处理异常: ${e.message}")
             } finally {
@@ -457,14 +503,33 @@ class VisionManagerImpl @Inject constructor(
         visionResult: com.airobot.aivision.core.VisionResult,
         detectionType: VisionDetectionType
     ): VisionDetectionResult {
+        Timber.d("$TAG: 🔄 开始转换VisionResult到Domain模型")
+        Timber.d("$TAG: 🔄 VisionResult详情: detections=${visionResult.detections.size}, inferenceTime=${visionResult.inferenceTime}ms")
+        
+        // 详细记录每个检测结果
+        visionResult.detections.forEachIndexed { index, detection ->
+            Timber.d("$TAG: 🔄 检测[$index]: confidence=${detection.confidence}, categories=${detection.categories.size}, boundingBox=${detection.boundingBox}")
+            detection.categories.forEachIndexed { catIndex, category ->
+                Timber.d("$TAG: 🔄   Category[$catIndex]: label=${category.label}, displayName=${category.displayName}, score=${category.score}")
+            }
+        }
+        
         val detections = visionResult.detections.map { visionDetection ->
             val category = visionDetection.categories.firstOrNull()
+            
+            // 如果没有categories，使用检测的confidence作为score
+            val score = category?.score ?: visionDetection.confidence
+            val displayName = category?.displayName ?: category?.label ?: "人脸" // 默认为"人脸"
+            
+            Timber.d("$TAG: 🔄 转换检测项: displayName=$displayName, score=$score")
+            
             Detection(
                 id = "detection_${System.currentTimeMillis()}_${visionDetection.hashCode()}",
                 category = getCategoryName(detectionType),
-                displayName = category?.displayName ?: "未知",
-                score = category?.score ?: 0.0f,
+                displayName = displayName,
+                score = score,
                 boundingBox = visionDetection.boundingBox?.let { bbox ->
+                    Timber.d("$TAG: 🔄 边界框: left=${bbox.left}, top=${bbox.top}, right=${bbox.right}, bottom=${bbox.bottom}")
                     BoundingBox(
                         left = bbox.left,
                         top = bbox.top,
@@ -483,11 +548,18 @@ class VisionManagerImpl @Inject constructor(
             )
         }
         
-        return VisionDetectionResult(
+        val domainResult = VisionDetectionResult(
             type = detectionType,
             detections = detections,
             timestamp = System.currentTimeMillis()
         )
+        
+        Timber.d("$TAG: 🔄 转换完成: Domain检测结果数量=${domainResult.detections.size}")
+        domainResult.detections.forEachIndexed { index, detection ->
+            Timber.d("$TAG: 🔄 Domain检测[$index]: ${detection.displayName}, score=${detection.score}")
+        }
+        
+        return domainResult
     }
     
     /**
