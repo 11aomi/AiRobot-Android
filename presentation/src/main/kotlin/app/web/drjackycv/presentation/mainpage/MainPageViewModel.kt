@@ -1642,12 +1642,12 @@ class MainPageViewModel @Inject constructor (
         triggerAnimation(app.web.drjackycv.presentation.animation.RiveAnimationType.Surprise, app.web.drjackycv.presentation.animation.AnimationPriority.HIGH)
         
         // 记录交互事件
-        recordInteraction(
-            InteractionEvent(
-                type = InteractionType.GREETING,
-                description = "自动问候: $greetingMessage"
-            )
-        )
+//        recordInteraction(
+//            InteractionEvent(
+//                type = InteractionType.GREETING,
+//                description = "自动问候: $greetingMessage"
+//            )
+//        )
     }
 
     /**
@@ -1830,7 +1830,11 @@ class MainPageViewModel @Inject constructor (
                 Timber.tag("MainPageViewModel").d("🛑 停止智能交互模式")
                 
                 // 停止语音播放
-                voiceManager.stopSpeaking()
+                try {
+                    voiceManager.speakText("")
+                } catch (e: Exception) {
+                    Timber.e(e, "停止语音播放失败")
+                }
                 
                 // 重置人脸追踪状态
                 resetFaceTracking()
