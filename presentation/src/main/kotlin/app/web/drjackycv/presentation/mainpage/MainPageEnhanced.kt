@@ -287,6 +287,28 @@ fun VisionControlPanel(
     val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
     var showCameraPreview by remember { mutableStateOf(false) }
     
+    // 监听人脸追踪状态
+    val faceTrackingState by mainViewModel.faceTrackingState.collectAsStateWithLifecycle()
+    
+    // 记录是否已经显示过惊喜表情和问候
+    var hasShownGreeting by remember { mutableStateOf(false) }
+    
+    // 检测到人脸时显示惊喜表情和问候
+    LaunchedEffect(faceTrackingState.isTracking) {
+        if (showCameraPreview && faceTrackingState.isTracking && !hasShownGreeting) {
+            Timber.d("👋 检测到人脸，显示惊喜表情和问候")
+            mainViewModel.startIntelligentInteractionMode()
+            hasShownGreeting = true
+        }
+    }
+    
+    // 重置问候状态
+    LaunchedEffect(showCameraPreview) {
+        if (!showCameraPreview) {
+            hasShownGreeting = false
+        }
+    }
+    
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.End,
@@ -307,8 +329,8 @@ fun VisionControlPanel(
                         // 启动完整的智能人脸检测系统
                         mainViewModel.startFaceDetection()
                         
-                        // 播放启动动画和语音提示
-                        mainViewModel.startIntelligentInteractionMode()
+                        // 重置问候状态，等待检测到人脸后再显示惊喜表情和问候
+                        hasShownGreeting = false
                         
                     } else {
                         Timber.i("🛑 停止智能人脸检测与交互系统")

@@ -1251,7 +1251,8 @@ class MainPageViewModel @Inject constructor (
         val sizeCenteredThreshold: Float = 0.2f, // 认为人脸大小合适的阈值
         val maxAdjustmentSpeed: Float = 0.3f,    // 最大调整速度
         val enableAutoGreeting: Boolean = true,  // 是否自动问候
-        val enableFaceCentering: Boolean = true  // 是否自动居中
+        val enableFaceCentering: Boolean = true,  // 是否自动居中
+        val detectionInterval: Long = 1000L      // 人脸检测间隔（毫秒）
     )
 
     private val faceDetectionSettings = FaceDetectionSettings()
@@ -1259,11 +1260,25 @@ class MainPageViewModel @Inject constructor (
     // 保存人脸检测器实例
     private var faceDetector: com.airobot.aivision.detectors.FaceDetector? = null
 
+    // 上次处理检测结果的时间
+    private var lastDetectionProcessTime = 0L
+
     /**
      * 处理来自VisionService的domain模型检测结果
      */
     fun handleVisionDetectionResultFromDomain(domainResult: app.web.drjackycv.domain.service.VisionDetectionResult) {
         viewModelScope.launch {
+            val currentTime = System.currentTimeMillis()
+            
+            // 检查是否需要跳过此次检测（基于时间间隔）
+            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
+                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
+                return@launch
+            }
+            
+            // 更新最后处理时间
+            lastDetectionProcessTime = currentTime
+            
             Timber.tag("MainPageViewModel").d("handleVisionDetectionResultFromDomain called, detections: ${domainResult.detections.size}")
             
             if (domainResult.detections.isNotEmpty()) {
@@ -1400,6 +1415,17 @@ class MainPageViewModel @Inject constructor (
      */
     fun handleVisionDetectionResult(result: com.airobot.aivision.core.VisionResult) {
         viewModelScope.launch {
+            val currentTime = System.currentTimeMillis()
+            
+            // 检查是否需要跳过此次检测（基于时间间隔）
+            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
+                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
+                return@launch
+            }
+            
+            // 更新最后处理时间
+            lastDetectionProcessTime = currentTime
+            
             Timber.tag("MainPageViewModel").d("handleVisionDetectionResult called, detections: ${result.detections.size}")
             
             if (result.detections.isNotEmpty()) {
@@ -1594,7 +1620,7 @@ class MainPageViewModel @Inject constructor (
     }
 
     /**
-     * 执行自动问候
+     * 执行自动问候逻辑
      */
     private fun performAutoGreeting(facePosition: FacePosition) {
         Log.d("MainPageViewModel", "👋 执行自动问候逻辑")
@@ -1602,32 +1628,26 @@ class MainPageViewModel @Inject constructor (
         // 问候语固定为"你好啊"
         val greetingMessage = "你好啊"
         
-        // 发送问候消息（会触发TTS）
-        sendChatMessage(greetingMessage, false)
-        
-        // 直接调用TTS语音播放
+        // 播放问候语音
         viewModelScope.launch {
             try {
-                Log.d("MainPageViewModel", "🔊 开始播放问候语音: $greetingMessage")
+                Log.d("MainPageViewModel", "🔊 播放问候语音: $greetingMessage")
                 voiceManager.speakText(greetingMessage)
-                Log.i("MainPageViewModel", "✅ 问候语音播放成功")
             } catch (e: Exception) {
-                Log.e("MainPageViewModel", "❌ 问候语音播放失败", e)
+                Log.e("MainPageViewModel", "❌ 播放问候语音失败", e)
             }
         }
         
-        // 触发惊喜/惊讶的表情动画（使用 Panic 代表惊喜）
-        triggerAnimation(RiveAnimationType.Surprise, AnimationPriority.HIGH)
+        // 触发惊喜表情动画
+        triggerAnimation(app.web.drjackycv.presentation.animation.RiveAnimationType.Surprise, app.web.drjackycv.presentation.animation.AnimationPriority.HIGH)
         
-        // 记录问候事件
+        // 记录交互事件
         recordInteraction(
             InteractionEvent(
-                type = InteractionType.FACE_DETECTION,
+                type = InteractionType.GREETING,
                 description = "自动问候: $greetingMessage"
             )
         )
-        
-        Log.i("MainPageViewModel", "✅ 自动问候完成: $greetingMessage")
     }
 
     /**
@@ -1771,42 +1791,59 @@ class MainPageViewModel @Inject constructor (
     }
 
     /**
-     * 启动智能交互模式（包含动画和语音）
+     * 启动智能交互模式
+     * 显示惊喜表情并播放问候语音
      */
     fun startIntelligentInteractionMode() {
         viewModelScope.launch {
             try {
-                // 播放启动动画
-                // TODO: 修复动画引用
-                // triggerAnimation(RiveAnimationType.Happy, AnimationPriority.HIGH)
+                Timber.tag("MainPageViewModel").d("🚀 启动智能交互模式")
                 
-                // 语音提示
-                delay(500)
-                voiceManager.speakText("AI智能交互模式已启动，我正在寻找您的脸部")
+                // 播放惊喜表情
+                triggerAnimation(app.web.drjackycv.presentation.animation.RiveAnimationType.Surprise, app.web.drjackycv.presentation.animation.AnimationPriority.HIGH)
+                
+                // 延迟200ms后播放问候语音
+                delay(200)
+                
+                // 播放问候语音
+                voiceManager.speakText("你好啊，我看到你了")
+                
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "启动智能交互模式：显示惊喜表情并播放问候语音"
+                    )
+                )
             } catch (e: Exception) {
-                Log.e("MainPageViewModel", "启动智能交互模式失败", e)
+                Timber.e(e, "启动智能交互模式失败")
             }
         }
     }
     
     /**
-     * 停止智能交互模式（包含动画和语音）
+     * 停止智能交互模式
      */
     fun stopIntelligentInteractionMode() {
         viewModelScope.launch {
             try {
-                // 停止小车移动
-                robotController.stop()
+                Timber.tag("MainPageViewModel").d("🛑 停止智能交互模式")
                 
-                // 播放停止动画  
-                // TODO: 修复动画引用
-                // triggerAnimation(RiveAnimationType.Idle, AnimationPriority.NORMAL)
+                // 停止语音播放
+                voiceManager.stopSpeaking()
                 
-                // 语音提示
-                delay(300)
-                voiceManager.speakText("AI智能交互模式已关闭")
+                // 重置人脸追踪状态
+                resetFaceTracking()
+                
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.SYSTEM,
+                        description = "停止智能交互模式"
+                    )
+                )
             } catch (e: Exception) {
-                Log.e("MainPageViewModel", "停止智能交互模式失败", e)
+                Timber.e(e, "停止智能交互模式失败")
             }
         }
     }
