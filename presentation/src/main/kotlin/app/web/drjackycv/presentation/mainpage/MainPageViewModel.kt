@@ -199,7 +199,7 @@ class MainPageViewModel @Inject constructor (
                  try {
                      Timber.tag("MainPageViewModel")
                          .d("🔍 收到VisionService检测结果: ${domainResult.detections.size}个目标")
-//                     handleVisionDetectionResultFromDomain(domainResult)
+                     handleVisionDetectionResultFromDomain(domainResult)
                  } catch (e: Exception) {
                      Log.e("MainPageViewModel", "处理VisionService检测结果失败", e)
                  }
@@ -1260,6 +1260,142 @@ class MainPageViewModel @Inject constructor (
     private var faceDetector: com.airobot.aivision.detectors.FaceDetector? = null
 
     /**
+     * 处理来自VisionService的domain模型检测结果
+     */
+    fun handleVisionDetectionResultFromDomain(domainResult: app.web.drjackycv.domain.service.VisionDetectionResult) {
+        viewModelScope.launch {
+            Timber.tag("MainPageViewModel").d("handleVisionDetectionResultFromDomain called, detections: ${domainResult.detections.size}")
+            
+            if (domainResult.detections.isNotEmpty()) {
+                val bestDetection = domainResult.detections.maxByOrNull { it.score }
+                Timber.tag("MainPageViewModel").d("bestDetection: $bestDetection")
+                
+                if (bestDetection != null && bestDetection.boundingBox != null) {
+                    val facePosition = calculateFacePositionFromDomain(bestDetection, domainResult)
+                    
+                    Timber.tag("MainPageViewModel").d("""
+                        🎯 人脸检测详情(Domain):
+                        - 位置: (${facePosition.centerX}, ${facePosition.centerY})
+                        - 大小: ${facePosition.width} x ${facePosition.height}
+                        - 置信度: ${facePosition.confidence}
+                        - 水平偏移: ${String.format("%.2f", facePosition.horizontalOffset)}
+                        - 垂直偏移: ${String.format("%.2f", facePosition.verticalOffset)}
+                        - 大小比例: ${String.format("%.2f", facePosition.sizeRatio)}
+                    """.trimIndent())
+                    
+                    // 更新追踪状态
+                    val currentTrackingState = _faceTrackingState.value
+                    val currentTime = System.currentTimeMillis()
+                    
+                    val newTrackingState = currentTrackingState.copy(
+                        isTracking = true,
+                        facePosition = facePosition,
+                        lastDetectionTime = currentTime,
+                        trackingDuration = if (currentTrackingState.isTracking) {
+                            currentTrackingState.trackingDuration + (currentTime - currentTrackingState.lastDetectionTime)
+                        } else {
+                            0L
+                        },
+                        faceCount = domainResult.detections.size
+                    )
+                    
+                    // 立即更新状态
+                    _faceTrackingState.value = newTrackingState
+                    Timber.tag("MainPageViewModel").d("人脸追踪状态已更新(Domain): isTracking=${newTrackingState.isTracking}, faceCount=${newTrackingState.faceCount}")
+                    
+                    // 执行人脸居中逻辑
+                    if (faceDetectionSettings.enableFaceCentering) {
+                        performFaceCentering(facePosition)
+                    }
+                    
+                    // 执行自动问候逻辑
+                    if (faceDetectionSettings.enableAutoGreeting && 
+                        !newTrackingState.hasGreeted && 
+                        newTrackingState.trackingDuration >= faceDetectionSettings.greetingDelay) {
+                        
+                        performAutoGreeting(facePosition)
+                        _faceTrackingState.value = newTrackingState.copy(hasGreeted = true)
+                    }
+                    
+                    // 记录详细的交互事件
+                    recordInteraction(
+                        InteractionEvent(
+                            type = InteractionType.FACE_DETECTION,
+                            description = "人脸追踪(Domain): ${domainResult.detections.size}人, 置信度${String.format("%.2f", facePosition.confidence)}, 偏移(${String.format("%.2f", facePosition.horizontalOffset)}, ${String.format("%.2f", facePosition.verticalOffset)})"
+                        )
+                    )
+                }
+            } else {
+                Timber.tag("MainPageViewModel").d("⚠️ 人脸检测结果为空(Domain)，检查是否需要重置追踪状态")
+                
+                // 如果当前正在追踪，但检测结果为空，可能需要处理丢失逻辑
+                val currentTrackingState = _faceTrackingState.value
+                if (currentTrackingState.isTracking) {
+                    val timeSinceLastDetection = System.currentTimeMillis() - currentTrackingState.lastDetectionTime
+                    
+                    // 如果超过5秒没有检测到人脸，停止追踪
+                    if (timeSinceLastDetection > faceDetectionSettings.trackingTimeout) {
+                        Timber.tag("MainPageViewModel").d("人脸丢失超时，停止追踪(Domain)")
+                        _faceTrackingState.value = FaceTrackingState()
+                        stopRobotMovement()
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 从domain模型计算人脸位置数据
+     */
+    private fun calculateFacePositionFromDomain(
+        detection: app.web.drjackycv.domain.service.Detection, 
+        result: app.web.drjackycv.domain.service.VisionDetectionResult
+    ): FacePosition {
+        val boundingBox = detection.boundingBox!!
+        // 假设图像尺寸为640x480（标准摄像头分辨率）
+        val imageWidth = 640f
+        val imageHeight = 480f
+        
+        // 计算人脸中心点
+        val centerX = (boundingBox.left + boundingBox.right) / 2f
+        val centerY = (boundingBox.top + boundingBox.bottom) / 2f
+        
+        // 计算人脸尺寸
+        val faceWidth = boundingBox.right - boundingBox.left
+        val faceHeight = boundingBox.bottom - boundingBox.top
+        
+        // 计算相对于图像中心的偏移（归一化到-1到1之间）
+        val imageCenterX = imageWidth / 2f
+        val imageCenterY = imageHeight / 2f
+        
+        val horizontalOffset = (centerX - imageCenterX) / (imageWidth / 2f)
+        val verticalOffset = (centerY - imageCenterY) / (imageHeight / 2f)
+        
+        // 计算人脸大小相对于图像的比例
+        val sizeRatio = (faceWidth * faceHeight) / (imageWidth * imageHeight)
+        
+        // 转换为Android的RectF格式
+        val rectF = android.graphics.RectF(
+            boundingBox.left,
+            boundingBox.top,
+            boundingBox.right,
+            boundingBox.bottom
+        )
+        
+        return FacePosition(
+            centerX = centerX,
+            centerY = centerY,
+            width = faceWidth,
+            height = faceHeight,
+            confidence = detection.score,
+            boundingBox = rectF,
+            horizontalOffset = horizontalOffset,
+            verticalOffset = verticalOffset,
+            sizeRatio = sizeRatio
+        )
+    }
+
+    /**
      * 处理人脸检测结果 - 增强版本，包含智能交互和居中逻辑
      */
     fun handleVisionDetectionResult(result: com.airobot.aivision.core.VisionResult) {
@@ -1463,7 +1599,7 @@ class MainPageViewModel @Inject constructor (
     private fun performAutoGreeting(facePosition: FacePosition) {
         Log.d("MainPageViewModel", "👋 执行自动问候逻辑")
         
-        // 问候语固定为“你好啊”
+        // 问候语固定为"你好啊"
         val greetingMessage = "你好啊"
         
         // 发送问候消息（会触发TTS）
