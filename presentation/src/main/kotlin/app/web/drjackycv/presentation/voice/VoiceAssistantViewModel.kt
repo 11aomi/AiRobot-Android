@@ -146,7 +146,7 @@ class VoiceAssistantViewModel @Inject constructor(
                             addAssistantDialogItem("语音监听启动失败，请重试")
                         } else {
                             // 添加成功消息
-                            addAssistantDialogItem("语音助手已准备就绪，请说来唤醒我")
+                            addAssistantDialogItem("AI机器人助手已准备就绪，请说来唤醒我")
                         }
                     }
                 }
@@ -211,7 +211,7 @@ class VoiceAssistantViewModel @Inject constructor(
 
     private fun getErrorMessage(error: VoiceError): String {
         return when (error) {
-            is VoiceError.NoPermission -> "需要录音权限才能使用语音助手"
+            is VoiceError.NoPermission -> "需要录音权限才能使用语音功能"
             is VoiceError.NoMicrophone -> "未检测到麦克风设备"
             is VoiceError.ModelNotFound -> "语音识别模型未找到"
             is VoiceError.InitializationFailed -> "语音功能初始化失败"
