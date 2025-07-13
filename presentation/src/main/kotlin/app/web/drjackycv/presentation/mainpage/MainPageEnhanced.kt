@@ -7,6 +7,10 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +37,11 @@ import app.web.drjackycv.presentation.chassis.ChassisDataView
 import app.web.drjackycv.presentation.voice.VoiceAssistantViewModel
 import kotlinx.coroutines.delay
 import timber.log.Timber
+import com.airobot.aivision.compose.VisionCameraView
+import com.airobot.aivision.core.DelegateType
+import com.airobot.aivision.core.RunningMode
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
 
 /**
  * 增强版的主页面，整合了所有新功能
@@ -60,17 +69,44 @@ fun EnhancedMainPageScreen(
         voiceViewModel.updatePermissionState(isGranted)
     }
     
-    // 检查并请求录音权限
+    // 摄像头权限请求器
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        Timber.d("摄像头权限请求结果: $isGranted")
+        mainViewModel.setCameraPermission(isGranted)
+        if (isGranted) {
+            mainViewModel.initializeVision()
+        }
+    }
+    
+    // 检查并请求录音/摄像头权限
     LaunchedEffect(Unit) {
-        val hasPermission = ContextCompat.checkSelfPermission(
+        val hasRecordPermission = ContextCompat.checkSelfPermission(
             context, 
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         
-        Timber.d("当前录音权限状态: $hasPermission")
-        voiceViewModel.updatePermissionState(hasPermission)
+        Timber.d("当前录音权限状态: $hasRecordPermission")
+        voiceViewModel.updatePermissionState(hasRecordPermission)
         
-        // 如果没有权限，等待用户主动点击语音按钮时再请求
+        // 检查摄像头权限
+        val hasCameraPermission = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        
+        Timber.d("当前摄像头权限状态: $hasCameraPermission")
+        mainViewModel.setCameraPermission(hasCameraPermission)
+        
+        // 如果有摄像头权限，自动初始化Vision服务
+        if (hasCameraPermission) {
+            mainViewModel.initializeVision()
+        } else {
+            Timber.w("⚠️ 摄像头权限未授予，需要用户手动授权")
+        }
+        
+        // 如果没有权限，等待用户主动点击按钮时再请求
         // 这样可以避免页面加载时立即弹出权限请求
     }
     
@@ -192,6 +228,304 @@ fun EnhancedMainPageScreen(
                         .align(Alignment.TopEnd)
                         .padding(16.dp)
                 )
+                
+                // 人脸追踪状态显示（左下角）
+                FaceTrackingStatusCard(
+                    mainViewModel = mainViewModel,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 16.dp, bottom = 16.dp)
+                )
+                
+                // 视觉控制面板（右上角，在语音面板下方）
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 120.dp, end = 16.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    VisionControlPanel(
+                        mainViewModel = mainViewModel,
+                        cameraPermissionLauncher = cameraPermissionLauncher,
+                        context = context
+                    )
+                    
+                    // 权限状态提示
+                    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+                    if (!hasCameraPermission) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+                            )
+                        ) {
+                            Text(
+                                text = "📷 摄像头",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontSize = 10.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+            }
+        }
+    }
+}
+        }
+    }
+}
+
+/**
+ * 视觉控制面板组件 - 集成实时人脸检测
+ */
+@Composable
+fun VisionControlPanel(
+    mainViewModel: MainPageViewModel,
+    cameraPermissionLauncher: androidx.activity.compose.ManagedActivityResultLauncher<String, Boolean>,
+    context: android.content.Context,
+    modifier: Modifier = Modifier
+) {
+    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+    var showCameraPreview by remember { mutableStateOf(false) }
+    
+    // 监听人脸追踪状态
+    val faceTrackingState by mainViewModel.faceTrackingState.collectAsStateWithLifecycle()
+    
+    // 记录是否已经显示过惊喜表情和问候
+    var hasShownGreeting by remember { mutableStateOf(false) }
+    
+    // 检测到人脸时显示惊喜表情和问候
+    LaunchedEffect(faceTrackingState.isTracking) {
+        if (showCameraPreview && faceTrackingState.isTracking && !hasShownGreeting) {
+            Timber.d("👋 检测到人脸，显示惊喜表情和问候")
+            mainViewModel.startIntelligentInteractionMode()
+            hasShownGreeting = true
+        }
+    }
+    
+    // 重置问候状态
+    LaunchedEffect(showCameraPreview) {
+        if (!showCameraPreview) {
+            hasShownGreeting = false
+        }
+    }
+    
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 智能人脸检测控制按钮
+        FloatingActionButton(
+            onClick = {
+                if (!hasCameraPermission) {
+                    Timber.d("📷 请求摄像头权限")
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                    showCameraPreview = !showCameraPreview
+                    if (showCameraPreview) {
+                        Timber.i("🤖 启动智能人脸检测与交互系统")
+                        mainViewModel.sendChatMessage("🤖 启动AI智能交互模式：人脸检测、自动姿势调整、语音问候", false)
+                        
+                        // 启动完整的智能人脸检测系统
+                        mainViewModel.startFaceDetection()
+                        
+                        // 重置问候状态，等待检测到人脸后再显示惊喜表情和问候
+                        hasShownGreeting = false
+                        
+                    } else {
+                        Timber.i("🛑 停止智能人脸检测与交互系统")
+                        mainViewModel.sendChatMessage("🛑 AI智能交互模式已停止", false)
+                        
+                        // 停止所有检测和控制
+                        mainViewModel.stopAllVisionDetection()
+                        mainViewModel.resetFaceTracking()
+                        
+                        // 停止动画和语音提示
+                        mainViewModel.stopIntelligentInteractionMode()
+                    }
+                }
+            },
+            modifier = Modifier.size(48.dp),
+            containerColor = when {
+                !hasCameraPermission -> MaterialTheme.colorScheme.errorContainer
+                showCameraPreview -> Color(0xFF4CAF50)
+                else -> MaterialTheme.colorScheme.primary
+            },
+            contentColor = when {
+                !hasCameraPermission -> MaterialTheme.colorScheme.onErrorContainer
+                else -> Color.White
+            }
+        ) {
+            Icon(
+                imageVector = when {
+                    !hasCameraPermission -> Icons.Filled.MicOff
+                    showCameraPreview -> Icons.Filled.Videocam
+                    else -> Icons.Filled.CameraAlt
+                },
+                contentDescription = when {
+                    !hasCameraPermission -> "需要摄像头权限"
+                    showCameraPreview -> "停止人脸检测"
+                    else -> "开始人脸检测"
+                },
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 人脸追踪状态卡片 - 显示实时人脸检测状态
+ */
+@Composable
+fun FaceTrackingStatusCard(
+    mainViewModel: MainPageViewModel,
+    modifier: Modifier = Modifier
+) {
+    val faceTrackingState by mainViewModel.faceTrackingState.collectAsStateWithLifecycle()
+    
+    Card(
+        modifier = modifier.width(200.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (faceTrackingState.isTracking) 
+                Color(0xFF1B4332).copy(alpha = 0.9f) 
+            else 
+                Color(0xFF2D2D2D).copy(alpha = 0.9f)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // 标题行
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "👤 人脸追踪",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                // 状态指示器
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(
+                            color = if (faceTrackingState.isTracking) Color.Green else Color.Gray,
+                            shape = androidx.compose.foundation.shape.CircleShape
+                        )
+                )
+            }
+            
+            // 详细状态信息
+            if (faceTrackingState.isTracking) {
+                Text(
+                    text = "检测到 ${faceTrackingState.faceCount} 个人脸",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+                
+                faceTrackingState.facePosition?.let { position ->
+                    Text(
+                        text = "置信度: ${String.format("%.2f", position.confidence)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                    
+                    val offsetText = "(${String.format("%.2f", position.horizontalOffset)}, ${String.format("%.2f", position.verticalOffset)})"
+                    Text(
+                        text = "偏移: $offsetText",
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                    
+                    // 居中状态指示
+                    val isCentered = kotlin.math.abs(position.horizontalOffset) < 0.15f
+                    Text(
+                        text = if (isCentered) "✅ 已居中" else "🎯 调整中",
+                        color = if (isCentered) Color.Green else Color.Yellow,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                
+                Text(
+                    text = "追踪: ${faceTrackingState.trackingDuration / 1000}s",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+                
+                if (faceTrackingState.hasGreeted) {
+                    Text(
+                        text = "✅ 已问候",
+                        color = Color.Green,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.sp
+                    )
+                }
+            } else {
+                Text(
+                    text = "未检测到人脸",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 10.sp
+                )
+            }
+            
+            // 控制按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Button(
+                    onClick = { mainViewModel.resetFaceTracking() },
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    contentPadding = PaddingValues(2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF666666)
+                    )
+                ) {
+                    Text(
+                        text = "重置",
+                        color = Color.White,
+                        fontSize = 8.sp
+                    )
+                }
+                
+                Button(
+                    onClick = { 
+                        // 模拟不同位置的人脸检测来测试智能交互系统
+                        val scenarios = listOf(
+                            Triple(0.3f, 0.5f, "左侧"), // 人脸在左侧，应该右转
+                            Triple(0.7f, 0.5f, "右侧"), // 人脸在右侧，应该左转
+                            Triple(0.5f, 0.5f, "居中")  // 人脸居中，应该问候
+                        )
+                        
+                        // 启动测试序列
+                        mainViewModel.startFaceDetectionTest(scenarios)
+                    },
+                    modifier = Modifier.weight(1f).height(24.dp),
+                    contentPadding = PaddingValues(2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF04a3a3)
+                    )
+                ) {
+                    Text(
+                        text = "测试",
+                        color = Color.White,
+                        fontSize = 8.sp
+                    )
+                }
             }
         }
     }
@@ -517,12 +851,37 @@ fun VoiceTestButtons(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TestButton("问候") {
+                    // 立即切换表情，然后执行语音命令
+                    mainViewModel.getChatViewModel().changeEmotion(
+                        app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                        "test_button_greeting"
+                    )
                     voiceViewModel.testTextCommand("你好")
                 }
                 TestButton("时间") {
+                    // 立即切换表情，然后执行语音命令
+                    mainViewModel.getChatViewModel().changeEmotion(
+                        app.web.drjackycv.domain.emotion.EmotionType.LOOK_LEFT, 
+                        "test_button_time"
+                    )
                     voiceViewModel.testTextCommand("现在几点")
                 }
                 TestButton("前进") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.LOOK_RIGHT, 
+                            "test_button_forward"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_forward_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("前进")
                 }
             }
@@ -531,12 +890,57 @@ fun VoiceTestButtons(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TestButton("停止") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                            "test_button_stop"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_stop_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("停止")
                 }
                 TestButton("左转") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.LOOK_LEFT, 
+                            "test_button_turn_left"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_turn_left_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("左转")
                 }
                 TestButton("开灯") {
+                    // 检查连接状态，决定显示什么表情
+                    val isConnected = mainViewModel.isRobotConnected()
+                    if (isConnected) {
+                        // 已连接，显示正常控制表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.SATISFIED, 
+                            "test_button_light_on"
+                        )
+                    } else {
+                        // 未连接，显示维修表情
+                        mainViewModel.getChatViewModel().changeEmotion(
+                            app.web.drjackycv.domain.emotion.EmotionType.REPAIR, 
+                            "test_button_light_on_disconnected"
+                        )
+                    }
                     voiceViewModel.testTextCommand("开灯")
                 }
             }

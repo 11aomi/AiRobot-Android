@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import app.web.drjackycv.domain.emotion.EmotionManager
+import app.web.drjackycv.domain.emotion.EmotionType
 
 // Rive动画类型（基于ExampleAnimation）
 sealed class RiveAnimationType {
@@ -22,6 +24,7 @@ sealed class RiveAnimationType {
     object Panic : RiveAnimationType()
     object Sad : RiveAnimationType()
     object Repair : RiveAnimationType()
+    object Surprise : RiveAnimationType() // 惊喜表情
 }
 
 // 动画状态
@@ -81,7 +84,9 @@ data class RiveAnimationControllerState(
 )
 
 @HiltViewModel
-class RiveAnimationController @Inject constructor() : ViewModel() {
+class RiveAnimationController @Inject constructor(
+    private val emotionManager: EmotionManager
+) : ViewModel() {
     
     private val _controllerState = MutableStateFlow(AnimationControllerState())
     val controllerState: StateFlow<AnimationControllerState> = _controllerState.asStateFlow()
@@ -89,6 +94,28 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
     // 当前动画类型的状态（用于ExampleAnimation）
     private val _currentAnimationType = mutableStateOf<RiveAnimationType>(RiveAnimationType.Blink)
     val currentAnimationType: State<RiveAnimationType> = _currentAnimationType
+    
+    init {
+        // 监听表情管理器的状态变化
+        viewModelScope.launch {
+            emotionManager.currentEmotion
+                .collect { emotion ->
+                    Log.d("RiveAnimationController", "收到表情变化: ${emotion.displayName}")
+                    
+                    // 将EmotionType转换为RiveAnimationType
+                    val riveAnimationType = mapEmotionTypeToRiveAnimationType(emotion)
+                    
+                    // 立即执行表情切换
+                    queueAnimation(
+                        AnimationQueueItem(
+                            animationType = riveAnimationType,
+                            duration = getEmotionDuration(emotion),
+                            priority = AnimationPriority.HIGH
+                        )
+                    )
+                }
+        }
+    }
     
     // 添加动画到队列
     fun queueAnimation(item: AnimationQueueItem) {
@@ -207,6 +234,7 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
             RiveAnimationType.Blink -> 2000L
             RiveAnimationType.Sad -> 4500L
             RiveAnimationType.Repair -> 3000L
+            RiveAnimationType.Surprise -> 2000L
             else -> 2000L
         }
     }
@@ -232,5 +260,52 @@ class RiveAnimationController @Inject constructor() : ViewModel() {
         val queue = _controllerState.value.animationQueue
         val current = _controllerState.value.currentAnimation
         return "当前: $current, 队列: ${queue.size}个动画等待"
+    }
+    
+    // ===== 表情管理相关方法 =====
+    
+    /**
+     * 将EmotionType转换为RiveAnimationType
+     */
+    private fun mapEmotionTypeToRiveAnimationType(emotion: EmotionType): RiveAnimationType {
+        return when (emotion) {
+            EmotionType.BLINK -> RiveAnimationType.Blink
+            EmotionType.LOOK_LEFT -> RiveAnimationType.LookLeft
+            EmotionType.LOOK_RIGHT -> RiveAnimationType.LookRight
+            EmotionType.SATISFIED -> RiveAnimationType.Satisfied
+            EmotionType.PANIC -> RiveAnimationType.Panic
+            EmotionType.SAD -> RiveAnimationType.Sad
+            EmotionType.REPAIR -> RiveAnimationType.Repair
+        }
+    }
+    
+    /**
+     * 获取表情持续时间
+     */
+    private fun getEmotionDuration(emotion: EmotionType): Long {
+        return when (emotion) {
+            EmotionType.BLINK -> 3000L        // 眨眼持续3秒
+            EmotionType.LOOK_LEFT -> 2500L    // 向左看2.5秒
+            EmotionType.LOOK_RIGHT -> 2500L   // 向右看2.5秒
+            EmotionType.SATISFIED -> 2000L    // 满意2秒
+            EmotionType.PANIC -> 1500L        // 恐慌1.5秒
+            EmotionType.SAD -> 3000L          // 悲伤3秒
+            EmotionType.REPAIR -> 4000L       // 修复4秒
+        }
+    }
+    
+    /**
+     * 手动切换表情（提供给外部调用）
+     */
+    fun changeEmotion(emotion: EmotionType) {
+        val riveAnimationType = mapEmotionTypeToRiveAnimationType(emotion)
+        queueAnimation(
+            AnimationQueueItem(
+                animationType = riveAnimationType,
+                duration = getEmotionDuration(emotion),
+                priority = AnimationPriority.IMMEDIATE
+            )
+        )
+        Log.d("RiveAnimationController", "手动切换表情: ${emotion.displayName}")
     }
 } 

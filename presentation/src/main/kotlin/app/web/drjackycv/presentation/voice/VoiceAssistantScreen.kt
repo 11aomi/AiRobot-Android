@@ -326,19 +326,28 @@ private fun TestButtons(viewModel: VoiceAssistantViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
-                onClick = { viewModel.testTextCommand("现在几点") }
+                onClick = { 
+                    // 立即切换表情，然后执行语音命令
+                    viewModel.testTextCommand("现在几点") 
+                }
             ) {
                 Text("时间")
             }
             
             OutlinedButton(
-                onClick = { viewModel.testTextCommand("今天天气怎么样") }
+                onClick = { 
+                    // 立即切换表情，然后执行语音命令
+                    viewModel.testTextCommand("今天天气怎么样") 
+                }
             ) {
                 Text("天气")
             }
             
             OutlinedButton(
-                onClick = { viewModel.testTextCommand("你好") }
+                onClick = { 
+                    // 立即切换表情，然后执行语音命令
+                    viewModel.testTextCommand("你好") 
+                }
             ) {
                 Text("问候")
             }

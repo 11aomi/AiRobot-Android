@@ -2,6 +2,8 @@ package app.web.drjackycv.presentation.voice
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.web.drjackycv.domain.emotion.EmotionAnalyzer
+import app.web.drjackycv.domain.emotion.EmotionManager
 import app.web.drjackycv.domain.voice.DialogEvent
 import app.web.drjackycv.domain.voice.VoiceError
 import app.web.drjackycv.domain.voice.VoiceManager
@@ -39,7 +41,9 @@ data class VoiceAssistantUiState(
 
 @HiltViewModel
 class VoiceAssistantViewModel @Inject constructor(
-    private val voiceManager: VoiceManager
+    private val voiceManager: VoiceManager,
+    private val emotionManager: EmotionManager,
+    private val emotionAnalyzer: EmotionAnalyzer
 ) : ViewModel() {
     
     // 对话历史记录
@@ -230,22 +234,34 @@ class VoiceAssistantViewModel @Inject constructor(
 
     fun testTextCommand(text: String) {
         viewModelScope.launch {
-            // 不再直接添加用户消息，依赖事件机制处理
-            // addUserDialogItem(text)
-            
-            val result = voiceManager.processTextCommand(text)
-            if (result.isSuccess) {
-                val response = result.getOrNull()
-                Timber.d("文本命令处理结果: ${response?.text}")
+            try {
+                Timber.d("处理语音测试命令: $text")
                 
-                // 不再直接添加助手回复，依赖事件机制处理
-                // if (response != null && response.text.isNotEmpty()) {
-                //     addAssistantDialogItem(response.text)
-                // }
-            } else {
-                Timber.e("文本命令处理失败: ${result.exceptionOrNull()?.message}")
-                // 错误处理仍需手动添加，因为事件机制中没有处理错误回复
-                addAssistantDialogItem("处理命令时出现错误，请重试")
+                // 1. 使用EmotionAnalyzer分析语音输入
+                val voiceAnalysis = emotionAnalyzer.analyzeVoiceInput(text)
+                Timber.d("语音分析结果: ${voiceAnalysis.category}, 表情: ${voiceAnalysis.emotion.displayName}")
+                
+                // 2. 根据分析结果切换表情
+                emotionManager.changeEmotion(voiceAnalysis.emotion, "voice_test_${voiceAnalysis.category}")
+                
+                // 3. 处理语音命令
+                val result = voiceManager.processTextCommand(text)
+                if (result.isSuccess) {
+                    val response = result.getOrNull()
+                    Timber.d("文本命令处理结果: ${response?.text}")
+                    
+                    // 不再直接添加助手回复，依赖事件机制处理
+                    // if (response != null && response.text.isNotEmpty()) {
+                    //     addAssistantDialogItem(response.text)
+                    // }
+                } else {
+                    Timber.e("文本命令处理失败: ${result.exceptionOrNull()?.message}")
+                    // 错误处理仍需手动添加，因为事件机制中没有处理错误回复
+                    addAssistantDialogItem("处理命令时出现错误，请重试")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "语音测试命令处理异常")
+                addAssistantDialogItem("处理命令时出现异常，请重试")
             }
         }
     }

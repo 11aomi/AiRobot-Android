@@ -174,10 +174,13 @@ dependencies {
     implementation(libs.compose.markdown)
 
     implementation(project(":domain"))
+    implementation(project(":data"))
 
     implementation(libs.material3.android)
 
     implementation(project(":rivekit"))
+    // implementation(project(":visionkit"))  // 已被 aivision-library 替代
+    implementation(project(":aivision-library"))
 }
 
 ksp {

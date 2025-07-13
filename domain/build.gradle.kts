@@ -66,8 +66,12 @@ dependencies {
     //reactive
     implementation(libs.rx.kotlin)
     implementation(libs.rx.java)
+    //coroutines
+    implementation(libs.coroutines.android)
     //dependency injection
     implementation(libs.java.inject)
+    //logging
+    implementation(libs.timber)
     //test
     testImplementation(libs.junit)
     testImplementation(libs.mockito.core)

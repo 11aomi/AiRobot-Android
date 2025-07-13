@@ -10,6 +10,7 @@ import androidx.multidex.MultiDexApplication
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import app.web.drjackycv.domain.controller.RobotController
+import app.web.drjackycv.domain.service.VisionService
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -30,6 +33,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
     
     @Inject
     lateinit var robotController: RobotController
+    
+    @Inject
+    lateinit var visionService: VisionService
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -76,6 +82,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
         
         // 初始化机器人控制器
         initializeRobotController()
+        
+        // 初始化视觉服务
+        initializeVisionService()
     }
 
     /**
@@ -205,8 +214,63 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
     }
 
+    /**
+     * 初始化视觉服务
+     */
+    private fun initializeVisionService() {
+        applicationScope.launch {
+            try {
+                Timber.d("开始初始化视觉服务...")
+                
+                // 延迟一段时间再初始化
+                kotlinx.coroutines.delay(3000)
+                
+                // 检查摄像头权限
+                val hasCameraPermission = ContextCompat.checkSelfPermission(
+                    this@MVVMTemplateApplication,
+                    android.Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+                
+                Timber.i("📷 摄像头权限状态: ${if (hasCameraPermission) "已授予" else "未授予"}")
+                visionService.setCameraPermission(hasCameraPermission)
+                
+                if (!hasCameraPermission) {
+                    Timber.w("⚠️ 摄像头权限未授予，Vision服务将无法工作")
+                    Timber.w("💡 请在应用设置中授予摄像头权限，或通过系统提醒授予")
+                    return@launch
+                }
+                
+                val result = visionService.initialize()
+                if (result.isSuccess) {
+                    Timber.d("✅ 视觉服务初始化成功")
+                    
+                    // 监听检测结果
+                    launch {
+                        visionService.detectionResults.collect { result ->
+                            val summary = result.detections.joinToString(", ") { 
+                                "${it.displayName}(${String.format("%.2f", it.score)})" 
+                            }
+                            Timber.i("🔍 [${result.type}] 检测结果: $summary")
+                        }
+                    }
+                    
+                } else {
+                    val error = result.exceptionOrNull()
+                    Timber.w("⚠️ 视觉服务初始化失败: ${error?.message}")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "❌ 视觉服务初始化异常: ${e.message}")
+                Timber.i("💡 应用启动不受影响，视觉功能暂时不可用")
+            }
+        }
+    }
+
     override fun onTerminate() {
         super.onTerminate()
+        // 释放视觉服务资源
+        applicationScope.launch {
+            visionService.release()
+        }
         // 取消应用级协程作用域
         applicationScope.cancel()
     }
