@@ -102,7 +102,7 @@ class SimpleCommandProcessor @Inject constructor(
                 // 前进命令
                 text.contains("前进") || text.contains("向前") || text.contains("直行") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val duration = extractDuration(text) ?: 2000L // 默认2秒
+                    val duration = extractDuration(text) ?: 100L // 默认2秒
                     val result = robotController.moveForwardTimed(duration, speed)
                     if (result.isSuccess) "好的，小车前进" else "前进命令执行失败"
                 }
@@ -110,7 +110,7 @@ class SimpleCommandProcessor @Inject constructor(
                 // 后退命令
                 text.contains("后退") || text.contains("向后") || text.contains("倒车") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val duration = extractDuration(text) ?: 2000L // 默认2秒
+                    val duration = extractDuration(text) ?: 100L // 默认2秒
                     val result = robotController.moveBackwardTimed(duration, speed)
                     if (result.isSuccess) "好的，小车后退" else "后退命令执行失败"
                 }
@@ -118,7 +118,7 @@ class SimpleCommandProcessor @Inject constructor(
                 // 左转命令
                 text.contains("左转") || text.contains("向左") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val duration = extractDuration(text) ?: 1000L // 默认1秒
+                    val duration = extractDuration(text) ?: 100L // 默认1秒
                     val result = robotController.turnLeftTimed(duration, speed)
                     if (result.isSuccess) "好的，小车左转" else "左转命令执行失败"
                 }
@@ -126,7 +126,7 @@ class SimpleCommandProcessor @Inject constructor(
                 // 右转命令
                 text.contains("右转") || text.contains("向右") -> {
                     val speed = extractSpeed(text) ?: 0.5f
-                    val duration = extractDuration(text) ?: 1000L // 默认1秒
+                    val duration = extractDuration(text) ?: 100L // 默认1秒
                     val result = robotController.turnRightTimed(duration, speed)
                     if (result.isSuccess) "好的，小车右转" else "右转命令执行失败"
                 }
@@ -139,14 +139,14 @@ class SimpleCommandProcessor @Inject constructor(
                 
                 // 特殊路径运动命令
                 text.contains("走方形") || text.contains("方形路径") || text.contains("正方形") -> {
-                    val sideLength = extractDuration(text) ?: 2000L
+                    val sideLength = extractDuration(text) ?: 1000L
                     val speed = extractSpeed(text) ?: 0.5f
                     val result = robotController.driveSquare(sideLength, speed)
                     if (result.isSuccess) "好的，小车开始走方形路径，每边${sideLength/1000}秒" else "方形路径执行失败"
                 }
                 
                 text.contains("转圈") || text.contains("圆形路径") || text.contains("画圆") -> {
-                    val duration = extractDuration(text) ?: 4000L
+                    val duration = extractDuration(text) ?: 2000L
                     val speed = extractSpeed(text) ?: 0.5f
                     val result = robotController.driveCircle(duration, speed + 0.1f, speed - 0.1f)
                     if (result.isSuccess) "好的，小车开始转圈，持续${duration/1000}秒" else "转圈执行失败"

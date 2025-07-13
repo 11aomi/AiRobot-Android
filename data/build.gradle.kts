@@ -183,10 +183,24 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.7.0")
     implementation("androidx.lifecycle:lifecycle-livedata-ktx:2.7.0")
+    implementation("androidx.lifecycle:lifecycle-process:2.7.0")
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
     // Hilt
     implementation("com.google.dagger:hilt-android:2.51")
+    
+    // Vision Kit - Real AI Detection (已被 aivision-library 替代)
+    // implementation(project(":visionkit"))
+    implementation(project(":aivision-library"))
+    
+    // Camera Dependencies for Real Detection
+    implementation("androidx.camera:camera-core:1.1.0")
+    implementation("androidx.camera:camera-camera2:1.1.0")
+    implementation("androidx.camera:camera-lifecycle:1.1.0")
+    implementation("androidx.camera:camera-view:1.1.0")
+    
+    // MediaPipe for AI Vision
+    implementation("com.google.mediapipe:tasks-vision:0.10.0")
 }
 
 ksp {

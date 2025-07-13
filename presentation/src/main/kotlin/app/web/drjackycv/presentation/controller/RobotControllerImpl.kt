@@ -416,7 +416,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun moveForward(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, motorSpeed)
         Log.d(TAG, "发送前进命令: $command")
         return sendRawCommand(command)
@@ -424,7 +424,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun moveBackward(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, motorSpeed)
         Log.d(TAG, "发送后退命令: $command")
         return sendRawCommand(command)

@@ -61,6 +61,7 @@ private fun mapToExampleAnimationType(animationType: RiveAnimationType): Example
         RiveAnimationType.Panic -> ExampleAnimationType.Panic
         RiveAnimationType.Sad -> ExampleAnimationType.Sad
         RiveAnimationType.Repair -> ExampleAnimationType.Repair
+        RiveAnimationType.Surprise -> ExampleAnimationType.Panic // 使用Panic作为Surprise的替代
     }
 }
 
