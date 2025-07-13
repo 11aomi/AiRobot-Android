@@ -29,9 +29,6 @@ class VoiceManagerImpl @Inject constructor(
     private val _dialogEvents = MutableSharedFlow<DialogEvent>()
     override val dialogEvents: SharedFlow<DialogEvent> = _dialogEvents.asSharedFlow()
 
-    // 语音识别回调
-    private var voiceRecognitionCallback: ((String) -> Unit)? = null
-
     private val voiceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var recognitionJob: Job? = null
     private var silenceJob: Job? = null
@@ -67,201 +64,197 @@ class VoiceManagerImpl @Inject constructor(
         private const val TAG = "VoiceManager"
         
         // 静音超时相关配置
-        private const val SILENCE_TIMEOUT = 8000L // 8秒无活动自动重置
-        private const val WAKE_SILENCE_TIMEOUT = 16000L // 唤醒状态下16秒无活动自动重置
+        private const val SILENCE_TIMEOUT = 5000L // 5秒无活动自动重置
+        private const val WAKE_SILENCE_TIMEOUT = 8000L // 唤醒状态下8秒无活动自动重置
         
         // TTS相关配置
-        private const val TTS_END_DELAY = 200L // TTS播放结束后的延迟   500 to 200
-        private const val TTS_STATE_RESTORE_DELAY = 200L // TTS状态恢复前的延迟
+        private const val TTS_END_DELAY = 100L // TTS播放结束后的延迟，增加到300ms确保TTS完全结束
+        private const val TTS_STATE_RESTORE_DELAY = 100L // TTS状态恢复前的延迟，增加到200ms
         
         // 语音识别相关配置
-        private const val RECOGNITION_RESTART_DELAY = 300L // 重启语音识别前的延迟
-        private const val AUDIO_FRAME_INTERVAL_MS = 200 // 调整音频帧间隔，平衡灵敏度和稳定性
+        private const val RECOGNITION_RESTART_DELAY = 100L // 重启语音识别前的延迟，增加到200ms
+        private const val AUDIO_FRAME_INTERVAL_MS = 100 // 调整为100ms，与MainActivity.kt一致
         
         // 命令处理相关配置
-        private const val MIN_COMMAND_LENGTH = 3 // 最小有效命令长度
-        private const val SILENCE_DETECTION_THRESHOLD = 600L // 静音检测阈值(毫秒)，超过此时间无语音输入视为语音输入完成
+        private const val MIN_COMMAND_LENGTH = 2 // 最小有效命令长度
+        private const val SILENCE_DETECTION_THRESHOLD = 500L // 静音检测阈值(毫秒)，调整为0.5秒，更接近MainActivity.kt中的设置
     }
 
     override suspend fun initialize(): Result<Unit> {
-        return try {
-            Timber.d("初始化语音管理器")
-            
-            // 如果已经初始化，直接返回成功
-            if (_state.value !is VoiceState.Error && 
-                speechRecognizer.isInitialized() && 
-                textToSpeechManager.isInitialized()) {
-                Timber.d("语音管理器已初始化，跳过重复初始化")
-                _state.value = VoiceState.Idle
-                return Result.success(Unit)
-            }
-            
-            // 并行初始化所有组件
-            val speechResult = voiceScope.async { speechRecognizer.initialize() }
-            val ttsResult = voiceScope.async { textToSpeechManager.initialize() }
-            
-            val speechInitResult = speechResult.await()
-            val ttsInitResult = ttsResult.await()
-            
-            when {
-                speechInitResult.isFailure -> {
+        return withContext(Dispatchers.IO) {
+            try {
+                Timber.d("初始化语音管理器")
+                
+                // 如果已经初始化，直接返回成功
+                if (_state.value !is VoiceState.Error && 
+                    speechRecognizer.isInitialized() && 
+                    textToSpeechManager.isInitialized()) {
+                    Timber.d("语音管理器已初始化，跳过重复初始化")
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Idle
+                    }
+                    return@withContext Result.success(Unit)
+                }
+                
+                // 并行初始化所有组件
+                val speechResult = voiceScope.async { speechRecognizer.initialize() }
+                val ttsResult = voiceScope.async { textToSpeechManager.initialize() }
+                
+                val speechInitResult = speechResult.await()
+                val ttsInitResult = ttsResult.await()
+                
+                when {
+                    speechInitResult.isFailure -> {
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Error(VoiceError.InitializationFailed)
+                        }
+                        Timber.e(speechInitResult.exceptionOrNull(), "语音识别初始化失败")
+                        speechInitResult
+                    }
+                    ttsInitResult.isFailure -> {
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Error(VoiceError.InitializationFailed)
+                        }
+                        Timber.e(ttsInitResult.exceptionOrNull(), "语音合成初始化失败")
+                        ttsInitResult
+                    }
+                    else -> {
+                        Timber.d("语音管理器初始化成功")
+                        
+                        // 重置所有状态变量
+                        resetState()
+                        
+                        // 确保设置为空闲状态
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Idle
+                        }
+                        
+                        Result.success(Unit)
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "语音管理器初始化失败")
+                withContext(Dispatchers.Main) {
                     _state.value = VoiceState.Error(VoiceError.InitializationFailed)
-                    Timber.e(speechInitResult.exceptionOrNull(), "语音识别初始化失败")
-                    speechInitResult
                 }
-                ttsInitResult.isFailure -> {
-                    _state.value = VoiceState.Error(VoiceError.InitializationFailed)
-                    Timber.e(ttsInitResult.exceptionOrNull(), "语音合成初始化失败")
-                    ttsInitResult
-                }
-                else -> {
-                    Timber.d("语音管理器初始化成功")
-                    
-                    // 重置所有状态变量
-                    resetState()
-                    
-                    // 确保设置为空闲状态
-                    _state.value = VoiceState.Idle
-                    
-                    Result.success(Unit)
-                }
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            Timber.e(e, "语音管理器初始化失败")
-            _state.value = VoiceState.Error(VoiceError.InitializationFailed)
-            Result.failure(e)
         }
     }
 
     override suspend fun startListening(): Result<Unit> {
-        return try {
-            // 检查权限
-            if (!_hasRecordPermission.value) {
-                _state.value = VoiceState.Error(VoiceError.NoPermission)
-                return Result.failure(Exception("没有录音权限"))
-            }
-
-            // 检查是否已初始化
-            if (!speechRecognizer.isInitialized() || !textToSpeechManager.isInitialized()) {
-                Timber.d("语音系统未完全初始化，尝试初始化")
-                val initResult = initialize()
-                if (initResult.isFailure) {
-                    return initResult
+        return withContext(Dispatchers.IO) {
+            try {
+                // 检查权限
+                if (!_hasRecordPermission.value) {
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Error(VoiceError.NoPermission)
+                    }
+                    return@withContext Result.failure(Exception("没有录音权限"))
                 }
-            }
 
-            // 检查当前状态
-            if (_state.value is VoiceState.Listening) {
-                Timber.d("已经在监听中")
-                return Result.success(Unit)
-            }
+                // 检查是否已初始化
+                if (!speechRecognizer.isInitialized() || !textToSpeechManager.isInitialized()) {
+                    Timber.d("语音系统未完全初始化，尝试初始化")
+                    val initResult = initialize()
+                    if (initResult.isFailure) {
+                        return@withContext initResult
+                    }
+                }
 
-            Timber.d("开始语音监听")
-            _state.value = VoiceState.Listening
+                // 检查当前状态
+                if (_state.value is VoiceState.Listening) {
+                    Timber.d("已经在监听中")
+                    return@withContext Result.success(Unit)
+                }
 
-            // 重置状态
-            isWakeWordDetectedFlag = false
-            isTtsSpeaking = false
-            lastActivityTime = System.currentTimeMillis()
+                Timber.d("开始语音监听")
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Listening
+                }
 
-            // 启动语音识别
-            val recognitionResult = speechRecognizer.startListening()
-            if (recognitionResult.isFailure) {
-                _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
-                return recognitionResult
-            }
+                // 重置状态
+                isWakeWordDetectedFlag = false
+                isTtsSpeaking = false
+                lastActivityTime = System.currentTimeMillis()
 
-            // 检查是否使用Sherpa识别器
-            if (speechRecognizer is SherpaRecognizer) {
+                // 启动语音识别
+                val recognitionResult = speechRecognizer.startListening()
+                if (recognitionResult.isFailure) {
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                    }
+                    return@withContext recognitionResult
+                }
+
                 // 启动音频录制和处理
                 startAudioRecording()
-            } else {
-                // 使用传统方式处理识别结果
-                startRecognitionProcessing()
+
+                // 启动静音检测
+                startSilenceDetection()
+
+                Result.success(Unit)
+
+            } catch (e: Exception) {
+                Timber.e(e, "启动语音监听失败")
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                }
+                Result.failure(e)
             }
-
-            // 启动静音检测
-            startSilenceDetection()
-
-            Result.success(Unit)
-
-        } catch (e: Exception) {
-            Timber.e(e, "启动语音监听失败")
-            _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
-            Result.failure(e)
         }
     }
 
     private fun startAudioRecording() {
-        try {
-            // 初始化AudioRecord
-            audioRecord = AudioRecord(
-                audioSource,
-                sampleRateInHz,
-                channelConfig,
-                audioFormat,
-                bufferSize
-            )
-            
-            if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-                Timber.e("AudioRecord初始化失败")
-                _state.value = VoiceState.Error(VoiceError.NoMicrophone)
-                return
-            }
-            
-            // 启动录音
-            audioRecord?.startRecording()
-            
-            // 启动处理识别结果的协程
-            startRecognitionProcessing()
-            
-            // 启动音频处理协程
-            audioRecordJob?.cancel()
-            audioRecordJob = voiceScope.launch(Dispatchers.IO) {
-                // 增加帧大小，确保每次提供足够的数据
-                val frameSize = (AUDIO_FRAME_INTERVAL_MS * sampleRateInHz / 1000).toInt()
-                val buffer = ShortArray(frameSize)
+        voiceScope.launch(Dispatchers.IO) {
+            try {
+                // 初始化AudioRecord
+                audioRecord = AudioRecord(
+                    audioSource,
+                    sampleRateInHz,
+                    channelConfig,
+                    audioFormat,
+                    bufferSize
+                )
                 
-                // 错误处理变量
-                var errorCount = 0 // 错误计数
-                val maxErrors = 3 // 最大连续错误次数
+                if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
+                    Timber.e("AudioRecord初始化失败")
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Error(VoiceError.NoMicrophone)
+                    }
+                    return@launch
+                }
                 
-                try {
-                    while (isActive) {
-                        val readSize = audioRecord?.read(buffer, 0, buffer.size) ?: 0
-                        if (readSize > 0) {
-                            // 确保读取的数据足够长
-                            if (readSize >= frameSize * 0.5) { // 要求至少读取到预期长度的50%
-                                // 计算当前音频帧的平均振幅，用于日志记录
-                                var sumAmplitude = 0.0f
-                                var maxAmplitude = 0.0f
-                                for (i in 0 until readSize) {
-                                    val amplitude = Math.abs(buffer[i] / 32768.0f)
-                                    sumAmplitude += amplitude
-                                    if (amplitude > maxAmplitude) {
-                                        maxAmplitude = amplitude
-                                    }
-                                }
-                                val avgAmplitude = sumAmplitude / readSize
-                                
-                                // 每隔10帧(约2秒)记录一次音频统计信息
-                                if (Math.random() < 0.1) {
-                                    Timber.d("音频帧统计: 平均振幅=${avgAmplitude.format(4)}, 最大振幅=${maxAmplitude.format(4)}, 帧大小=$readSize")
-                                }
-                                
+                // 启动录音
+                audioRecord?.startRecording()
+                
+                // 启动处理识别结果的协程
+                startRecognitionProcessing()
+                
+                // 启动音频处理协程，与MainActivity.processSamples()方法保持一致
+                audioRecordJob?.cancel()
+                audioRecordJob = voiceScope.launch(Dispatchers.IO) {
+                    // 与MainActivity.kt中保持一致的缓冲区大小
+                    val bufferSize = 512 // 与MainActivity.kt中相同
+                    val buffer = ShortArray(bufferSize)
+                    
+                    try {
+                        while (isActive) {
+                            // 读取音频数据
+                            val ret = audioRecord?.read(buffer, 0, buffer.size) ?: 0
+                            if (ret > 0) {
                                 // 将short转换为float，范围从[-32768, 32767]转换为[-1.0, 1.0]
-                                val samples = FloatArray(readSize) { buffer[it] / 32768.0f }
+                                val samples = FloatArray(ret) { buffer[it] / 32768.0f }
                                 
-                                // 处理音频样本 - 将静音检测完全交给SherpaRecognizer处理
+                                // 处理音频样本 - 直接传递给SherpaRecognizer处理
                                 if (speechRecognizer is SherpaRecognizer) {
                                     try {
                                         val result = speechRecognizer.processAudioSamples(samples)
                                         
-                                        // 如果有识别结果，更新最后活动时间和说话状态
-                                        if (result != null && result.isNotEmpty()) {
+                                        // 更新最后活动时间
+                                        if (result != null) {
                                             lastActivityTime = System.currentTimeMillis()
                                             lastSpeechTime = System.currentTimeMillis()
-                                            errorCount = 0 // 重置错误计数
                                             
                                             // 更新说话状态
                                             if (!isSpeaking && isWakeWordDetectedFlag) {
@@ -273,103 +266,56 @@ class VoiceManagerImpl @Inject constructor(
                                             if (isWakeWordDetectedFlag) {
                                                 silenceJob?.cancel()
                                                 startSilenceDetection()
-                                                Timber.d("唤醒状态下收到识别结果，重置静音检测: $result")
-                                            }
-                                            
-                                            Timber.d("实时识别结果: $result")
-                                        } else {
-                                            // 如果没有识别结果，可能是静音
-                                            val currentTime = System.currentTimeMillis()
-                                            if (isSpeaking && isWakeWordDetectedFlag && 
-                                                (currentTime - lastSpeechTime > SILENCE_DETECTION_THRESHOLD)) {
-                                                
-                                                Timber.d("检测到语音输入结束，静音时间: ${currentTime - lastSpeechTime}ms")
-                                                
-                                                // 如果有正在处理的命令且命令处理锁未被占用，尝试处理命令
-                                                if (!commandProcessingLock.get() && lastRecognitionResult.length >= MIN_COMMAND_LENGTH) {
-                                                    val commandToProcess = lastRecognitionResult
-                                                    
-                                                    // 确保不重复处理相同命令
-                                                    if (commandToProcess != lastProcessedCommand) {
-                                                        // 设置命令处理锁
-                                                        if (commandProcessingLock.compareAndSet(false, true)) {
-                                                            lastProcessedCommand = commandToProcess
-                                                            
-                                                            // 在主线程中处理命令
-                                                            voiceScope.launch(Dispatchers.Main) {
-                                                                try {
-                                                                    _state.value = VoiceState.Processing
-                                                                    Timber.d("静音检测触发命令处理: $commandToProcess")
-                                                                    // 添加短暂延迟，确保获取到最终识别结果
-                                                                    delay(100)
-                                                                    processVoiceCommand(commandToProcess)
-                                                                } catch (e: Exception) {
-                                                                    Timber.e(e, "静音检测命令处理失败: ${e.message}")
-                                                                    _state.value = VoiceState.WakeWordDetected
-                                                                } finally {
-                                                                    // 释放命令处理锁
-                                                                    commandProcessingLock.set(false)
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                
-                                                // 重置说话状态
-                                                isSpeaking = false
                                             }
                                         }
                                     } catch (e: Exception) {
                                         Timber.e(e, "处理音频样本异常: ${e.message}")
-                                        errorCount++
-                                        
-                                        // 如果连续错误次数过多，暂停一段时间
-                                        if (errorCount >= maxErrors) {
-                                            Timber.w("连续错误次数过多，暂停处理1秒")
-                                            delay(1000)
-                                            errorCount = 0
-                                        }
+                                        delay(100) // 出错时短暂延迟
                                     }
                                 }
-                            } else {
-                                Timber.d("读取的音频数据不足，跳过处理 (读取: $readSize, 预期: $frameSize)")
+                            } else if (ret < 0) {
+                                Timber.e("AudioRecord.read返回错误: $ret")
+                                delay(100) // 避免CPU占用过高
                             }
-                        } else if (readSize < 0) {
-                            Timber.e("AudioRecord.read返回错误: $readSize")
-                            delay(100) // 避免CPU占用过高
+                            
+                            // 添加短暂延迟，避免过于频繁地处理音频
+                            delay(20) // 适当的延迟，平衡响应速度和CPU占用
                         }
-                        
-                        // 添加短暂延迟，避免过于频繁地处理音频
-                        delay(20) // 适当的延迟，平衡响应速度和CPU占用
-                    }
-                } catch (e: Exception) {
-                    Timber.e(e, "音频处理异常: ${e.message}")
-                    if (_state.value !is VoiceState.Error) {
-                        _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
-                    }
-                } finally {
-                    // 确保资源被释放
-                    try {
-                        audioRecord?.stop()
                     } catch (e: Exception) {
-                        Timber.e(e, "停止AudioRecord失败")
+                        Timber.e(e, "音频处理异常: ${e.message}")
+                        withContext(Dispatchers.Main) {
+                            if (_state.value !is VoiceState.Error) {
+                                _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                            }
+                        }
+                    } finally {
+                        // 确保资源被释放
+                        try {
+                            audioRecord?.stop()
+                        } catch (e: Exception) {
+                            Timber.e(e, "停止AudioRecord失败")
+                        }
                     }
                 }
+                
+            } catch (e: Exception) {
+                Timber.e(e, "启动音频录制失败: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Error(VoiceError.NoMicrophone)
+                }
             }
-            
-        } catch (e: Exception) {
-            Timber.e(e, "启动音频录制失败: ${e.message}")
-            _state.value = VoiceState.Error(VoiceError.NoMicrophone)
         }
     }
 
     private fun startRecognitionProcessing() {
         recognitionJob?.cancel()
-        recognitionJob = voiceScope.launch {
+        recognitionJob = voiceScope.launch(Dispatchers.IO) {
             speechRecognizer.getRecognitionResults()
                 .catch { e ->
                     Timber.e(e, "识别结果流异常")
-                    _state.emit(VoiceState.Error(VoiceError.RecognitionFailed))
+                    withContext(Dispatchers.Main) {
+                        _state.emit(VoiceState.Error(VoiceError.RecognitionFailed))
+                    }
                 }
                 .collect { result ->
                     processRecognitionResult(result)
@@ -377,17 +323,17 @@ class VoiceManagerImpl @Inject constructor(
         }
     }
 
-
     private suspend fun processRecognitionResult(result: RecognitionResult) {
         try {
             // TTS播放期间忽略识别结果，防止自录
             if (isTtsSpeaking) {
-                Timber.d("TTS播放中，忽略识别结果: ${result.text} (置信度: ${result.confidence})")
+                Timber.d("TTS播放中，忽略识别结果: ${result.text}")
                 return
             }
 
             // 更新最后活动时间
             lastActivityTime = System.currentTimeMillis()
+            lastSpeechTime = System.currentTimeMillis()
             
             // 忽略空文本
             if (result.text.isEmpty()) {
@@ -395,19 +341,24 @@ class VoiceManagerImpl @Inject constructor(
                 return
             }
             
-            Timber.d("处理识别结果 - 文本: ${result.text}, 置信度: ${result.confidence}, 是否最终结果: ${result.isFinal}, 当前状态: ${_state.value}")
+            Timber.d("处理识别结果 - 文本: ${result.text}, 置信度: ${result.confidence}, 是否最终结果: ${result.isFinal}")
 
             if (!isWakeWordDetectedFlag) {
                 // 检测唤醒词
                 if (wakeWordDetector.detectWakeWord(result.text, result.confidence)) {
                     Timber.d("检测到唤醒词，切换到唤醒状态")
                     isWakeWordDetectedFlag = true
-                    _state.value = VoiceState.WakeWordDetected
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.WakeWordDetected
+                    }
                     
                     // 重置静音检测相关变量
-                    lastSpeechTime = 0L
+                    lastSpeechTime = System.currentTimeMillis()
                     isSpeaking = false
                     lastRecognitionResult = ""
+                    
+                    // 重置最后活动时间
+                    lastActivityTime = System.currentTimeMillis()
                     
                     // 重置静音检测
                     silenceJob?.cancel()
@@ -417,12 +368,10 @@ class VoiceManagerImpl @Inject constructor(
                     _dialogEvents.emit(DialogEvent.UserSpeech("唤醒词: ${result.text}"))
                     
                     // 语音反馈，使用协程确保不阻塞当前处理
-                    voiceScope.launch {
+                    voiceScope.launch(Dispatchers.IO) {
                         speakResponse("我在，请说")
                     }
                     return
-                } else {
-                    Timber.d("未检测到唤醒词，继续监听")
                 }
             } else {
                 // 已唤醒，处理命令
@@ -431,51 +380,44 @@ class VoiceManagerImpl @Inject constructor(
                 // 更新最新的识别结果
                 if (result.text.length >= MIN_COMMAND_LENGTH) {
                     lastRecognitionResult = result.text
+                    
+                    // 如果处于唤醒状态且识别结果为最终结果，处理命令
+                    if (result.isFinal && !commandProcessingLock.get()) {
+                        // 设置命令处理锁
+                        if (commandProcessingLock.compareAndSet(false, true)) {
+                            lastProcessedCommand = result.text
+                            
+                            // 更新状态为处理中
+                            withContext(Dispatchers.Main) {
+                                _state.value = VoiceState.Processing
+                            }
+                            
+                            // 处理命令
+                            processVoiceCommand(result.text)
+                        }
+                    }
                 }
                 
-                // 重置静音检测，无论是否是最终结果
+                // 重置静音检测
                 silenceJob?.cancel()
                 startSilenceDetection()
-                
-                if (result.isFinal) {
-                    // 检查命令长度是否足够
-                    if (result.text.length >= MIN_COMMAND_LENGTH) {
-                        // 检查是否与上次处理的命令相同
-                        if (result.text == lastProcessedCommand) {
-                            Timber.d("检测到重复命令，忽略: ${result.text}")
-                            return
-                        }
-                        
-                        // 检查命令处理锁，防止并发处理
-                        if (commandProcessingLock.getAndSet(true)) {
-                            Timber.d("命令处理锁已被占用，跳过处理")
-                            return
-                        }
-                        
-                        Timber.d("收到最终识别结果，但不立即处理，等待静音检测触发")
-                        
-                        // 释放命令处理锁，让静音检测机制处理
-                        commandProcessingLock.set(false)
-                    } else {
-                        Timber.d("最终识别结果过短，忽略: ${result.text}")
-                    }
-                } else {
-                    Timber.d("收到中间识别结果，等待最终结果: ${result.text}")
-                    // 更新最后活动时间，防止静音超时
-                    lastActivityTime = System.currentTimeMillis()
-                }
             }
             
         } catch (e: Exception) {
             Timber.e(e, "处理识别结果失败: ${e.message}")
+            
             // 发生错误时，尝试恢复到安全状态
             if (_state.value !is VoiceState.Error) {
-                _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Error(VoiceError.RecognitionFailed)
+                }
                 // 延迟后尝试恢复到监听状态
-                voiceScope.launch {
+                voiceScope.launch(Dispatchers.IO) {
                     delay(1000)
                     if (_state.value is VoiceState.Error) {
-                        _state.value = VoiceState.Listening
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Listening
+                        }
                     }
                 }
             }
@@ -489,17 +431,14 @@ class VoiceManagerImpl @Inject constructor(
         
         try {
             Timber.d("开始处理语音命令: $text")
-            
-            // 调用语音识别回调
-            voiceRecognitionCallback?.invoke(text)
-            
-            _state.value = VoiceState.Processing
+            withContext(Dispatchers.Main) {
+                _state.value = VoiceState.Processing
+            }
             
             // 发送用户语音事件
             _dialogEvents.emit(DialogEvent.UserSpeech(text))
             
-            // 暂停静默检测
-            silenceJob?.cancel()
+
             
             // 如果正在进行语音识别，暂停它
             if (speechRecognizer.isListening()) {
@@ -521,15 +460,21 @@ class VoiceManagerImpl @Inject constructor(
             
             if (response.shouldSpeak) {
                 if (response.text.isNotEmpty()) {
+                    // 暂停静默检测
+                    silenceJob?.cancel()
                     speakResponse(response.text)
                 } else {
                     Timber.w("响应文本为空")
-                    _state.value = VoiceState.WakeWordDetected
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.WakeWordDetected
+                    }
                     speakResponse("抱歉，我没有合适的回答")
                 }
             } else {
                 // 处理完成，回到唤醒状态
-                _state.value = VoiceState.WakeWordDetected
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.WakeWordDetected
+                }
                 
                 // 确保重新启动语音识别
                 if (!speechRecognizer.isListening()) {
@@ -553,7 +498,9 @@ class VoiceManagerImpl @Inject constructor(
             
             // 恢复到唤醒状态
             isWakeWordDetectedFlag = true
-            _state.value = VoiceState.WakeWordDetected
+            withContext(Dispatchers.Main) {
+                _state.value = VoiceState.WakeWordDetected
+            }
             
             // 播放错误提示
             speakResponse("抱歉，我没有理解您的意思")
@@ -585,13 +532,19 @@ class VoiceManagerImpl @Inject constructor(
         try {
             Timber.d("开始语音播报: $text")
             
+            // 取消任何正在进行的静音检测
+            silenceJob?.cancel()
+            silenceJob = null
+            
             // 检查TTS是否已初始化
             if (!textToSpeechManager.isInitialized()) {
                 Timber.e("TTS未初始化，尝试重新初始化")
                 val initResult = textToSpeechManager.initialize()
                 if (initResult.isFailure) {
                     Timber.e("TTS重新初始化失败")
-                    _state.value = VoiceState.Error(VoiceError.SynthesisFailed)
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Error(VoiceError.SynthesisFailed)
+                    }
                     return
                 }
             }
@@ -606,7 +559,9 @@ class VoiceManagerImpl @Inject constructor(
             
             // 设置TTS播放标志，阻止处理识别结果
             isTtsSpeaking = true
-            _state.value = VoiceState.Speaking
+            withContext(Dispatchers.Main) {
+                _state.value = VoiceState.Speaking
+            }
             
             val result = textToSpeechManager.speak(text)
             if (result.isFailure) {
@@ -635,10 +590,14 @@ class VoiceManagerImpl @Inject constructor(
             // 恢复到唤醒状态（如果之前是唤醒或处理状态）
             if (previousState == VoiceState.WakeWordDetected || previousState == VoiceState.Processing) {
                 isWakeWordDetectedFlag = true
-                _state.value = VoiceState.WakeWordDetected
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.WakeWordDetected
+                }
                 Timber.d("TTS播报后恢复到唤醒状态")
             } else {
-                _state.value = previousState
+                withContext(Dispatchers.Main) {
+                    _state.value = previousState
+                }
                 Timber.d("TTS播报后恢复到之前状态: $previousState")
             }
             
@@ -656,6 +615,10 @@ class VoiceManagerImpl @Inject constructor(
                 }
             }
 
+            // 重置最后活动时间，确保用户有完整的5秒时间进行响应
+            lastActivityTime = System.currentTimeMillis()
+            Timber.d("TTS播报后重置最后活动时间: $lastActivityTime")
+            
             // 重新启动静音检测
             Timber.d("准备重新启动静音检测")
             startSilenceDetection()
@@ -676,10 +639,17 @@ class VoiceManagerImpl @Inject constructor(
             // 恢复到唤醒状态（如果之前是唤醒或处理状态）
             if (previousState == VoiceState.WakeWordDetected || previousState == VoiceState.Processing) {
                 isWakeWordDetectedFlag = true
-                _state.value = VoiceState.WakeWordDetected
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.WakeWordDetected
+                }
             } else {
-                _state.value = previousState
+                withContext(Dispatchers.Main) {
+                    _state.value = previousState
+                }
             }
+            
+            // 重置最后活动时间
+            lastActivityTime = System.currentTimeMillis()
             
             // 重新启动语音识别和静音检测
             try {
@@ -708,22 +678,40 @@ class VoiceManagerImpl @Inject constructor(
         
         // 设置超时时间，根据不同状态使用不同的超时时间
         val timeoutMs = when (_state.value) {
-            VoiceState.WakeWordDetected -> WAKE_SILENCE_TIMEOUT // 唤醒状态下使用更长的超时时间
-            VoiceState.Processing -> 5000L // 处理状态下使用5秒超时
+            VoiceState.WakeWordDetected -> WAKE_SILENCE_TIMEOUT // 唤醒状态下使用5秒超时时间
             else -> SILENCE_TIMEOUT
         }
         
-        silenceJob = voiceScope.launch {
+        silenceJob = voiceScope.launch(Dispatchers.IO) {
             try {
                 Timber.d("启动静音检测，超时时间: ${timeoutMs}ms, 当前状态: ${_state.value}, 唤醒状态: $isWakeWordDetectedFlag")
-                delay(timeoutMs)
+                
+                // 计算实际等待时间
+                val startTime = lastActivityTime
+                val targetTime = startTime + timeoutMs
+                val remainingTime = targetTime - System.currentTimeMillis()
+                
+                if (remainingTime <= 0) {
+                    Timber.w("检测到静音超时时间已过，立即处理")
+                } else {
+                    Timber.d("等待静音超时: ${remainingTime}ms")
+                    delay(remainingTime)
+                }
+                
+                // 再次检查是否有新的活动发生
+                if (lastActivityTime > startTime) {
+                    Timber.d("在等待期间检测到新活动，取消当前静音检测")
+                    return@launch
+                }
                 
                 // 检查当前状态
                 when (_state.value) {
                     VoiceState.WakeWordDetected -> {
                         Timber.d("唤醒状态下检测到静音超时，重置到监听状态")
                         isWakeWordDetectedFlag = false
-                        _state.value = VoiceState.Listening
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Listening
+                        }
                         
                         // 确保语音识别在运行
                         if (!speechRecognizer.isListening()) {
@@ -736,40 +724,11 @@ class VoiceManagerImpl @Inject constructor(
                         }
                         
                         // 播放提示音或语音提示
-                        voiceScope.launch {
+                        voiceScope.launch(Dispatchers.IO) {
                             try {
                                 speakResponse("没有听到指令，已退出")
                             } catch (e: Exception) {
                                 Timber.e(e, "播放静音超时提示失败")
-                            }
-                        }
-                    }
-                    VoiceState.Processing -> {
-                        Timber.w("处理状态下检测到超时，可能卡住了，强制恢复到唤醒状态")
-                        
-                        // 强制恢复到唤醒状态
-                        isWakeWordDetectedFlag = true
-                        _state.value = VoiceState.WakeWordDetected
-                        
-                        // 确保语音识别在运行
-                        if (!speechRecognizer.isListening()) {
-                            try {
-                                speechRecognizer.startListening()
-                                Timber.d("处理超时后重新启动语音识别成功")
-                            } catch (e: Exception) {
-                                Timber.e(e, "处理超时后重新启动语音识别失败")
-                            }
-                        }
-                        
-                        // 重新启动静音检测
-                        startSilenceDetection()
-                        
-                        // 播放提示音或语音提示
-                        voiceScope.launch {
-                            try {
-                                speakResponse("处理超时，请重新说出指令")
-                            } catch (e: Exception) {
-                                Timber.e(e, "播放处理超时提示失败")
                             }
                         }
                     }
@@ -787,6 +746,7 @@ class VoiceManagerImpl @Inject constructor(
                     }
                     VoiceState.Speaking -> {
                         Timber.d("语音播报状态下不处理静音超时")
+                        // TTS播放结束后会自动重新启动静音检测
                     }
                     else -> {
                         Timber.d("其他状态(${_state.value})下不处理静音超时")
@@ -800,7 +760,9 @@ class VoiceManagerImpl @Inject constructor(
                 try {
                     if (_state.value == VoiceState.WakeWordDetected || _state.value == VoiceState.Processing) {
                         isWakeWordDetectedFlag = true
-                        _state.value = VoiceState.WakeWordDetected
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.WakeWordDetected
+                        }
                         
                         if (!speechRecognizer.isListening()) {
                             speechRecognizer.startListening()
@@ -820,86 +782,79 @@ class VoiceManagerImpl @Inject constructor(
     }
 
     override suspend fun stopListening(): Result<Unit> {
-        return try {
-            if (_state.value !is VoiceState.Listening && _state.value !is VoiceState.WakeWordDetected && 
-                _state.value !is VoiceState.Processing && _state.value !is VoiceState.Speaking) {
-                Timber.d("未在监听状态，无需停止")
-                return Result.success(Unit)
-            }
-            
-            Timber.d("停止语音监听，当前状态: ${_state.value}")
-            
-            // 取消所有正在进行的任务
-            silenceJob?.cancel()
-            silenceJob = null
-            recognitionJob?.cancel()
-            recognitionJob = null
-            audioRecordJob?.cancel()
-            audioRecordJob = null
-            
-            // 停止音频录制
-            stopAudioRecording()
-            
-            // 停止语音识别
-            val result = speechRecognizer.stopListening()
-            if (result.isFailure) {
-                Timber.e(result.exceptionOrNull(), "停止语音识别失败")
-            }
-            
-            // 重置状态
-            isWakeWordDetectedFlag = false
-            _state.value = VoiceState.Idle
-            
-            Result.success(Unit)
-            
-        } catch (e: Exception) {
-            Timber.e(e, "停止语音监听失败: ${e.message}")
-            
-            // 即使发生错误，也尝试重置状态
+        return withContext(Dispatchers.IO) {
             try {
+                if (_state.value !is VoiceState.Listening && _state.value !is VoiceState.WakeWordDetected && 
+                    _state.value !is VoiceState.Processing && _state.value !is VoiceState.Speaking) {
+                    Timber.d("未在监听状态，无需停止")
+                    return@withContext Result.success(Unit)
+                }
+                
+                Timber.d("停止语音监听，当前状态: ${_state.value}")
+                
+                // 取消所有正在进行的任务
+                silenceJob?.cancel()
+                silenceJob = null
+                recognitionJob?.cancel()
+                recognitionJob = null
+                audioRecordJob?.cancel()
+                audioRecordJob = null
+                
+                // 停止音频录制
                 stopAudioRecording()
+                
+                // 停止语音识别
+                val result = speechRecognizer.stopListening()
+                if (result.isFailure) {
+                    Timber.e(result.exceptionOrNull(), "停止语音识别失败")
+                }
+                
+                // 重置状态
                 isWakeWordDetectedFlag = false
-                _state.value = VoiceState.Idle
-            } catch (ex: Exception) {
-                Timber.e(ex, "重置状态失败")
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Idle
+                }
+                
+                Result.success(Unit)
+                
+            } catch (e: Exception) {
+                Timber.e(e, "停止语音监听失败: ${e.message}")
+                
+                // 即使发生错误，也尝试重置状态
+                try {
+                    stopAudioRecording()
+                    isWakeWordDetectedFlag = false
+                    withContext(Dispatchers.Main) {
+                        _state.value = VoiceState.Idle
+                    }
+                } catch (ex: Exception) {
+                    Timber.e(ex, "重置状态失败")
+                }
+                
+                Result.failure(e)
             }
-            
-            Result.failure(e)
         }
     }
     
     private fun stopAudioRecording() {
-        try {
-            Timber.d("停止录音")
-            
-            // 取消音频处理协程
-            audioRecordJob?.cancel()
-            audioRecordJob = null
-            
-            if (audioRecord == null) {
-                Timber.d("AudioRecord已经是null，无需停止")
-                return
-            }
-            
-            // 停止录音
+        voiceScope.launch(Dispatchers.IO) {
             try {
-                audioRecord?.stop()
-                Timber.d("AudioRecord已停止")
-            } catch (e: Exception) {
-                Timber.e(e, "停止AudioRecord失败: ${e.message}")
-            }
-            
-            // 释放资源
-            try {
-                audioRecord?.release()
-                Timber.d("AudioRecord已释放")
-            } catch (e: Exception) {
-                Timber.e(e, "释放AudioRecord资源失败: ${e.message}")
-            } finally {
+                Timber.d("停止音频录制")
+                audioRecordJob?.cancel()
+                audioRecordJob = null
+                
+                audioRecord?.let {
+                    if (it.state == AudioRecord.STATE_INITIALIZED) {
+                        it.stop()
+                        it.release()
+                        Timber.d("AudioRecord已停止并释放")
+                    }
+                }
                 audioRecord = null
+                
+            } catch (e: Exception) {
+                Timber.e(e, "停止音频录制失败: ${e.message}")
             }
-        } catch (e: Exception) {
-            Timber.e(e, "停止录音失败: ${e.message}")
         }
     }
 
@@ -907,60 +862,66 @@ class VoiceManagerImpl @Inject constructor(
         // 记录当前语音识别状态
         val wasListening = _state.value == VoiceState.Listening || _state.value == VoiceState.WakeWordDetected
         
-        return try {
-            Timber.d("处理文本命令: $text")
-            
-            // 发送用户文本事件
-            _dialogEvents.emit(DialogEvent.UserSpeech(text))
-            
-            val response = commandProcessor.processText(text)
-            
-            // 如果需要语音播报，调用speakResponse
-            if (response.shouldSpeak && response.text.isNotEmpty()) {
-                // 暂时保存当前状态
-                val previousState = _state.value
+        return withContext(Dispatchers.IO) {
+            try {
+                Timber.d("处理文本命令: $text")
                 
-                // 发送助手回复事件
-                _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
+                // 发送用户文本事件
+                _dialogEvents.emit(DialogEvent.UserSpeech(text))
                 
-                // 执行语音播报
-                speakResponse(response.text)
+                val response = commandProcessor.processText(text)
                 
-                // 如果之前在监听状态，恢复到之前的状态
-                if (wasListening) {
-                    _state.value = previousState
-                    if (!speechRecognizer.isListening()) {
-                        speechRecognizer.startListening()
-                        startSilenceDetection()
+                // 如果需要语音播报，调用speakResponse
+                if (response.shouldSpeak && response.text.isNotEmpty()) {
+                    // 暂时保存当前状态
+                    val previousState = _state.value
+                    
+                    // 发送助手回复事件
+                    _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
+                    
+                    // 执行语音播报
+                    speakResponse(response.text)
+                    
+                    // 如果之前在监听状态，恢复到之前的状态
+                    if (wasListening) {
+                        withContext(Dispatchers.Main) {
+                            _state.value = previousState
+                            if (!speechRecognizer.isListening()) {
+                                speechRecognizer.startListening()
+                                startSilenceDetection()
+                            }
+                        }
+                    }
+                } else if (response.text.isNotEmpty()) {
+                    // 如果不需要语音播报但有文本回复，也发送事件
+                    _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
+                }
+                
+                Result.success(response)
+            } catch (e: Exception) {
+                Timber.e(e, "处理文本命令失败")
+                
+                // 发送错误回复事件
+                _dialogEvents.emit(DialogEvent.AssistantResponse("抱歉，我没有理解您的意思"))
+                
+                // 播放错误提示
+                speakResponse("抱歉，我没有理解您的意思")
+                
+                // 如果之前在监听状态，恢复语音识别
+                if (wasListening && !speechRecognizer.isListening()) {
+                    try {
+                        withContext(Dispatchers.Main) {
+                            _state.value = VoiceState.Listening
+                            speechRecognizer.startListening()
+                            startSilenceDetection()
+                        }
+                    } catch (ex: Exception) {
+                        Timber.e(ex, "恢复语音识别失败")
                     }
                 }
-            } else if (response.text.isNotEmpty()) {
-                // 如果不需要语音播报但有文本回复，也发送事件
-                _dialogEvents.emit(DialogEvent.AssistantResponse(response.text))
+                
+                Result.failure(e)
             }
-            
-            Result.success(response)
-        } catch (e: Exception) {
-            Timber.e(e, "处理文本命令失败")
-            
-            // 发送错误回复事件
-            _dialogEvents.emit(DialogEvent.AssistantResponse("抱歉，我没有理解您的意思"))
-            
-            // 播放错误提示
-            speakResponse("抱歉，我没有理解您的意思")
-            
-            // 如果之前在监听状态，恢复语音识别
-            if (wasListening && !speechRecognizer.isListening()) {
-                try {
-                    _state.value = VoiceState.Listening
-                    speechRecognizer.startListening()
-                    startSilenceDetection()
-                } catch (ex: Exception) {
-                    Timber.e(ex, "恢复语音识别失败")
-                }
-            }
-            
-            Result.failure(e)
         }
     }
 
@@ -969,51 +930,12 @@ class VoiceManagerImpl @Inject constructor(
         Timber.d("设置录音权限: $hasPermission")
         
         if (!hasPermission && _state.value is VoiceState.Listening) {
-            voiceScope.launch {
+            voiceScope.launch(Dispatchers.IO) {
                 stopListening()
-                _state.value = VoiceState.Error(VoiceError.NoPermission)
+                withContext(Dispatchers.Main) {
+                    _state.value = VoiceState.Error(VoiceError.NoPermission)
+                }
             }
-        }
-    }
-
-    override fun setVoiceRecognitionCallback(callback: (String) -> Unit) {
-        voiceRecognitionCallback = callback
-        Timber.d("设置语音识别回调")
-    }
-
-    override suspend fun speakText(text: String): Result<Unit> {
-        return try {
-            Timber.d("TTS播报文本: $text")
-            
-            if (text.isEmpty()) {
-                return Result.success(Unit)
-            }
-            
-            // 设置TTS状态
-            isTtsSpeaking = true
-            
-            // 调用TTS播报
-            val result = textToSpeechManager.speak(text)
-            
-            if (result.isSuccess) {
-                Timber.d("TTS播报成功")
-                
-                // 等待TTS播放完成
-                delay(TTS_END_DELAY)
-                
-                // 重置TTS状态
-                isTtsSpeaking = false
-                
-                Result.success(Unit)
-            } else {
-                Timber.e("TTS播报失败: ${result.exceptionOrNull()?.message}")
-                isTtsSpeaking = false
-                result
-            }
-        } catch (e: Exception) {
-            Timber.e(e, "TTS播报异常")
-            isTtsSpeaking = false
-            Result.failure(e)
         }
     }
 
@@ -1063,8 +985,10 @@ class VoiceManagerImpl @Inject constructor(
                 Timber.e(e, "停止音频录制失败")
             }
             
-            // 重置状态
-            resetState()
+            // 重置状态 - 使用runBlocking调用suspend函数
+            runBlocking {
+                resetState()
+            }
             
             Timber.d("语音管理器资源已完全释放")
             
@@ -1076,8 +1000,10 @@ class VoiceManagerImpl @Inject constructor(
         }
     }
     
-    private fun resetState() {
-        _state.value = VoiceState.Idle
+    private suspend fun resetState() {
+        withContext(Dispatchers.Main) {
+            _state.value = VoiceState.Idle
+        }
         isWakeWordDetectedFlag = false
         isTtsSpeaking = false
         lastActivityTime = 0L
@@ -1095,11 +1021,6 @@ class VoiceManagerImpl @Inject constructor(
         audioRecordJob = null
         audioRecord = null
     }
-
-    /**
-     * Float格式化为指定小数位数的字符串
-     */
-    private fun Float.format(digits: Int) = String.format("%.${digits}f", this)
 }
 
  

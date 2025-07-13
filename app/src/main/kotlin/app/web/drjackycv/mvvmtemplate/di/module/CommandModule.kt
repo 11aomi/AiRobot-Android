@@ -3,7 +3,6 @@ package app.web.drjackycv.mvvmtemplate.di.module
 import app.web.drjackycv.data.command.DefaultCommandRegistry
 import app.web.drjackycv.data.command.DefaultCommandSystem
 import app.web.drjackycv.data.command.SmartCommandProcessor
-import app.web.drjackycv.data.voice.SimpleCommandProcessor
 import app.web.drjackycv.domain.command.CommandRegistry
 import app.web.drjackycv.domain.command.CommandSystem
 import app.web.drjackycv.domain.controller.RobotController
