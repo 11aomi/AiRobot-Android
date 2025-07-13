@@ -1221,7 +1221,8 @@ class MainPageViewModel @Inject constructor (
         val lastDetectionTime: Long = 0L,
         val trackingDuration: Long = 0L,
         val hasGreeted: Boolean = false,
-        val faceCount: Int = 0
+        val faceCount: Int = 0,
+        val hasMovedForward: Boolean = false  // 新增：标记是否已经前进过
     )
 
     // 人脸位置数据
@@ -1302,6 +1303,10 @@ class MainPageViewModel @Inject constructor (
                     val currentTrackingState = _faceTrackingState.value
                     val currentTime = System.currentTimeMillis()
                     
+                    // 检查是否是新的检测会话（超过5秒没有检测到人脸）
+                    val isNewDetectionSession = !currentTrackingState.isTracking || 
+                        (currentTime - currentTrackingState.lastDetectionTime > faceDetectionSettings.trackingTimeout)
+                    
                     val newTrackingState = currentTrackingState.copy(
                         isTracking = true,
                         facePosition = facePosition,
@@ -1311,7 +1316,9 @@ class MainPageViewModel @Inject constructor (
                         } else {
                             0L
                         },
-                        faceCount = domainResult.detections.size
+                        faceCount = domainResult.detections.size,
+                        // 如果是新的检测会话，重置hasMovedForward标志
+                        hasMovedForward = if (isNewDetectionSession) false else currentTrackingState.hasMovedForward
                     )
                     
                     // 立即更新状态
@@ -1449,6 +1456,10 @@ class MainPageViewModel @Inject constructor (
                     val currentTrackingState = _faceTrackingState.value
                     val currentTime = System.currentTimeMillis()
                     
+                    // 检查是否是新的检测会话（超过5秒没有检测到人脸）
+                    val isNewDetectionSession = !currentTrackingState.isTracking || 
+                        (currentTime - currentTrackingState.lastDetectionTime > faceDetectionSettings.trackingTimeout)
+                    
                     val newTrackingState = currentTrackingState.copy(
                         isTracking = true,
                         facePosition = facePosition,
@@ -1458,7 +1469,9 @@ class MainPageViewModel @Inject constructor (
                         } else {
                             0L
                         },
-                        faceCount = result.detections.size
+                        faceCount = result.detections.size,
+                        // 如果是新的检测会话，重置hasMovedForward标志
+                        hasMovedForward = if (isNewDetectionSession) false else currentTrackingState.hasMovedForward
                     )
                     
                     // 立即更新状态
@@ -1610,8 +1623,15 @@ class MainPageViewModel @Inject constructor (
                 Log.d("MainPageViewModel", "✅ 人脸已居中，停止调整")
                 stopRobotMovement()
                 
-                // 只在刚刚居中时触发动画，避免重复
+                // 只有在尚未前进过的情况下，才向前移动
                 val currentState = _faceTrackingState.value
+                if (!currentState.hasMovedForward) {
+                    moveForwardSlightly()
+                    // 更新状态，标记已经前进过
+                    _faceTrackingState.value = currentState.copy(hasMovedForward = true)
+                }
+                
+                // 只在刚刚居中时触发动画，避免重复
                 if (currentState.trackingDuration > 1000L) { // 追踪超过1秒才算稳定居中
                     triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
                 }
@@ -1980,6 +2000,34 @@ class MainPageViewModel @Inject constructor (
             } catch (e: Exception) {
                 Log.e("MainPageViewModel", "人脸居中功能测试失败", e)
                 sendChatMessage("测试失败: ${e.message}", false)
+            }
+        }
+    }
+
+    /**
+     * 人脸居中后，小车向前移动一小段距离
+     */
+    private fun moveForwardSlightly() {
+        viewModelScope.launch {
+            try {
+                Log.d("MainPageViewModel", "🚶 小车向前移动一小段距离")
+                
+                // 发送提示消息
+                sendChatMessage("我看到你了，向你靠近一点", false)
+                
+                // 使用低速向前移动
+                val forwardSpeed = 30f
+                
+                // 使用定时前进，移动0.5秒
+                robotController.moveForwardTimed(500L, forwardSpeed)
+                
+                Log.d("MainPageViewModel", "✅ 小车向前移动完成")
+                
+                // 移动完成后触发满意表情
+                triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.HIGH)
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "❌ 小车向前移动失败", e)
             }
         }
     }

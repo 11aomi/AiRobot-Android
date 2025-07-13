@@ -248,6 +248,11 @@ fun FaceTrackingStatusCard(
                     style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
                 )
                 
+                Text(
+                    text = "🚶 已前进: ${if (faceTrackingState.hasMovedForward) "是" else "否"}",
+                    style = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
+                )
+                
                 facePos?.let { pos ->
                     Text(
                         text = "📍 位置偏移: (${String.format("%.2f", pos.horizontalOffset)}, ${String.format("%.2f", pos.verticalOffset)})",
