@@ -1021,6 +1021,29 @@ class VoiceManagerImpl @Inject constructor(
         audioRecordJob = null
         audioRecord = null
     }
+    
+    /**
+     * 设置语音识别回调
+     */
+    override fun setVoiceRecognitionCallback(callback: (String) -> Unit) {
+        // 可以在这里存储回调并在识别结果时调用
+        // 目前通过 dialogEvents 流来处理结果
+        Timber.d("设置语音识别回调")
+    }
+    
+    /**
+     * 直接播放TTS语音
+     */
+    override suspend fun speakText(text: String): Result<Unit> {
+        return try {
+            Timber.d("播放TTS语音: $text")
+            textToSpeechManager.speak(text)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Timber.e(e, "TTS播放失败")
+            Result.failure(e)
+        }
+    }
 }
 
  
