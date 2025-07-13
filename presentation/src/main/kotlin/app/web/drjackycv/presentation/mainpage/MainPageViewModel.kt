@@ -233,6 +233,12 @@ class MainPageViewModel @Inject constructor (
         
         Log.d("MainPageViewModel", "语音交互: $voiceInput")
         
+        // 检查是否是视觉识别摄像头指令
+        if (isVisionCameraCommand(voiceInput)) {
+            handleVisionCameraCommand(voiceInput)
+            return
+        }
+        
         // 通过Bridge执行完整的语音交互流程
         viewModelBridge.executeVoiceInteraction(voiceInput)
         
@@ -2028,6 +2034,95 @@ class MainPageViewModel @Inject constructor (
                 
             } catch (e: Exception) {
                 Log.e("MainPageViewModel", "❌ 小车向前移动失败", e)
+            }
+        }
+    }
+    
+    // ============ 新增：视觉识别摄像头指令处理 ============
+    
+    /**
+     * 检查是否是视觉识别摄像头指令
+     */
+    private fun isVisionCameraCommand(voiceInput: String): Boolean {
+        val normalizedInput = voiceInput.lowercase().trim()
+        
+        val visionCameraTriggers = listOf(
+            "打开摄像头",
+            "开启摄像头",
+            "启动摄像头",
+            "你能看到我吗",
+            "你看到我了吗",
+            "看到我了吗",
+            "能看到我吗",
+            "看到",
+            "看看我",
+            "识别我",
+            "检测人脸",
+            "人脸识别",
+            "开始识别",
+            "视觉检测",
+            "摄像头检测",
+            "相机检测",
+            "启动视觉",
+            "开启视觉",
+            "你看我",
+            "看一下"
+        )
+        
+        return visionCameraTriggers.any { trigger ->
+            normalizedInput.contains(trigger.lowercase())
+        }
+    }
+    
+    /**
+     * 处理视觉识别摄像头指令
+     */
+    private fun handleVisionCameraCommand(voiceInput: String) {
+        viewModelScope.launch {
+            try {
+                Log.d("MainPageViewModel", "🎯 处理视觉识别摄像头指令: $voiceInput")
+                
+                // 记录交互事件
+                recordInteraction(
+                    InteractionEvent(
+                        type = InteractionType.VOICE,
+                        description = "语音唤醒摄像头: $voiceInput"
+                    )
+                )
+                
+                // 检查是否是问句
+                val isQuestion = voiceInput.contains("吗") || voiceInput.contains("?") || voiceInput.contains("？")
+                
+                // 回应用户
+                val responseMessage = if (isQuestion) {
+                    "我现在启动摄像头来看看你"
+                } else {
+                    "好的，正在启动摄像头进行视觉识别"
+                }
+                
+                sendChatMessage(responseMessage, false)
+                
+                // 触发惊喜表情
+                triggerAnimation(RiveAnimationType.Surprise, AnimationPriority.HIGH)
+                
+                // 延迟500ms后启动摄像头
+                delay(500)
+                
+                // 启动人脸检测
+                startFaceDetection()
+                
+                // 延迟200ms后播放问候语音
+                delay(200)
+                
+                // 播放问候语音
+                voiceManager.speakText("我看到你了，你好")
+                
+                Log.d("MainPageViewModel", "✅ 视觉识别摄像头指令处理完成")
+                
+            } catch (e: Exception) {
+                Log.e("MainPageViewModel", "❌ 处理视觉识别摄像头指令失败", e)
+                sendChatMessage("摄像头启动失败: ${e.message}", false)
+                triggerAnimation(RiveAnimationType.Panic, AnimationPriority.HIGH)
             }
         }
     }

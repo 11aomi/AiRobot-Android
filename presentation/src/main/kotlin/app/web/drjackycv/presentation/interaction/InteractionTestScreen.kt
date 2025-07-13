@@ -141,7 +141,8 @@ fun InteractionTestScreen(
                     // 注释掉旧的处理方法，使用新的增强版本
                     // mainViewModel.handleFaceDetection("检测到${detectionType}: ${detectionInfo}")
                 }
-            }
+            },
+            mainViewModel = mainViewModel
         )
         
         // 模式切换
@@ -1210,6 +1211,7 @@ fun RobotModeCard(
 @Composable
 fun VisionDetectionTestCard(
     onVisionResult: (VisionResult) -> Unit,
+    mainViewModel: MainPageViewModel,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1582,6 +1584,84 @@ fun VisionDetectionTestCard(
                             "🎯 置信度: ${String.format("%.1f", currentConfig?.confidence ?: 0.5f)}",
                             fontSize = 12.sp
                         )
+                    }
+                }
+                
+                // 语音唤醒摄像头测试按钮
+                Text(
+                    "🎤 语音唤醒摄像头测试",
+                    color = Color.Cyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+                
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("你能看到我吗") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4CAF50)
+                        )
+                    ) {
+                        Text("你能看到我吗", fontSize = 9.sp)
+                    }
+                    
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("打开摄像头") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF2196F3)
+                        )
+                    ) {
+                        Text("打开摄像头", fontSize = 9.sp)
+                    }
+                    
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("看看我") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF9C27B0)
+                        )
+                    ) {
+                        Text("看看我", fontSize = 9.sp)
+                    }
+                }
+                
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("人脸识别") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFF9800)
+                        )
+                    ) {
+                        Text("人脸识别", fontSize = 9.sp)
+                    }
+                    
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("启动视觉") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF607D8B)
+                        )
+                    ) {
+                        Text("启动视觉", fontSize = 9.sp)
+                    }
+                    
+                    Button(
+                        onClick = { mainViewModel.handleVoiceInteraction("看一下") },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF795548)
+                        )
+                    ) {
+                        Text("看一下", fontSize = 9.sp)
                     }
                 }
             }

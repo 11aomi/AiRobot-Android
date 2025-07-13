@@ -73,6 +73,55 @@ class CameraCommand : BaseCommand() {
 }
 
 /**
+ * F0110 - 视觉识别摄像头指令
+ */
+class VisionCameraCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0110")
+    override val name = "视觉识别摄像头"
+    override val description = "启动摄像头进行人脸识别和视觉检测"
+    override val triggerPatterns = listOf(
+        "打开摄像头",
+        "开启摄像头",
+        "启动摄像头",
+        "你能看到我吗",
+        "你看到我了吗",
+        "看到我了吗",
+        "能看到我吗",
+        "看到",
+        "看看我",
+        "识别我",
+        "检测人脸",
+        "人脸识别",
+        "开始识别",
+        "视觉检测",
+        "摄像头检测",
+        "相机检测",
+        "启动视觉",
+        "开启视觉",
+        "你看我",
+        "看一下"
+    )
+    override val contextKeywords = listOf("摄像头", "相机", "视觉", "识别", "检测", "人脸", "看到", "看见")
+    override val requiredPermissions = listOf("android.permission.CAMERA")
+    
+    override fun extractParameters(input: String): Map<String, Any> {
+        val detectionType = when {
+            input.contains("人脸") -> "face"
+            input.contains("手势") -> "gesture"
+            input.contains("物体") -> "object"
+            else -> "face" // 默认为人脸识别
+        }
+        
+        val isQuestion = input.contains("吗") || input.contains("?") || input.contains("？")
+        
+        return mapOf(
+            "detectionType" to detectionType,
+            "isQuestion" to isQuestion
+        )
+    }
+}
+
+/**
  * F0201 - 音量调大指令
  */
 class VolumeUpCommand : BaseCommand() {
