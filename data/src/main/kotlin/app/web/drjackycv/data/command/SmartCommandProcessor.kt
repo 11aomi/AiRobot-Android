@@ -44,7 +44,18 @@ class SmartCommandProcessor @Inject constructor(
                     }
                     CommandCategory.FUNCTION -> {
                         Timber.d("识别为功能指令: ${command.code.fullCode}")
-                        VoiceCommand.Unknown(text) // 功能型指令暂时归为Unknown
+                        // 小车控制指令使用VehicleControl类型
+                        when {
+                            command.code.id.startsWith("04") -> {
+                                Timber.d("识别为小车控制指令: ${command.code.fullCode}")
+                                VoiceCommand.VehicleControl(text)
+                            }
+                            command.code.id == "0110" -> {
+                                Timber.d("识别为视觉摄像头指令: ${command.code.fullCode}")
+                                VoiceCommand.VehicleControl(text) // 视觉摄像头也归为VehicleControl
+                            }
+                            else -> VoiceCommand.Unknown(text)
+                        }
                     }
                 }
             } else {
@@ -70,6 +81,12 @@ class SmartCommandProcessor @Inject constructor(
             
             if (result.success) {
                 Timber.d("新指令系统处理成功: ${result.response}")
+                
+                // 处理NextAction
+                result.nextAction?.let { nextAction ->
+                    handleNextAction(nextAction, command.getCommandText())
+                }
+                
                 return VoiceResponse(
                     text = result.response,
                     shouldSpeak = result.shouldSpeak
@@ -96,6 +113,80 @@ class SmartCommandProcessor @Inject constructor(
             is VoiceCommand.WeatherQuery -> this.text
             is VoiceCommand.VehicleControl -> this.text
             is VoiceCommand.Unknown -> this.text
+        }
+    }
+
+    /**
+     * 处理NextAction
+     */
+    private fun handleNextAction(nextAction: NextAction, originalCommand: String) {
+        try {
+            Timber.d("处理NextAction: $nextAction")
+            
+            when (nextAction) {
+                is NextAction.ExecuteFunction -> {
+                    handleExecuteFunction(nextAction, originalCommand)
+                }
+                is NextAction.ContinueListening -> {
+                    Timber.d("继续监听语音")
+                }
+                is NextAction.EndConversation -> {
+                    Timber.d("结束对话")
+                }
+                is NextAction.SwitchMode -> {
+                    Timber.d("切换模式: ${nextAction.mode}")
+                }
+                is NextAction.None -> {
+                    Timber.d("无需额外动作")
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "处理NextAction失败")
+        }
+    }
+
+    /**
+     * 处理ExecuteFunction类型的NextAction
+     */
+    private fun handleExecuteFunction(action: NextAction.ExecuteFunction, originalCommand: String) {
+        try {
+            Timber.d("执行函数: ${action.function}, 参数: ${action.params}")
+            
+            when (action.function) {
+                "startVisionDetection" -> {
+                    val detectionType = action.params["detectionType"] as? String ?: "face"
+                    Timber.d("启动视觉检测: $detectionType")
+                    // 这里可以通过事件总线或回调通知MainPageViewModel启动视觉检测
+                    // 或者直接通过依赖注入获取相关服务
+                }
+                "startPatrol" -> {
+                    val duration = action.params["duration"] as? Long ?: 30000L
+                    val speed = action.params["speed"] as? Float ?: 0.5f
+                    Timber.d("启动巡逻: 时长=${duration}ms, 速度=$speed")
+                    // 启动巡逻逻辑
+                }
+                "returnToCharge" -> {
+                    val urgency = action.params["urgency"] as? String ?: "normal"
+                    Timber.d("返回充电: 紧急程度=$urgency")
+                    // 返回充电逻辑
+                }
+                "startFollowMode" -> {
+                    val followDistance = action.params["followDistance"] as? Float ?: 1.0f
+                    val followSpeed = action.params["followSpeed"] as? Float ?: 0.5f
+                    Timber.d("启动跟随模式: 距离=${followDistance}米, 速度=$followSpeed")
+                    // 启动跟随模式逻辑
+                }
+                "camera" -> {
+                    val cameraAction = action.params["action"] as? String ?: "open"
+                    Timber.d("相机控制: $cameraAction")
+                    // 相机控制逻辑
+                }
+                else -> {
+                    Timber.w("未知的执行函数: ${action.function}")
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "执行函数失败: ${action.function}")
         }
     }
 }
@@ -157,8 +248,20 @@ class DefaultCommandSystem @Inject constructor(
                 FarewellCommand(),
                 ThankYouCommand(),
                 CameraCommand(),
+                VisionCameraCommand(),
                 VolumeUpCommand(),
-                VolumeDownCommand()
+                VolumeDownCommand(),
+                // 小车控制指令
+                RobotMoveForwardCommand(),
+                RobotMoveBackwardCommand(),
+                RobotTurnLeftCommand(),
+                RobotTurnRightCommand(),
+                RobotStopCommand(),
+                RobotHeadlightCommand(),
+                RobotStatusQueryCommand(),
+                RobotPatrolCommand(),
+                RobotReturnToChargeCommand(),
+                RobotFollowModeCommand()
             )
         } catch (e: Exception) {
             Timber.e(e, "获取可用指令失败")

@@ -12,7 +12,9 @@ import java.util.concurrent.ConcurrentHashMap
 @Singleton
 class DefaultCommandRegistry @Inject constructor(
     private val systemCommandHandler: SystemCommandHandler,
-    private val volumeCommandHandler: VolumeCommandHandler
+    private val volumeCommandHandler: VolumeCommandHandler,
+    private val robotControlCommandHandler: RobotControlCommandHandler,
+    private val cameraCommandHandler: CameraCommandHandler
 ) : CommandRegistry {
     
     private val commands = mutableListOf<Command>()
@@ -75,6 +77,7 @@ class DefaultCommandRegistry @Inject constructor(
     private fun registerDefaultCommands() {
         // F01xx - 基础功能指令
         registerCommand(CameraCommand())
+        registerCommand(VisionCameraCommand())
         
         // F02xx - 音量控制指令
         registerCommand(VolumeUpCommand())
@@ -95,6 +98,18 @@ class DefaultCommandRegistry @Inject constructor(
         registerCommand(HotspotCommand())
         registerCommand(SystemRebootCommand())
         
+        // F04xx - 小车控制指令
+        registerCommand(RobotMoveForwardCommand())
+        registerCommand(RobotMoveBackwardCommand())
+        registerCommand(RobotTurnLeftCommand())
+        registerCommand(RobotTurnRightCommand())
+        registerCommand(RobotStopCommand())
+        registerCommand(RobotHeadlightCommand())
+        registerCommand(RobotStatusQueryCommand())
+        registerCommand(RobotPatrolCommand())
+        registerCommand(RobotReturnToChargeCommand())
+        registerCommand(RobotFollowModeCommand())
+        
         // G系列 - 交互性指令
         registerCommand(GreetingCommand())
         registerCommand(FarewellCommand())
@@ -110,12 +125,12 @@ class DefaultCommandRegistry @Inject constructor(
      * 注册默认处理器
      */
     private fun registerDefaultHandlers() {
-        val functionHandler = FunctionCommandHandler()
         val interactionHandler = InteractionCommandHandler()
         val queryHandler = QueryCommandHandler()
         
-        // 基础功能指令处理器 (F01xx)
-        handlers[CameraCommand::class.java] = functionHandler
+        // 基础功能指令处理器 (F01xx) - 使用专门的相机处理器
+        handlers[CameraCommand::class.java] = cameraCommandHandler
+        handlers[VisionCameraCommand::class.java] = cameraCommandHandler
         
         // 音量控制指令处理器 (F02xx) - 使用专门的音量处理器
         handlers[VolumeUpCommand::class.java] = volumeCommandHandler
@@ -136,6 +151,18 @@ class DefaultCommandRegistry @Inject constructor(
         handlers[HotspotCommand::class.java] = systemCommandHandler
         handlers[SystemRebootCommand::class.java] = systemCommandHandler
         
+        // 小车控制指令处理器 (F04xx) - 使用注入的robotControlCommandHandler
+        handlers[RobotMoveForwardCommand::class.java] = robotControlCommandHandler
+        handlers[RobotMoveBackwardCommand::class.java] = robotControlCommandHandler
+        handlers[RobotTurnLeftCommand::class.java] = robotControlCommandHandler
+        handlers[RobotTurnRightCommand::class.java] = robotControlCommandHandler
+        handlers[RobotStopCommand::class.java] = robotControlCommandHandler
+        handlers[RobotHeadlightCommand::class.java] = robotControlCommandHandler
+        handlers[RobotStatusQueryCommand::class.java] = robotControlCommandHandler
+        handlers[RobotPatrolCommand::class.java] = robotControlCommandHandler
+        handlers[RobotReturnToChargeCommand::class.java] = robotControlCommandHandler
+        handlers[RobotFollowModeCommand::class.java] = robotControlCommandHandler
+        
         // 交互指令处理器
         handlers[GreetingCommand::class.java] = interactionHandler
         handlers[FarewellCommand::class.java] = interactionHandler
@@ -148,34 +175,7 @@ class DefaultCommandRegistry @Inject constructor(
     }
 }
 
-/**
- * 功能指令处理器
- */
-class FunctionCommandHandler : CommandHandler<Command> {
-    
-    override suspend fun handle(command: Command, input: String, context: CommandContext): CommandResult {
-        return when (command.code.fullCode) {
-            "F0109" -> handleCameraCommand(command, input, context)
-            else -> CommandResult(false, "未知的功能指令: ${command.code.fullCode}")
-        }
-    }
-    
-    override fun canHandle(command: Command): Boolean {
-        return command.code.category == CommandCategory.FUNCTION
-    }
-    
-    private suspend fun handleCameraCommand(command: Command, input: String, context: CommandContext): CommandResult {
-        // 这里可以集成实际的相机功能
-        return CommandResult(
-            success = true,
-            response = "正在打开相机，请稍等...",
-            shouldSpeak = true,
-            nextAction = NextAction.ExecuteFunction("camera", mapOf("action" to "open"))
-        )
-    }
-    
 
-}
 
 /**
  * 交互指令处理器
