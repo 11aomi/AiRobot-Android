@@ -63,7 +63,7 @@ class RobotControlCommandHandler @Inject constructor(
                 robotController.moveForwardTimed(duration, speed)
                 CommandResult(
                     success = true,
-                    response = "小车前进 ${duration/1000} 秒",
+                    response = "小车前进",
                     shouldSpeak = true,
                     additionalData = mapOf("action" to "move_forward_timed", "speed" to speed, "duration" to duration)
                 )
@@ -94,7 +94,7 @@ class RobotControlCommandHandler @Inject constructor(
                 robotController.moveBackwardTimed(duration, speed)
                 CommandResult(
                     success = true,
-                    response = "小车后退 ${duration/1000} 秒",
+                    response = "小车后退",
                     shouldSpeak = true,
                     additionalData = mapOf("action" to "move_backward_timed", "speed" to speed, "duration" to duration)
                 )
@@ -125,7 +125,7 @@ class RobotControlCommandHandler @Inject constructor(
                 robotController.turnLeftTimed(duration, speed)
                 CommandResult(
                     success = true,
-                    response = "小车左转 ${duration/1000} 秒",
+                    response = "小车左转",
                     shouldSpeak = true,
                     additionalData = mapOf("action" to "turn_left_timed", "speed" to speed, "duration" to duration)
                 )
@@ -165,7 +165,7 @@ class RobotControlCommandHandler @Inject constructor(
                 robotController.turnRightTimed(duration, speed)
                 CommandResult(
                     success = true,
-                    response = "小车右转 ${duration/1000} 秒",
+                    response = "小车右转",
                     shouldSpeak = true,
                     additionalData = mapOf("action" to "turn_right_timed", "speed" to speed, "duration" to duration)
                 )
