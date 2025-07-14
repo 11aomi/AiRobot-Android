@@ -121,6 +121,10 @@ class RiveAnimationController @Inject constructor(
     fun queueAnimation(item: AnimationQueueItem) {
         viewModelScope.launch {
             Log.d("queueAnimation", ">>>>>>> ${item.animationType}, priority: ${item.priority}")
+            
+            // 队列长度限制：最多保留5个动画，防止堆积过多动画导致ANR
+            val maxQueueSize = 5
+            
             when (item.priority) {
                 AnimationPriority.IMMEDIATE -> {
                     // 立即执行，清空队列
@@ -131,23 +135,41 @@ class RiveAnimationController @Inject constructor(
                     executeNextAnimation()
                 }
                 AnimationPriority.HIGH -> {
-                    // 插入队列前端
-                    val newQueue = listOf(item) + _controllerState.value.animationQueue
+                    // 插入队列前端，限制队列长度
+                    val currentQueue = _controllerState.value.animationQueue
+                    val newQueue = (listOf(item) + currentQueue).take(maxQueueSize)
                     _controllerState.value = _controllerState.value.copy(animationQueue = newQueue)
                     if (!_controllerState.value.isPlaying) {
                         executeNextAnimation()
                     }
                 }
                 else -> {
-                    // 添加到队列末尾
-                    val newQueue = _controllerState.value.animationQueue + item
+                    // 添加到队列末尾，限制队列长度
+                    val currentQueue = _controllerState.value.animationQueue
+                    val newQueue = (currentQueue + item).takeLast(maxQueueSize)
                     _controllerState.value = _controllerState.value.copy(animationQueue = newQueue)
                     if (!_controllerState.value.isPlaying) {
                         executeNextAnimation()
                     }
                 }
             }
-            Log.d("queueAnimation", "动画队列更新，当前队列长度: ${_controllerState.value.animationQueue.size}")
+            
+            val queueSize = _controllerState.value.animationQueue.size
+            Log.d("queueAnimation", "动画队列更新，当前队列长度: $queueSize")
+            
+            // 如果队列过长，输出警告并自动清理
+            if (queueSize > 3) {
+                Log.w("queueAnimation", "⚠️ 动画队列过长: $queueSize 个动画等待中")
+                
+                // 如果队列太长，只保留最新的3个动画
+                if (queueSize > 4) {
+                    val trimmedQueue = _controllerState.value.animationQueue.takeLast(3)
+                    _controllerState.value = _controllerState.value.copy(
+                        animationQueue = trimmedQueue
+                    )
+                    Log.w("queueAnimation", "🧹 已自动清理动画队列，保留最新的3个动画")
+                }
+            }
         }
     }
     
@@ -190,23 +212,38 @@ class RiveAnimationController @Inject constructor(
             return
         }
         
-        val nextItem = queue.first()
-        val remainingQueue = queue.drop(1)
-        
-        _controllerState.value = _controllerState.value.copy(
-            currentAnimation = nextItem.animationType,
-            animationQueue = remainingQueue,
-            isPlaying = true
-        )
-        
-        // 更新动画状态
-        _currentAnimationType.value = nextItem.animationType
-        
-        // 等待动画完成
-        delay(nextItem.duration)
-        
-        // 继续执行下一个动画
-        executeNextAnimation()
+        try {
+            val nextItem = queue.first()
+            val remainingQueue = queue.drop(1)
+            
+            _controllerState.value = _controllerState.value.copy(
+                currentAnimation = nextItem.animationType,
+                animationQueue = remainingQueue,
+                isPlaying = true
+            )
+            
+            // 更新动画状态
+            _currentAnimationType.value = nextItem.animationType
+            
+            // 限制动画持续时间，防止过长等待
+            val safeDuration = kotlin.math.min(nextItem.duration, 2000L)
+            
+            // 等待动画完成
+            delay(safeDuration)
+            
+            // 继续执行下一个动画
+            executeNextAnimation()
+        } catch (e: Exception) {
+            Log.e("animation Controller", "执行动画时出错: ${e.message}", e)
+            
+            // 发生错误时，重置状态
+            _controllerState.value = _controllerState.value.copy(
+                isPlaying = false,
+                currentAnimation = RiveAnimationType.Blink,
+                animationQueue = emptyList()
+            )
+            _currentAnimationType.value = RiveAnimationType.Blink
+        }
     }
     
     // 映射触发器到动画类型
