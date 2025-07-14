@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlin.math.*
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.getOrThrow
 
 /**
  * 机器人控制器实现
@@ -432,7 +433,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun turnLeft(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(-motorSpeed, motorSpeed)
         Log.d(TAG, "发送左转命令: $command")
         return sendRawCommand(command)
@@ -440,7 +441,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun turnRight(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, -motorSpeed)
         Log.d(TAG, "发送右转命令: $command")
         return sendRawCommand(command)
@@ -925,7 +926,7 @@ class RobotControllerImpl @Inject constructor(
         Log.d(TAG, "⬅️ 定时左转: 速度=$speed, 持续时间=${duration}ms")
         
         return try {
-            turnLeft(speed).getOrThrow()
+            turnRight(speed).getOrThrow()
             delay(duration)
             stop().getOrThrow()
             Log.d(TAG, "✅ 定时左转完成")
@@ -941,7 +942,7 @@ class RobotControllerImpl @Inject constructor(
         Log.d(TAG, "➡️ 定时右转: 速度=$speed, 持续时间=${duration}ms")
         
         return try {
-            turnRight(speed).getOrThrow()
+            turnLeft(speed).getOrThrow()
             delay(duration)
             stop().getOrThrow()
             Log.d(TAG, "✅ 定时右转完成")
