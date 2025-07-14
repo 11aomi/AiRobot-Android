@@ -66,12 +66,16 @@ class VoiceAssistantViewModel @Inject constructor(
     private var isInitializing = false
     private var isInitialized = false
 
+    // 标记是否已经初始化过，避免重复初始化
+    private var hasBeenInitialized = false
+    
     init {
         // 监听权限状态
         viewModelScope.launch {
             voiceManager.hasRecordPermission.collect { hasPermission ->
-                if (hasPermission && !isInitialized && !isInitializing) {
+                if (hasPermission && !isInitialized && !isInitializing && !hasBeenInitialized) {
                     // 有权限且未初始化，开始初始化
+                    hasBeenInitialized = true
                     initialize()
                 }
             }
@@ -137,18 +141,9 @@ class VoiceAssistantViewModel @Inject constructor(
                     isInitialized = true
                     isInitializing = false
                     
-                    // 初始化成功后立即开始监听
-                    if (!uiState.value.isListening && uiState.value.hasRecordPermission) {
-                        Timber.d("初始化完成后自动开始监听")
-                        val listenResult = voiceManager.startListening()
-                        if (listenResult.isFailure) {
-                            Timber.e(listenResult.exceptionOrNull(), "自动启动语音监听失败")
-                            addAssistantDialogItem("语音监听启动失败，请重试")
-                        } else {
-                            // 添加成功消息
-                            addAssistantDialogItem("AI机器人助手已准备就绪，请说来唤醒我")
-                        }
-                    }
+                    // 不再自动开始监听，需要用户手动点击按钮
+                    Timber.d("语音管理器初始化成功，等待用户手动启动监听")
+                    addAssistantDialogItem("AI机器人助手已准备就绪，点击麦克风按钮开始语音交互")
                 }
             } catch (e: Exception) {
                 Timber.e(e, "初始化过程发生异常")
