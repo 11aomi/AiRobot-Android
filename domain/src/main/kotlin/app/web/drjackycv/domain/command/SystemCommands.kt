@@ -4,32 +4,14 @@ package app.web.drjackycv.domain.command
  * F03xx系列 - 系统控制指令
  */
 
-/**
- * F0301 - 亮度调节指令
- */
-class BrightnessControlCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0301")
-    override val name = "亮度调节"
-    override val description = "调节屏幕亮度"
-    override val triggerPatterns = listOf("调亮度", "亮度调高", "亮度调低", "屏幕亮一点", "屏幕暗一点")
-    override val contextKeywords = listOf("亮度", "屏幕", "明亮", "昏暗")
-    override val requiredPermissions = listOf("android.permission.WRITE_SETTINGS")
-    
-    override fun extractParameters(input: String): Map<String, Any> {
-        val action = when {
-            input.contains("调高") || input.contains("亮一点") || input.contains("增加") -> "increase"
-            input.contains("调低") || input.contains("暗一点") || input.contains("降低") -> "decrease"
-            else -> "toggle"
-        }
-        return mapOf("action" to action)
-    }
-}
+// 亮度控制指令已移至 Commands.kt 中，包含更详细的实现
+// F0301-F0304: BrightnessUpCommand, BrightnessDownCommand, BrightnessSetCommand, AutoBrightnessCommand
 
 /**
- * F0302 - WiFi控制指令
+ * F0305 - WiFi控制指令
  */
 class WiFiControlCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0302")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0305")
     override val name = "WiFi控制"
     override val description = "开启或关闭WiFi"
     override val triggerPatterns = listOf("打开WiFi", "关闭WiFi", "开启无线网", "关闭无线网")
@@ -47,10 +29,10 @@ class WiFiControlCommand : BaseCommand() {
 }
 
 /**
- * F0303 - 蓝牙控制指令
+ * F0306 - 蓝牙控制指令
  */
 class BluetoothControlCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0303")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0306")
     override val name = "蓝牙控制"
     override val description = "开启或关闭蓝牙"
     override val triggerPatterns = listOf("打开蓝牙", "关闭蓝牙", "开启蓝牙", "蓝牙开关")
@@ -68,10 +50,10 @@ class BluetoothControlCommand : BaseCommand() {
 }
 
 /**
- * F0304 - 静音模式指令
+ * F0307 - 静音模式指令
  */
 class SilentModeCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0304")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0307")
     override val name = "静音模式"
     override val description = "切换静音模式"
     override val triggerPatterns = listOf("静音", "取消静音", "开启静音", "关闭静音", "勿扰模式")
@@ -89,10 +71,10 @@ class SilentModeCommand : BaseCommand() {
 }
 
 /**
- * F0305 - 飞行模式指令
+ * F0308 - 飞行模式指令
  */
 class AirplaneModeCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0305")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0308")
     override val name = "飞行模式"
     override val description = "开启或关闭飞行模式"
     override val triggerPatterns = listOf("飞行模式", "开启飞行模式", "关闭飞行模式", "航空模式")
@@ -110,10 +92,10 @@ class AirplaneModeCommand : BaseCommand() {
 }
 
 /**
- * F0306 - 手电筒控制指令
+ * F0309 - 手电筒控制指令
  */
 class FlashlightCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0306")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0309")
     override val name = "手电筒控制"
     override val description = "开启或关闭手电筒"
     override val triggerPatterns = listOf("打开手电筒", "关闭手电筒", "开灯", "关灯", "手电筒")
@@ -131,10 +113,10 @@ class FlashlightCommand : BaseCommand() {
 }
 
 /**
- * F0307 - 自动旋转控制指令
+ * F0310 - 自动旋转控制指令
  */
 class AutoRotateCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0307")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0310")
     override val name = "自动旋转"
     override val description = "控制屏幕自动旋转"
     override val triggerPatterns = listOf("自动旋转", "锁定屏幕", "解锁旋转", "屏幕旋转")
@@ -152,10 +134,10 @@ class AutoRotateCommand : BaseCommand() {
 }
 
 /**
- * F0308 - 数据网络控制指令
+ * F0311 - 数据网络控制指令
  */
 class MobileDataCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0308")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0311")
     override val name = "移动数据"
     override val description = "控制移动数据开关"
     override val triggerPatterns = listOf("移动数据", "数据网络", "开启数据", "关闭数据", "流量")
@@ -173,10 +155,10 @@ class MobileDataCommand : BaseCommand() {
 }
 
 /**
- * F0309 - 热点控制指令
+ * F0312 - 热点控制指令
  */
 class HotspotCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0309")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0312")
     override val name = "热点控制"
     override val description = "开启或关闭WiFi热点"
     override val triggerPatterns = listOf("开启热点", "关闭热点", "WiFi热点", "个人热点")
@@ -194,10 +176,10 @@ class HotspotCommand : BaseCommand() {
 }
 
 /**
- * F0310 - 系统重启指令
+ * F0313 - 系统重启指令
  */
 class SystemRebootCommand : BaseCommand() {
-    override val code = CommandCode(CommandCategory.FUNCTION, "0310")
+    override val code = CommandCode(CommandCategory.FUNCTION, "0313")
     override val name = "系统重启"
     override val description = "重启设备系统"
     override val triggerPatterns = listOf("重启", "重启设备", "重新启动", "重启系统")

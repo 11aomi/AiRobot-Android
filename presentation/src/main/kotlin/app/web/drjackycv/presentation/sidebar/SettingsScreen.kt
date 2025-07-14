@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.web.drjackycv.presentation.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import app.web.drjackycv.data.command.PermissionManagerImpl
+import app.web.drjackycv.data.command.PermissionService
 
 
 private val Icons.Filled.Description: ImageVector
@@ -160,6 +164,47 @@ private val Icons.Filled.BluetoothConnected: ImageVector
             moveTo(20.0f, 12.0f)
             arcToRelative(1.0f, 1.0f, 0f, true, true, -2.0f, 0f)
             arcToRelative(1.0f, 1.0f, 0f, false, true, 2.0f, 0f)
+        }
+    }.build()
+
+private val Icons.Filled.Security: ImageVector
+    get() = ImageVector.Builder(
+        name = "Security", defaultWidth = 24.dp, defaultHeight = 24.dp,
+        viewportWidth = 24f, viewportHeight = 24f
+    ).apply {
+        path(
+            fill = SolidColor(Color.Black),
+            stroke = null,
+            strokeLineWidth = 0.0f,
+            strokeLineCap = StrokeCap.Butt,
+            strokeLineJoin = StrokeJoin.Miter,
+            strokeLineMiter = 4.0f,
+            pathFillType = PathFillType.NonZero
+        ) {
+            // 盾牌形状
+            moveTo(12f, 1f)
+            lineTo(3f, 5f)
+            verticalLineToRelative(6f)
+            curveTo(3f, 17f, 12f, 23f, 12f, 23f)
+            reflectiveCurveTo(21f, 17f, 21f, 11f)
+            verticalLineTo(5f)
+            lineTo(12f, 1f)
+            close()
+            // 锁的形状
+            moveTo(9f, 9f)
+            arcToRelative(3f, 3f, 0f, true, true, 6f, 0f)
+            verticalLineToRelative(1f)
+            horizontalLineToRelative(1f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+            verticalLineToRelative(6f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+            horizontalLineToRelative(-8f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+            verticalLineToRelative(-6f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+            horizontalLineToRelative(1f)
+            verticalLineTo(9f)
+            close()
         }
     }.build()
 
@@ -375,6 +420,128 @@ fun SettingsScreen(
             }
         }
 
+        // 亮度设置
+        SettingsSection(title = "亮度设置") {
+            BrightnessSettings(
+                maxBrightnessValue = uiState.maxBrightnessValue,
+                currentBrightnessPercentage = uiState.currentBrightnessPercentage,
+                onMaxBrightnessValueChange = viewModel::updateMaxBrightnessValue,
+                onBrightnessPercentageChange = viewModel::setBrightnessPercentage
+            )
+        }
+
+        // 权限管理
+        SettingsSection(title = "权限管理") {
+            Column {
+                // 权限状态概览
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = "权限状态",
+                            tint = when (uiState.permissionCheckState) {
+                                is PermissionService.PermissionCheckState.Completed -> {
+                                    if (uiState.missingPermissions.isEmpty()) MaterialTheme.colorScheme.primary 
+                                    else MaterialTheme.colorScheme.error
+                                }
+                                is PermissionService.PermissionCheckState.Checking -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = when (uiState.permissionCheckState) {
+                                is PermissionService.PermissionCheckState.Completed -> {
+                                    if (uiState.missingPermissions.isEmpty()) "所有权限已授予" 
+                                    else "缺失 ${uiState.missingPermissions.size} 个权限"
+                                }
+                                is PermissionService.PermissionCheckState.Checking -> "正在检查权限..."
+                                else -> "权限状态"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = when (uiState.permissionCheckState) {
+                                is PermissionService.PermissionCheckState.Completed -> {
+                                    if (uiState.missingPermissions.isEmpty()) MaterialTheme.colorScheme.primary 
+                                    else MaterialTheme.colorScheme.error
+                                }
+                                is PermissionService.PermissionCheckState.Checking -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    Button(
+                        onClick = { viewModel.refreshPermissions() },
+                        enabled = uiState.permissionCheckState !is PermissionService.PermissionCheckState.Checking,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary
+                        )
+                    ) {
+                        Text("刷新")
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                // 权限请求按钮
+                if (uiState.missingPermissions.isNotEmpty()) {
+                    Button(
+                        onClick = { viewModel.requestAllMissingPermissions() },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(Icons.Default.Security, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("请求所有缺失权限")
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                
+                // 权限请求结果
+                uiState.permissionRequestResult?.let { result ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = result,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { viewModel.clearPermissionRequestResult() }
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "关闭")
+                            }
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                
+                // 详细权限列表
+                PermissionList(
+                    missingPermissions = uiState.missingPermissions,
+                    onRequestPermission = viewModel::requestPermission
+                )
+            }
+        }
+
         // 关于
         SettingsSection(title = "关于") {
             ListItem(
@@ -484,4 +651,253 @@ private fun SettingsSection(
             content()
         }
     }
-} 
+}
+
+@Composable
+private fun PermissionList(
+    missingPermissions: List<String>,
+    onRequestPermission: (String) -> Unit
+) {
+    if (missingPermissions.isEmpty()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = "已授予",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "所有权限已授予",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    } else {
+        Column {
+            // MIUI系统特殊提示
+            if (isMIUISystem()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "MIUI系统检测到，部分权限需要特殊授权方式",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            
+            Text(
+                text = "缺失权限列表",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
+            missingPermissions.forEach { permission ->
+                PermissionItem(
+                    permission = permission,
+                    onRequest = { onRequestPermission(permission) }
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+/**
+ * 检查是否为MIUI系统
+ */
+private fun isMIUISystem(): Boolean {
+    return try {
+        val prop = System.getProperty("ro.miui.ui.version.name")
+        !prop.isNullOrEmpty()
+    } catch (e: Exception) {
+        false
+    }
+}
+
+@Composable
+private fun PermissionItem(
+    permission: String,
+    onRequest: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = getPermissionDisplayName(permission),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = getPermissionDescription(permission),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Button(
+                onClick = onRequest,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Text("请求")
+            }
+        }
+    }
+}
+
+private fun getPermissionDisplayName(permission: String): String {
+    return when (permission) {
+        PermissionManagerImpl.WRITE_SETTINGS -> "系统设置权限"
+        PermissionManagerImpl.WRITE_SECURE_SETTINGS -> "安全设置权限"
+        PermissionManagerImpl.CAMERA -> "相机权限"
+        PermissionManagerImpl.FLASHLIGHT -> "闪光灯权限"
+        PermissionManagerImpl.CHANGE_WIFI_STATE -> "WiFi控制权限"
+        PermissionManagerImpl.BLUETOOTH_ADMIN -> "蓝牙管理权限"
+        PermissionManagerImpl.ACCESS_NOTIFICATION_POLICY -> "通知策略权限"
+        PermissionManagerImpl.CHANGE_NETWORK_STATE -> "网络状态权限"
+        PermissionManagerImpl.SYSTEM_ALERT_WINDOW -> "悬浮窗权限"
+        PermissionManagerImpl.MODIFY_PHONE_STATE -> "修改手机状态权限"
+        PermissionManagerImpl.REBOOT -> "重启权限"
+        else -> "未知权限"
+    }
+}
+
+private fun getPermissionDescription(permission: String): String {
+    val miuiHint = if (isMIUISystem()) "（MIUI系统需要特殊授权）" else ""
+    return when (permission) {
+        PermissionManagerImpl.WRITE_SETTINGS -> "用于调节屏幕亮度、自动亮度等$miuiHint"
+        PermissionManagerImpl.WRITE_SECURE_SETTINGS -> "用于修改系统安全设置$miuiHint"
+        PermissionManagerImpl.CAMERA -> "用于拍照和视觉识别"
+        PermissionManagerImpl.FLASHLIGHT -> "用于手电筒功能"
+        PermissionManagerImpl.CHANGE_WIFI_STATE -> "用于开启/关闭WiFi"
+        PermissionManagerImpl.BLUETOOTH_ADMIN -> "用于开启/关闭蓝牙"
+        PermissionManagerImpl.ACCESS_NOTIFICATION_POLICY -> "用于静音模式控制"
+        PermissionManagerImpl.CHANGE_NETWORK_STATE -> "用于移动数据控制"
+        PermissionManagerImpl.SYSTEM_ALERT_WINDOW -> "用于显示系统级悬浮窗"
+        PermissionManagerImpl.MODIFY_PHONE_STATE -> "用于修改系统状态$miuiHint"
+        PermissionManagerImpl.REBOOT -> "用于系统重启（需要root）"
+        else -> "未知权限描述"
+    }
+}
+
+/**
+ * 亮度设置组件
+ */
+@Composable
+private fun BrightnessSettings(
+    maxBrightnessValue: Int,
+    currentBrightnessPercentage: Int,
+    onMaxBrightnessValueChange: (Int) -> Unit,
+    onBrightnessPercentageChange: (Int) -> Unit
+) {
+    Column {
+        // 最大亮度值选择
+        Text(
+            text = "最大亮度值: $maxBrightnessValue",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        
+        // 最大亮度值档位选择
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(bottom = 16.dp)
+        ) {
+            items(brightnessMaxValues) { value ->
+                FilterChip(
+                    onClick = { onMaxBrightnessValueChange(value) },
+                    label = { Text(value.toString()) },
+                    selected = maxBrightnessValue == value,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                )
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        // 当前亮度百分比显示
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "当前亮度",
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = "$currentBrightnessPercentage%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        
+        // 亮度滑动条
+        Slider(
+            value = currentBrightnessPercentage.toFloat(),
+            onValueChange = { onBrightnessPercentageChange(it.toInt()) },
+            valueRange = 1f..100f,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        
+        // 提示信息
+        if (isMIUISystem()) {
+            Text(
+                text = "MIUI系统已优化，当前最大亮度值: $maxBrightnessValue",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 亮度最大值档位
+ */
+private val brightnessMaxValues = listOf(100, 200, 255, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1500, 1800, 2000) 

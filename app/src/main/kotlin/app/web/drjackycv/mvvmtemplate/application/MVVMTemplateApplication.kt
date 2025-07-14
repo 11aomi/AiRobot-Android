@@ -11,6 +11,7 @@ import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.data.chat.config.ApiConfigurationInitializer
 import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.service.VisionService
+import app.web.drjackycv.data.command.PermissionService
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
     
     @Inject
     lateinit var visionService: VisionService
+    
+    @Inject
+    lateinit var permissionService: PermissionService
 
     // 应用级协程作用域
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -85,6 +89,9 @@ class MVVMTemplateApplication : MultiDexApplication() {
         
         // 初始化视觉服务
         initializeVisionService()
+        
+        // 启动权限检测
+        initializePermissionService()
     }
 
     /**
@@ -265,12 +272,76 @@ class MVVMTemplateApplication : MultiDexApplication() {
         }
     }
 
+    /**
+     * 初始化权限服务，检查所有系统命令所需权限
+     */
+    private fun initializePermissionService() {
+        applicationScope.launch {
+            try {
+                Timber.d("🔐 开始检查系统权限...")
+                
+                // 初始化权限检测服务
+                permissionService.initialize()
+                
+                // 检查所有系统命令的权限
+                permissionService.checkAllPermissions()
+                
+                // 监听权限状态
+                launch {
+                    permissionService.permissionCheckState.collect { state ->
+                        when (state) {
+                            is PermissionService.PermissionCheckState.Idle -> {
+                                Timber.d("🔄 权限检查待机中...")
+                            }
+                            is PermissionService.PermissionCheckState.Checking -> {
+                                Timber.d("🔍 正在检查权限...")
+                            }
+                            is PermissionService.PermissionCheckState.Completed -> {
+                                val stats = permissionService.getPermissionStatistics()
+                                Timber.i("✅ 权限检查完成 - 总计:${stats.totalPermissions}, 已授予:${stats.grantedPermissions}, 缺失:${stats.missingPermissions}")
+                                
+                                if (stats.missingPermissions > 0) {
+                                    val missing = permissionService.missingPermissions.value
+                                    Timber.w("⚠️ 缺失权限: ${missing.joinToString(", ")}")
+                                    
+                                    // 主动请求缺失的权限
+                                    Timber.i("🔐 开始请求缺失权限...")
+                                    permissionService.requestMissingPermissions { results ->
+                                        val granted = results.count { it.value }
+                                        val failed = results.count { !it.value }
+                                        Timber.i("🔐 权限请求完成 - 成功:$granted, 失败:$failed")
+                                        
+                                        if (failed > 0) {
+                                            val stillMissing = results.filter { !it.value }.keys.toList()
+                                            Timber.w("⚠️ 仍有权限未授予: ${stillMissing.joinToString(", ")}")
+                                            Timber.i("💡 用户可以在设置中手动授予这些权限")
+                                        }
+                                    }
+                                } else {
+                                    Timber.i("🎉 所有权限已授予")
+                                }
+                            }
+                            is PermissionService.PermissionCheckState.Error -> {
+                                Timber.e("❌ 权限检查失败: ${state.message}")
+                            }
+                        }
+                    }
+                }
+                
+                Timber.d("🔐 权限服务初始化完成")
+            } catch (e: Exception) {
+                Timber.e(e, "❌ 权限服务初始化失败")
+            }
+        }
+    }
+
     override fun onTerminate() {
         super.onTerminate()
         // 释放视觉服务资源
         applicationScope.launch {
             visionService.release()
         }
+        // 权限服务无需手动停止
         // 取消应用级协程作用域
         applicationScope.cancel()
     }

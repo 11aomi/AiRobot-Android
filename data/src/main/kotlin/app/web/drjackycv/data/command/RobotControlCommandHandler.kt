@@ -60,7 +60,7 @@ class RobotControlCommandHandler @Inject constructor(
 
             run {
                 // 有持续时间的前进
-                robotController.moveForwardTimed(duration, speed)
+                robotController.moveForwardTimed(duration+200L, speed)
                 CommandResult(
                     success = true,
                     response = "小车前进",
@@ -91,7 +91,7 @@ class RobotControlCommandHandler @Inject constructor(
 
             run {
                 // 有持续时间的后退
-                robotController.moveBackwardTimed(duration, speed)
+                robotController.moveBackwardTimed(duration+200L, speed)
                 CommandResult(
                     success = true,
                     response = "小车后退",
@@ -122,7 +122,7 @@ class RobotControlCommandHandler @Inject constructor(
 
             if (duration != null) {
                 // 有持续时间的左转
-                robotController.turnLeftTimed(duration, speed)
+                robotController.turnLeftTimed(duration+200L, speed)
                 CommandResult(
                     success = true,
                     response = "小车左转",
@@ -162,7 +162,7 @@ class RobotControlCommandHandler @Inject constructor(
 
             if (duration != null) {
                 // 有持续时间的右转
-                robotController.turnRightTimed(duration, speed)
+                robotController.turnRightTimed(duration+200L, speed)
                 CommandResult(
                     success = true,
                     response = "小车右转",

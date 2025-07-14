@@ -5,10 +5,12 @@ import app.web.drjackycv.data.command.DefaultCommandSystem
 import app.web.drjackycv.data.command.SmartCommandProcessor
 import app.web.drjackycv.data.command.RobotControlCommandHandler
 import app.web.drjackycv.data.command.CameraCommandHandler
+import app.web.drjackycv.data.command.PermissionManagerImpl
 import app.web.drjackycv.data.voice.SimpleCommandProcessor
 import app.web.drjackycv.domain.chat.repository.ChatRepository
 import app.web.drjackycv.domain.command.CommandRegistry
 import app.web.drjackycv.domain.command.CommandSystem
+import app.web.drjackycv.domain.command.PermissionManager
 import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.voice.CommandProcessor
 import dagger.Binds
@@ -53,6 +55,15 @@ abstract class CommandModule {
     abstract fun bindCommandProcessor(
         smartCommandProcessor: SmartCommandProcessor
     ): CommandProcessor
+    
+    /**
+     * 绑定权限管理器
+     */
+    @Binds
+    @Singleton
+    abstract fun bindPermissionManager(
+        permissionManagerImpl: PermissionManagerImpl
+    ): PermissionManager
     
     companion object {
         /**

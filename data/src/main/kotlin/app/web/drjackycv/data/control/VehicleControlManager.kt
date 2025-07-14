@@ -624,11 +624,11 @@ class VehicleControlManager @Inject constructor(
             delay(500)
             
             // 启用基本传感器
-            enableBasicSensors()
+//            enableBasicSensors()
             delay(500)
             
             // 设置状态LED为绿色常亮
-            setStatusLed('g', 1)
+//            setStatusLed('g', 1)
             
             Log.d(TAG, "✅ 设备初始化完成")
             

@@ -778,7 +778,7 @@ class RobotControllerImpl @Inject constructor(
         }
         
         // 启动定期状态查询
-        startPeriodicStatusUpdate()
+//        startPeriodicStatusUpdate()
     }
     
     /**

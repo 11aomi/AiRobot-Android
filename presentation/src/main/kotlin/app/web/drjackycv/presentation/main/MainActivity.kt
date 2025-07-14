@@ -34,6 +34,8 @@ import app.web.drjackycv.presentation.base.navigation.MyNavHost
 import app.web.drjackycv.presentation.base.navigation.rememberMyAppState
 import app.web.drjackycv.presentation.datastore.DataStoreManager
 import app.web.drjackycv.presentation.extension.collectIn
+import app.web.drjackycv.data.command.PermissionRequestHandler
+import app.web.drjackycv.data.command.PermissionService
 import coil.annotation.ExperimentalCoilApi
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
@@ -76,6 +78,12 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var dataStoreManager: DataStoreManager
+    
+    @Inject
+    lateinit var permissionRequestHandler: PermissionRequestHandler
+    
+    @Inject
+    lateinit var permissionService: PermissionService
 
     override fun onCreate(savedInstanceState: Bundle?) {
         startTime = System.currentTimeMillis()
@@ -83,6 +91,9 @@ class MainActivity : AppCompatActivity() {
         
         // 启用全屏显示
         enableFullScreen()
+        
+        // 初始化权限请求处理器
+        initializePermissionHandler()
 
         setContent {
             val navController = rememberNavController()
@@ -95,6 +106,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        
+        // 监听权限状态，如果有缺失权限且用户未主动请求过，则提示用户
+        observePermissionStates()
     }
 
     private fun setupInitialTheme() {
@@ -217,6 +231,39 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         uiStateJob?.cancel()
         super.onStop()
+    }
+
+    /**
+     * 初始化权限请求处理器
+     */
+    private fun initializePermissionHandler() {
+        // 初始化权限请求处理器
+        permissionRequestHandler.initialize(this)
+        
+        Timber.d("🔐 权限请求处理器已初始化")
+    }
+    
+    /**
+     * 监听权限状态变化
+     */
+    private fun observePermissionStates() {
+        lifecycleScope.launch {
+            // 监听权限检查状态
+            permissionService.permissionCheckState.collect { state ->
+                when (state) {
+                    is PermissionService.PermissionCheckState.Completed -> {
+                        val missingPermissions = permissionService.missingPermissions.value
+                        if (missingPermissions.isNotEmpty()) {
+                            // 延迟一段时间后检查是否需要主动请求权限
+                            // 这里可以根据需要决定是否主动弹出权限请求
+                            Timber.i("💡 发现缺失权限: ${missingPermissions.joinToString(", ")}")
+                            Timber.i("🔔 应用将在用户使用相关功能时自动请求权限")
+                        }
+                    }
+                    else -> { /* 其他状态不需要特殊处理 */ }
+                }
+            }
+        }
     }
 
     override fun onDestroy() {

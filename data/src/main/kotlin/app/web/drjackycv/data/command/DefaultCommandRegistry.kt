@@ -42,7 +42,7 @@ class DefaultCommandRegistry @Inject constructor(
         
         val matches = commands.mapNotNull { command ->
             val result = command.matches(input, context)
-            Timber.d("测试指令 ${command.code.fullCode} (${command.name}): matched=${result.matched}, confidence=${result.confidence}")
+//            Timber.d("测试指令 ${command.code.fullCode} (${command.name}): matched=${result.matched}, confidence=${result.confidence}")
             if (result.matched) {
                 command to result
             } else null
@@ -88,7 +88,12 @@ class DefaultCommandRegistry @Inject constructor(
         registerCommand(VolumeSetCommand())
         
         // F03xx - 系统控制指令
-        registerCommand(BrightnessControlCommand())
+        // 亮度控制指令 (F0301-F0304)
+        registerCommand(BrightnessUpCommand())
+        registerCommand(BrightnessDownCommand())
+        registerCommand(BrightnessSetCommand())
+        registerCommand(AutoBrightnessCommand())
+        // 其他系统控制指令
         registerCommand(WiFiControlCommand())
         registerCommand(BluetoothControlCommand())
         registerCommand(SilentModeCommand())
@@ -142,7 +147,12 @@ class DefaultCommandRegistry @Inject constructor(
         handlers[VolumeSetCommand::class.java] = volumeCommandHandler
         
         // 系统控制指令处理器 (F03xx) - 使用注入的systemCommandHandler
-        handlers[BrightnessControlCommand::class.java] = systemCommandHandler
+        // 亮度控制指令 (F0301-F0304)
+        handlers[BrightnessUpCommand::class.java] = systemCommandHandler
+        handlers[BrightnessDownCommand::class.java] = systemCommandHandler
+        handlers[BrightnessSetCommand::class.java] = systemCommandHandler
+        handlers[AutoBrightnessCommand::class.java] = systemCommandHandler
+        // 其他系统控制指令
         handlers[WiFiControlCommand::class.java] = systemCommandHandler
         handlers[BluetoothControlCommand::class.java] = systemCommandHandler
         handlers[SilentModeCommand::class.java] = systemCommandHandler
