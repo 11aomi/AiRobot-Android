@@ -34,6 +34,7 @@ import app.web.drjackycv.presentation.BuildConfig
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import app.web.drjackycv.presentation.R
+import timber.log.Timber
 
 val REEJIFontFamily = FontFamily(
     Font(R.font.reeji_taikomagicgb_flash_2)
@@ -67,10 +68,10 @@ fun ChatDialog(
         val chatState by chatViewModel.chatState.collectAsState()
         
         Log.d("ChatDialog", "监听到ChatState更新 - 消息数量: ${chatState.messages.size}")
-        Log.d("ChatDialog", "当前消息: ${chatState.currentMessage}")
-//        chatState.messages.forEachIndexed { index, message ->
-//            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
-//        }
+//        Log.d("ChatDialog", "当前消息: ${chatState.currentMessage}")
+        chatState.messages.forEachIndexed { index, message ->
+            Log.d("ChatDialog", "消息[$index]: ${message.content} (来自用户: ${message.isFromUser}, 类型: ${message.type})")
+        }
         
         // Column(
         //     modifier = modifier
@@ -139,8 +140,9 @@ private fun ChatHistorySection(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    
-    Log.d("ChatHistorySection", "渲染聊天历史，消息数量: ${messages.size}, 流式状态: ${chatState.isStreaming}, 流式内容: ${chatState.currentStreamingMessage}")
+
+    Timber.tag("ChatHistorySection")
+        .d("渲染聊天历史，消息数量: ${messages.size}, 流式状态: ${chatState.isStreaming}, 流式内容: ${chatState.currentStreamingMessage}")
     
     // 计算总的项目数量（包括流式消息）
     val totalItems = messages.size + if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) 1 else 0
@@ -148,7 +150,7 @@ private fun ChatHistorySection(
     // 自动滚动到最新消息（包括流式消息）
     LaunchedEffect(totalItems, chatState.currentStreamingMessage) {
         if (totalItems > 0) {
-            Log.d("ChatHistorySection", "自动滚动到最新项目 (${totalItems - 1})")
+            Timber.tag("ChatHistorySection").d("自动滚动到最新项目 (${totalItems - 1})")
             listState.animateScrollToItem(totalItems - 1)
         }
     }
@@ -156,6 +158,7 @@ private fun ChatHistorySection(
     // 找到最新的用户消息
     val latestUserMessage = messages.findLast { it.isFromUser }
     val showCloudIcon = (chatState.isProcessing || chatState.isStreaming) && latestUserMessage != null
+    Timber.tag("ChatHistorySection").d("showCloudIcon: $showCloudIcon, isProcessing: ${chatState.isProcessing}, isStreaming: ${chatState.isStreaming}, latestUserMessage: $latestUserMessage")
     
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
@@ -166,11 +169,13 @@ private fun ChatHistorySection(
         items(messages) { message ->
             ChatMessageItem(
                 message = message,
-                showCloudIcon = showCloudIcon && message.id == latestUserMessage?.id
+                showCloudIcon = showCloudIcon && message.id == latestUserMessage.id
             )
         }
         
         // 显示正在流式接收的消息
+        Timber.tag("ChatHistorySection").d("isStreaming: ${chatState.isStreaming}, currentStreamingMessage: ${chatState.currentStreamingMessage}")
+
         if (chatState.isStreaming && chatState.currentStreamingMessage.isNotEmpty()) {
             item {
                 StreamingChatMessageItem(
@@ -191,7 +196,7 @@ private fun ChatMessageItem(
     showCloudIcon: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    Log.d("ChatMessageItem", "渲染消息: ${message.content}, 显示云朵图标: $showCloudIcon")
+    Timber.tag("ChatMessageItem").d("渲染消息: ${message.content}, 显示云朵图标: $showCloudIcon")
     
     Row(
         modifier = modifier.fillMaxWidth(),

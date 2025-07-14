@@ -29,6 +29,9 @@ class VoiceManagerImpl @Inject constructor(
     private val _dialogEvents = MutableSharedFlow<DialogEvent>()
     override val dialogEvents: SharedFlow<DialogEvent> = _dialogEvents.asSharedFlow()
 
+    // 语音识别回调
+    private var voiceRecognitionCallback: ((String) -> Unit)? = null
+
     private val voiceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var recognitionJob: Job? = null
     private var silenceJob: Job? = null
@@ -431,6 +434,10 @@ class VoiceManagerImpl @Inject constructor(
         
         try {
             Timber.d("开始处理语音命令: $text")
+
+            // 调用语音识别回调
+            voiceRecognitionCallback?.invoke(text)
+
             withContext(Dispatchers.Main) {
                 _state.value = VoiceState.Processing
             }
@@ -1027,7 +1034,7 @@ class VoiceManagerImpl @Inject constructor(
      */
     override fun setVoiceRecognitionCallback(callback: (String) -> Unit) {
         // 可以在这里存储回调并在识别结果时调用
-        // 目前通过 dialogEvents 流来处理结果
+        voiceRecognitionCallback = callback
         Timber.d("设置语音识别回调")
     }
     

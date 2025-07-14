@@ -64,20 +64,30 @@ abstract class CommandModule {
     abstract fun bindPermissionManager(
         permissionManagerImpl: PermissionManagerImpl
     ): PermissionManager
-    
-    companion object {
-        /**
-         * 提供SimpleCommandProcessor作为fallback处理器
-         * SmartCommandProcessor需要它作为依赖
-         */
-            @Provides
+}
+
+/**
+ * 指令系统提供者模块
+ * 提供具体实例的创建方法
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+object CommandProviderModule {
+    /**
+     * 提供SimpleCommandProcessor作为fallback处理器
+     * SmartCommandProcessor需要它作为依赖
+     */
+    @Provides
     @Singleton
     fun provideSimpleCommandProcessor(
-        chatRepository: ChatRepository
+        robotController: RobotController
     ): SimpleCommandProcessor {
-        return SimpleCommandProcessor(chatRepository)
+        return SimpleCommandProcessor(robotController)
     }
 
+    /**
+     * 提供机器人控制命令处理器
+     */
     @Provides
     @Singleton
     fun provideRobotControlCommandHandler(
@@ -86,10 +96,12 @@ abstract class CommandModule {
         return RobotControlCommandHandler(robotController)
     }
 
+    /**
+     * 提供相机命令处理器
+     */
     @Provides
     @Singleton
     fun provideCameraCommandHandler(): CameraCommandHandler {
         return CameraCommandHandler()
     }
-}
 } 
