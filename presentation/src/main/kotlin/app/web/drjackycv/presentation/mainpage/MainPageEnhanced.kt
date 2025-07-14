@@ -41,6 +41,7 @@ import com.airobot.aivision.compose.VisionCameraView
 import com.airobot.aivision.core.DelegateType
 import com.airobot.aivision.core.RunningMode
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 
 /**
@@ -167,7 +168,7 @@ fun EnhancedMainPageScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(300.dp)
+                        .height(100.dp)
                         .align(Alignment.BottomCenter)
                         .offset(y = (-50).dp)
                 ) {
@@ -206,15 +207,15 @@ fun EnhancedMainPageScreen(
                 }
                 
                 // 快捷交互按钮（可选显示）
-                if (mainPageState.robotState.isActive) {
-                    QuickInteractionButtons(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 16.dp),
-                        onVoiceInput = mainViewModel::handleVoiceInteraction,
-                        onFaceDetection = mainViewModel::handleFaceDetection
-                    )
-                }
+//                if (mainPageState.robotState.isActive) {
+//                    QuickInteractionButtons(
+//                        modifier = Modifier
+//                            .align(Alignment.CenterEnd)
+//                            .padding(end = 16.dp),
+//                        onVoiceInput = mainViewModel::handleVoiceInteraction,
+//                        onFaceDetection = mainViewModel::handleFaceDetection
+//                    )
+//                }
                 
                 // 语音控制面板（右上角）
                 VoiceControlPanel(
@@ -230,46 +231,46 @@ fun EnhancedMainPageScreen(
                 )
                 
                 // 人脸追踪状态显示（左下角）
-                FaceTrackingStatusCard(
-                    mainViewModel = mainViewModel,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 16.dp, bottom = 16.dp)
-                )
+//                FaceTrackingStatusCard(
+//                    mainViewModel = mainViewModel,
+//                    modifier = Modifier
+//                        .align(Alignment.BottomStart)
+//                        .padding(start = 16.dp, bottom = 16.dp)
+//                )
                 
                 // 视觉控制面板（右上角，在语音面板下方）
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 120.dp, end = 16.dp),
-                    horizontalAlignment = Alignment.End
-                ) {
-                    VisionControlPanel(
-                        mainViewModel = mainViewModel,
-                        cameraPermissionLauncher = cameraPermissionLauncher,
-                        context = context
-                    )
-                    
-                    // 权限状态提示
-                    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
-                    if (!hasCameraPermission) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
-                            )
-                        ) {
-                            Text(
-                                text = "📷 摄像头",
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontSize = 10.sp,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+//                Column(
+//                    modifier = Modifier
+//                        .align(Alignment.TopEnd)
+//                        .padding(top = 120.dp, end = 16.dp),
+//                    horizontalAlignment = Alignment.End
+//                ) {
+//                    VisionControlPanel(
+//                        mainViewModel = mainViewModel,
+//                        cameraPermissionLauncher = cameraPermissionLauncher,
+//                        context = context
+//                    )
+//
+//                    // 权限状态提示
+//                    val hasCameraPermission by mainViewModel.hasCameraPermission().collectAsState()
+//                    if (!hasCameraPermission) {
+//                        Spacer(modifier = Modifier.height(4.dp))
+//                        Card(
+//                            colors = CardDefaults.cardColors(
+//                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f)
+//                            )
+//                        ) {
+//                            Text(
+//                                text = "📷 摄像头",
+//                                color = MaterialTheme.colorScheme.onErrorContainer,
+//                                style = MaterialTheme.typography.bodySmall,
+//                                fontSize = 10.sp,
+//                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+//                            )
+//                        }
+//                    }
+//                }
             }
-        }
-    }
-}
         }
     }
 }
@@ -540,7 +541,7 @@ fun EnhancedChatWrapper(
     onVoiceInput: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showVoiceButton by remember { mutableStateOf(true) }
+    var showVoiceButton by remember { mutableStateOf(false) }
     
     Box(
         modifier = modifier
@@ -751,7 +752,8 @@ fun VoiceControlPanel(
                     }
                 }
             },
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(35.dp),
+            shape = CircleShape,
             containerColor = when {
                 !voiceUiState.hasRecordPermission -> Color(0xFFFF9800)
                 !voiceUiState.isInitialized -> Color.Gray
@@ -769,48 +771,48 @@ fun VoiceControlPanel(
                     voiceUiState.isListening -> "停止语音识别"
                     else -> "开始语音识别"
                 },
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(16.dp),
                 tint = Color.White
             )
         }
         
         // 状态指示文本
-        if (voiceUiState.isInitialized || !voiceUiState.hasRecordPermission) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.Black.copy(alpha = 0.7f)
-                )
-            ) {
-                Text(
-                    text = when {
-                        !voiceUiState.hasRecordPermission -> "需要权限"
-                        voiceUiState.isListening && voiceUiState.isWakeWordDetected -> "已唤醒"
-                        voiceUiState.isListening -> "监听中"
-                        voiceUiState.isProcessing -> "处理中"
-                        voiceUiState.isSpeaking -> "播报中"
-                        else -> "准备就绪"
-                    },
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
+//        if (voiceUiState.isInitialized || !voiceUiState.hasRecordPermission) {
+//            Card(
+//                colors = CardDefaults.cardColors(
+//                    containerColor = Color.Black.copy(alpha = 0.7f)
+//                )
+//            ) {
+//                Text(
+//                    text = when {
+//                        !voiceUiState.hasRecordPermission -> "需要权限"
+//                        voiceUiState.isListening && voiceUiState.isWakeWordDetected -> "已唤醒"
+//                        voiceUiState.isListening -> "监听中"
+//                        voiceUiState.isProcessing -> "处理中"
+//                        voiceUiState.isSpeaking -> "播报中"
+//                        else -> "准备就绪"
+//                    },
+//                    color = Color.White,
+//                    style = MaterialTheme.typography.bodySmall,
+//                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+//                )
+//            }
+//        }
         
         // 测试按钮切换
-        FloatingActionButton(
-            onClick = { 
-                showTestButtons = !showTestButtons
-            },
-            modifier = Modifier.size(48.dp),
-            containerColor = if (showTestButtons) Color(0xFF4CAF50) else Color(0xFF04a3a3)
-        ) {
-            Text(
-                text = if (showTestButtons) "🔧" else "🎬",
-                fontSize = 16.sp,
-                color = Color.White
-            )
-        }
+//        FloatingActionButton(
+//            onClick = {
+//                showTestButtons = !showTestButtons
+//            },
+//            modifier = Modifier.size(48.dp),
+//            containerColor = if (showTestButtons) Color(0xFF4CAF50) else Color(0xFF04a3a3)
+//        ) {
+//            Text(
+//                text = if (showTestButtons) "🔧" else "🎬",
+//                fontSize = 16.sp,
+//                color = Color.White
+//            )
+//        }
         
         // 可展开的测试按钮区域
         if (showTestButtons) {
