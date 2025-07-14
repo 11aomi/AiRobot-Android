@@ -84,6 +84,9 @@ class VisionCameraCommand : BaseCommand() {
         "开启摄像头",
         "启动摄像头",
         "你能看到我吗",
+        "你能看见我吗",
+        "看见我吗",
+        "看见我了吗",
         "你看到我了吗",
         "看到我了吗",
         "能看到我吗",
@@ -117,6 +120,58 @@ class VisionCameraCommand : BaseCommand() {
         return mapOf(
             "detectionType" to detectionType,
             "isQuestion" to isQuestion
+        )
+    }
+}
+
+/**
+ * F0111 - 关闭视觉识别指令
+ */
+class StopVisionCameraCommand : BaseCommand() {
+    override val code = CommandCode(CommandCategory.FUNCTION, "0111")
+    override val name = "关闭视觉识别"
+    override val description = "关闭摄像头和视觉检测功能"
+    override val triggerPatterns = listOf(
+        "关闭摄像头",
+        "停止摄像头",
+        "关闭视觉",
+        "停止视觉",
+        "关闭识别",
+        "停止识别",
+        "关闭检测",
+        "停止检测",
+        "关闭人脸识别",
+        "停止人脸识别",
+        "关闭视觉检测",
+        "停止视觉检测",
+        "关闭相机",
+        "停止相机",
+        "不要看了",
+        "别看我了",
+        "不用看了",
+        "可以了",
+        "够了",
+        "停止监控",
+        "关闭监控",
+        "停止观察",
+        "关闭观察"
+    )
+    override val contextKeywords = listOf("关闭", "停止", "摄像头", "相机", "视觉", "识别", "检测", "监控", "观察")
+    override val requiredPermissions = emptyList<String>()
+    
+    override fun extractParameters(input: String): Map<String, Any> {
+        val stopType = when {
+            input.contains("人脸") -> "face"
+            input.contains("手势") -> "gesture"
+            input.contains("物体") -> "object"
+            else -> "all" // 默认关闭所有检测
+        }
+        
+        val isImmediate = input.contains("立即") || input.contains("马上") || input.contains("现在")
+        
+        return mapOf(
+            "stopType" to stopType,
+            "isImmediate" to isImmediate
         )
     }
 }

@@ -19,6 +19,7 @@ class CameraCommandHandler @Inject constructor() : CommandHandler<Command> {
             when (command.code.fullCode) {
                 "F0109" -> handleCameraCommand(command, input, context)
                 "F0110" -> handleVisionCameraCommand(command, input, context)
+                "F0111" -> handleStopVisionCameraCommand(command, input, context)
                 else -> CommandResult(false, "未知的相机指令: ${command.code.fullCode}")
             }
         }
@@ -26,7 +27,7 @@ class CameraCommandHandler @Inject constructor() : CommandHandler<Command> {
     
     override fun canHandle(command: Command): Boolean {
         return command.code.category == CommandCategory.FUNCTION && 
-               command.code.id in listOf("0109", "0110")
+               command.code.id in listOf("0109", "0110", "0111")
     }
     
     private suspend fun handleCameraCommand(
@@ -157,7 +158,7 @@ class CameraCommandHandler @Inject constructor() : CommandHandler<Command> {
             normalizedInput.contains("文字") || normalizedInput.contains("文本") -> "text"
             normalizedInput.contains("手势") -> "gesture"
             normalizedInput.contains("二维码") || normalizedInput.contains("条码") -> "qrcode"
-            else -> "object" // 默认物体识别
+            else -> "face" // 默认人脸识别
         }
     }
     
@@ -180,6 +181,94 @@ class CameraCommandHandler @Inject constructor() : CommandHandler<Command> {
     }
     
     /**
+     * 处理关闭视觉识别指令
+     */
+    private suspend fun handleStopVisionCameraCommand(
+        command: Command, 
+        input: String, 
+        context: CommandContext
+    ): CommandResult {
+        return try {
+            Timber.d("处理关闭视觉识别指令: $input")
+            
+            // 从输入中解析要关闭的视觉识别类型
+            val stopType = parseStopVisionType(input)
+            val isImmediate = input.contains("立即") || input.contains("马上") || input.contains("现在")
+            
+            // 模拟关闭视觉识别结果
+            val success = true // 假设操作成功
+            val detectionStopped = true
+            
+            if (success) {
+                val response = generateStopVisionResponse(stopType, detectionStopped)
+                CommandResult(
+                    success = true,
+                    response = response,
+                    shouldSpeak = true,
+                    additionalData = mapOf(
+                        "stopType" to stopType,
+                        "detectionStopped" to detectionStopped,
+                        "isImmediate" to isImmediate
+                    ),
+                    nextAction = NextAction.ExecuteFunction("stopVisionDetection", mapOf(
+                        "stopType" to stopType,
+                        "isImmediate" to isImmediate
+                    ))
+                )
+            } else {
+                CommandResult(
+                    success = false,
+                    response = "关闭视觉识别失败",
+                    shouldSpeak = true
+                )
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "处理关闭视觉识别指令失败")
+            CommandResult(
+                success = false,
+                response = "关闭视觉识别出现错误，请稍后再试",
+                shouldSpeak = true
+            )
+        }
+    }
+    
+    /**
+     * 解析要关闭的视觉识别类型
+     */
+    private fun parseStopVisionType(input: String): String {
+        val normalizedInput = input.lowercase()
+        return when {
+            normalizedInput.contains("人脸") || normalizedInput.contains("脸部") -> "face"
+            normalizedInput.contains("物体") || normalizedInput.contains("对象") -> "object"
+            normalizedInput.contains("文字") || normalizedInput.contains("文本") -> "text"
+            normalizedInput.contains("手势") -> "gesture"
+            normalizedInput.contains("二维码") || normalizedInput.contains("条码") -> "qrcode"
+            else -> "all" // 默认关闭所有检测
+        }
+    }
+    
+    /**
+     * 生成关闭视觉识别响应
+     */
+    private fun generateStopVisionResponse(stopType: String, detectionStopped: Boolean): String {
+        val typeDesc = when (stopType) {
+            "face" -> "人脸识别"
+            "object" -> "物体识别"
+            "text" -> "文字识别"
+            "gesture" -> "手势识别"
+            "qrcode" -> "二维码识别"
+            "all" -> "视觉检测"
+            else -> "视觉检测"
+        }
+        
+        return if (detectionStopped) {
+            "已关闭${typeDesc}功能"
+        } else {
+            "正在关闭${typeDesc}功能..."
+        }
+    }
+    
+    /**
      * 生成视觉识别响应
      */
     private fun generateVisionResponse(visionType: String, detectionEnabled: Boolean): String {
@@ -189,7 +278,7 @@ class CameraCommandHandler @Inject constructor() : CommandHandler<Command> {
             "text" -> "文字识别"
             "gesture" -> "手势识别"
             "qrcode" -> "二维码识别"
-            else -> "视觉识别"
+            else -> "人脸识别"
         }
         
         return if (detectionEnabled) {

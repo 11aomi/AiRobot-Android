@@ -78,6 +78,7 @@ class DefaultCommandRegistry @Inject constructor(
         // F01xx - 基础功能指令
         registerCommand(CameraCommand())
         registerCommand(VisionCameraCommand())
+        registerCommand(StopVisionCameraCommand())
         
         // F02xx - 音量控制指令
         registerCommand(VolumeUpCommand())
@@ -131,6 +132,7 @@ class DefaultCommandRegistry @Inject constructor(
         // 基础功能指令处理器 (F01xx) - 使用专门的相机处理器
         handlers[CameraCommand::class.java] = cameraCommandHandler
         handlers[VisionCameraCommand::class.java] = cameraCommandHandler
+        handlers[StopVisionCameraCommand::class.java] = cameraCommandHandler
         
         // 音量控制指令处理器 (F02xx) - 使用专门的音量处理器
         handlers[VolumeUpCommand::class.java] = volumeCommandHandler

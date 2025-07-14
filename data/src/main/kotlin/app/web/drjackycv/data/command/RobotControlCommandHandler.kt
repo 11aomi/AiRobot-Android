@@ -116,7 +116,7 @@ class RobotControlCommandHandler @Inject constructor(
         return try {
             val params = command.matches(input, context).extractedParams
             val speed = params["speed"] as? Float ?: 0.5f
-            val duration = params["duration"] as? Long
+            val duration = params["duration"] as? Long ?: 1000L// 默认持续时间为1000毫秒
 
             Timber.tag(TAG).d("🚗 小车左转: 速度=$speed, 持续时间=$duration")
 
@@ -156,7 +156,7 @@ class RobotControlCommandHandler @Inject constructor(
         return try {
             val params = command.matches(input, context).extractedParams
             val speed = params["speed"] as? Float ?: 0.5f
-            val duration = params["duration"] as? Long
+            val duration = params["duration"] as? Long ?: 1000L// 默认持续时间为1000毫秒
 
             Timber.tag(TAG).d("🚗 小车右转: 速度=$speed, 持续时间=$duration")
 
