@@ -4,9 +4,13 @@ import app.web.drjackycv.domain.command.*
 import app.web.drjackycv.domain.voice.CommandProcessor
 import app.web.drjackycv.domain.voice.VoiceCommand
 import app.web.drjackycv.domain.voice.VoiceResponse
+import app.web.drjackycv.domain.service.VisionService
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 智能指令处理器 - 集成新的指令系统
@@ -15,7 +19,8 @@ import javax.inject.Singleton
 @Singleton
 class SmartCommandProcessor @Inject constructor(
     private val commandSystem: CommandSystem,
-    private val legacyProcessor: app.web.drjackycv.data.voice.SimpleCommandProcessor
+    private val legacyProcessor: app.web.drjackycv.data.voice.SimpleCommandProcessor,
+    private val visionService: VisionService
 ) : CommandProcessor {
 
     override fun parseCommand(text: String): VoiceCommand {
@@ -44,7 +49,18 @@ class SmartCommandProcessor @Inject constructor(
                     }
                     CommandCategory.FUNCTION -> {
                         Timber.d("识别为功能指令: ${command.code.fullCode}")
-                        VoiceCommand.Unknown(text) // 功能型指令暂时归为Unknown
+                        // 小车控制指令使用VehicleControl类型
+                        when {
+                            command.code.id.startsWith("04") -> {
+                                Timber.d("识别为小车控制指令: ${command.code.fullCode}")
+                                VoiceCommand.VehicleControl(text)
+                            }
+                            command.code.id == "0110" -> {
+                                Timber.d("识别为视觉摄像头指令: ${command.code.fullCode}")
+                                VoiceCommand.VehicleControl(text) // 视觉摄像头也归为VehicleControl
+                            }
+                            else -> VoiceCommand.Unknown(text)
+                        }
                     }
                 }
             } else {
@@ -70,6 +86,14 @@ class SmartCommandProcessor @Inject constructor(
             
             if (result.success) {
                 Timber.d("新指令系统处理成功: ${result.response}")
+                
+                // 处理NextAction
+                result.nextAction?.let { nextAction ->
+                    CoroutineScope(Dispatchers.IO).launch {
+                        handleNextAction(nextAction, command.getCommandText())
+                    }
+                }
+                
                 return VoiceResponse(
                     text = result.response,
                     shouldSpeak = result.shouldSpeak
@@ -96,6 +120,138 @@ class SmartCommandProcessor @Inject constructor(
             is VoiceCommand.WeatherQuery -> this.text
             is VoiceCommand.VehicleControl -> this.text
             is VoiceCommand.Unknown -> this.text
+        }
+    }
+
+    /**
+     * 处理NextAction
+     */
+    private suspend fun handleNextAction(nextAction: NextAction, originalCommand: String) {
+        try {
+            Timber.d("处理NextAction: $nextAction")
+            
+            when (nextAction) {
+                is NextAction.ExecuteFunction -> {
+                    handleExecuteFunction(nextAction, originalCommand)
+                }
+                is NextAction.ContinueListening -> {
+                    Timber.d("继续监听语音")
+                }
+                is NextAction.EndConversation -> {
+                    Timber.d("结束对话")
+                }
+                is NextAction.SwitchMode -> {
+                    Timber.d("切换模式: ${nextAction.mode}")
+                }
+                is NextAction.None -> {
+                    Timber.d("无需额外动作")
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "处理NextAction失败")
+        }
+    }
+
+    /**
+     * 处理ExecuteFunction类型的NextAction
+     */
+    private suspend fun handleExecuteFunction(action: NextAction.ExecuteFunction, originalCommand: String) {
+        try {
+            Timber.d("执行函数: ${action.function}, 参数: ${action.params}")
+            
+            when (action.function) {
+                "startVisionDetection" -> {
+                    val detectionType = action.params["visionType"] as? String ?: "face"
+                    Timber.d("启动视觉检测: $detectionType")
+                    
+                    // 启动后台视觉检测
+                    when (detectionType.lowercase()) {
+                        "face" -> {
+                            visionService.startFaceDetection().fold(
+                                onSuccess = {
+                                    Timber.d("✅ 人脸检测启动成功")
+                                },
+                                onFailure = { error ->
+                                    Timber.e(error, "❌ 人脸检测启动失败")
+                                }
+                            )
+                        }
+                        "gesture" -> {
+                            visionService.startGestureRecognition().fold(
+                                onSuccess = {
+                                    Timber.d("✅ 手势识别启动成功")
+                                },
+                                onFailure = { error ->
+                                    Timber.e(error, "❌ 手势识别启动失败")
+                                }
+                            )
+                        }
+                        "object" -> {
+                            visionService.startObjectDetection().fold(
+                                onSuccess = {
+                                    Timber.d("✅ 物体检测启动成功")
+                                },
+                                onFailure = { error ->
+                                    Timber.e(error, "❌ 物体检测启动失败")
+                                }
+                            )
+                        }
+                        else -> {
+                            Timber.w("未知的检测类型: $detectionType，默认启动人脸检测")
+                            visionService.startFaceDetection().fold(
+                                onSuccess = {
+                                    Timber.d("✅ 默认人脸检测启动成功")
+                                },
+                                onFailure = { error ->
+                                    Timber.e(error, "❌ 默认人脸检测启动失败")
+                                }
+                            )
+                        }
+                    }
+                }
+                "startPatrol" -> {
+                    val duration = action.params["duration"] as? Long ?: 30000L
+                    val speed = action.params["speed"] as? Float ?: 0.5f
+                    Timber.d("启动巡逻: 时长=${duration}ms, 速度=$speed")
+                    // 启动巡逻逻辑
+                }
+                "returnToCharge" -> {
+                    val urgency = action.params["urgency"] as? String ?: "normal"
+                    Timber.d("返回充电: 紧急程度=$urgency")
+                    // 返回充电逻辑
+                }
+                "startFollowMode" -> {
+                    val followDistance = action.params["followDistance"] as? Float ?: 1.0f
+                    val followSpeed = action.params["followSpeed"] as? Float ?: 0.5f
+                    Timber.d("启动跟随模式: 距离=${followDistance}米, 速度=$followSpeed")
+                    // 启动跟随模式逻辑
+                }
+                "camera" -> {
+                    val cameraAction = action.params["action"] as? String ?: "open"
+                    Timber.d("相机控制: $cameraAction")
+                    // 相机控制逻辑
+                }
+                "stopVisionDetection" -> {
+                    val stopType = action.params["stopType"] as? String ?: "all"
+                    val isImmediate = action.params["isImmediate"] as? Boolean ?: false
+                    Timber.d("停止视觉检测: $stopType, 立即: $isImmediate")
+                    
+                    // 停止后台视觉检测
+                    visionService.stopDetection().fold(
+                        onSuccess = {
+                            Timber.d("✅ 视觉检测停止成功")
+                        },
+                        onFailure = { error ->
+                            Timber.e(error, "❌ 视觉检测停止失败")
+                        }
+                    )
+                }
+                else -> {
+                    Timber.w("未知的执行函数: ${action.function}")
+                }
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "执行函数失败: ${action.function}")
         }
     }
 }
@@ -157,8 +313,20 @@ class DefaultCommandSystem @Inject constructor(
                 FarewellCommand(),
                 ThankYouCommand(),
                 CameraCommand(),
+                VisionCameraCommand(),
                 VolumeUpCommand(),
-                VolumeDownCommand()
+                VolumeDownCommand(),
+                // 小车控制指令
+                RobotMoveForwardCommand(),
+                RobotMoveBackwardCommand(),
+                RobotTurnLeftCommand(),
+                RobotTurnRightCommand(),
+                RobotStopCommand(),
+                RobotHeadlightCommand(),
+                RobotStatusQueryCommand(),
+                RobotPatrolCommand(),
+                RobotReturnToChargeCommand(),
+                RobotFollowModeCommand()
             )
         } catch (e: Exception) {
             Timber.e(e, "获取可用指令失败")

@@ -289,14 +289,29 @@ class RobotFollowModeCommand : BaseCommand() {
 
 /**
  * 辅助函数：从文本中提取持续时间
- * 支持格式："3秒"、"5分钟"、"一会儿"等
+ * 支持格式："3秒"、"5分钟"、"两秒"、"一会儿"等
  */
 private fun extractDurationFromText(input: String): Long {
     return when {
-        input.contains("一会儿") || input.contains("一下") -> 3000L // 3秒
-        input.contains("很久") || input.contains("长时间") -> 30000L // 30秒
+        input.contains("一会儿") || input.contains("一下") -> 1000L // 1秒
+        input.contains("很久") || input.contains("长时间") -> 5000L // 5秒
         else -> {
-            // 尝试提取数字+单位
+            // 中文数字映射
+            val chineseNumbers = mapOf(
+                "一" to 1L, "二" to 2L, "三" to 3L, "四" to 4L, "五" to 5L,
+                "六" to 6L, "七" to 7L, "八" to 8L, "九" to 9L, "十" to 10L,
+                "两" to 2L, "半" to 1L // 半秒按1秒算
+            )
+            
+            // 先尝试中文数字+单位
+            for ((chinese, number) in chineseNumbers) {
+                when {
+                    input.contains("${chinese}秒") -> return number * 1000L
+                    input.contains("${chinese}分钟") -> return number * 60000L
+                }
+            }
+            
+            // 再尝试阿拉伯数字+单位
             val secondsRegex = """(\d+)秒""".toRegex()
             val minutesRegex = """(\d+)分钟""".toRegex()
             

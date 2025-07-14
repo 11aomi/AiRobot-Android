@@ -66,12 +66,16 @@ class VoiceAssistantViewModel @Inject constructor(
     private var isInitializing = false
     private var isInitialized = false
 
+    // 标记是否已经初始化过，避免重复初始化
+    private var hasBeenInitialized = false
+    
     init {
         // 监听权限状态
         viewModelScope.launch {
             voiceManager.hasRecordPermission.collect { hasPermission ->
-                if (hasPermission && !isInitialized && !isInitializing) {
+                if (hasPermission && !isInitialized && !isInitializing && !hasBeenInitialized) {
                     // 有权限且未初始化，开始初始化
+                    hasBeenInitialized = true
                     initialize()
                 }
             }
@@ -84,6 +88,13 @@ class VoiceAssistantViewModel @Inject constructor(
                 if (state is VoiceState.Idle && !isInitializing) {
                     isInitialized = true
                     Timber.d("语音管理器已初始化完成并处于空闲状态")
+                } else if (state is VoiceState.Error) {
+                    // 处理错误状态
+                    Timber.e("语音管理器处于错误状态: ${state.error}")
+                    if (!isInitializing) {
+                        // 尝试重置并重新初始化
+                        resetAndReinitialize()
+                    }
                 }
             }
         }
@@ -108,16 +119,36 @@ class VoiceAssistantViewModel @Inject constructor(
         
         isInitializing = true
         viewModelScope.launch {
-            Timber.d("准备初始化语音管理器")
-            val result = voiceManager.initialize()
-            if (result.isFailure) {
-                val error = result.exceptionOrNull()
-                Timber.e(error, "语音管理器初始化失败: ${error?.message}")
+            try {
+                Timber.d("准备初始化语音管理器")
+                
+                // 由于uiState是StateFlow，我们需要通过临时变量存储当前状态
+                val currentState = uiState.value
+                
+                // 更新UI状态，显示正在初始化
+                _dialogHistory.update { currentState.dialogHistory }
+                
+                val result = voiceManager.initialize()
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    Timber.e(error, "语音管理器初始化失败: ${error?.message}")
+                    isInitializing = false
+                    
+                    // 添加错误消息到对话历史
+                    addAssistantDialogItem("语音系统初始化失败，请检查麦克风权限或重启应用")
+                } else {
+                    Timber.d("语音管理器初始化成功")
+                    isInitialized = true
+                    isInitializing = false
+                    
+                    // 不再自动开始监听，需要用户手动点击按钮
+                    Timber.d("语音管理器初始化成功，等待用户手动启动监听")
+                    addAssistantDialogItem("AI机器人助手已准备就绪，点击麦克风按钮开始语音交互")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "初始化过程发生异常")
                 isInitializing = false
-            } else {
-                Timber.d("语音管理器初始化成功")
-                isInitialized = true
-                isInitializing = false
+                addAssistantDialogItem("初始化出错: ${e.message}")
             }
         }
     }
@@ -175,7 +206,7 @@ class VoiceAssistantViewModel @Inject constructor(
 
     private fun getErrorMessage(error: VoiceError): String {
         return when (error) {
-            is VoiceError.NoPermission -> "需要录音权限才能使用语音助手"
+            is VoiceError.NoPermission -> "需要录音权限才能使用语音功能"
             is VoiceError.NoMicrophone -> "未检测到麦克风设备"
             is VoiceError.ModelNotFound -> "语音识别模型未找到"
             is VoiceError.InitializationFailed -> "语音功能初始化失败"
@@ -196,25 +227,45 @@ class VoiceAssistantViewModel @Inject constructor(
     }
 
     fun startListening() {
-        // 如果未初始化，先初始化
-        if (!isInitialized && !isInitializing && uiState.value.hasRecordPermission) {
-            initialize()
-        }
-        
         // 已经在监听中，无需重复启动
         if (uiState.value.isListening) return
         
         viewModelScope.launch {
-            if (!isInitialized) {
-                // 等待初始化完成
-                Timber.d("等待初始化完成后启动语音监听")
-                return@launch
-            }
-            
-            Timber.d("启动语音监听")
-            val result = voiceManager.startListening()
-            if (result.isFailure) {
-                Timber.e("启动语音监听失败: ${result.exceptionOrNull()?.message}")
+            try {
+                // 如果未初始化，先初始化并等待完成
+                if (!isInitialized && !isInitializing && uiState.value.hasRecordPermission) {
+                    Timber.d("开始初始化并等待完成")
+                    initialize()
+                    // 等待初始化完成，最多等待10秒
+                    var waitTime = 0
+                    while (!isInitialized && waitTime < 50 && !isInitializing) {
+                        kotlinx.coroutines.delay(200) // 每200ms检查一次
+                        waitTime++
+                    }
+                    
+                    if (!isInitialized) {
+                        Timber.e("初始化超时，尝试重置并重新初始化")
+                        resetAndReinitialize()
+                        return@launch
+                    }
+                }
+                
+                // 初始化完成，启动语音监听
+                Timber.d("初始化完成，启动语音监听")
+                val result = voiceManager.startListening()
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    Timber.e(error, "启动语音监听失败: ${error?.message}")
+                    
+                    // 如果启动失败，尝试重置并重新初始化
+                    if (error?.message?.contains("未初始化") == true) {
+                        Timber.d("检测到未初始化错误，尝试重置并重新初始化")
+                        resetAndReinitialize()
+                    }
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "启动语音监听过程中发生异常")
+                resetAndReinitialize()
             }
         }
     }
@@ -312,5 +363,47 @@ class VoiceAssistantViewModel @Inject constructor(
         }
         
         super.onCleared()
+    }
+
+    /**
+     * 重置并重新初始化语音管理器
+     */
+    private fun resetAndReinitialize() {
+        viewModelScope.launch {
+            Timber.d("重置并重新初始化语音管理器")
+            try {
+                // 确保停止监听
+                voiceManager.stopListening()
+                
+                // 重置状态
+                isInitialized = false
+                isInitializing = false
+                
+                // 添加短暂延迟
+                kotlinx.coroutines.delay(500)
+                
+                // 重新初始化
+                initialize()
+                
+                // 等待初始化完成
+                var waitTime = 0
+                while (!isInitialized && waitTime < 25 && !isInitializing) {
+                    kotlinx.coroutines.delay(200)
+                    waitTime++
+                }
+                
+                // 如果初始化成功，尝试启动监听
+                if (isInitialized && uiState.value.hasRecordPermission) {
+                    Timber.d("重新初始化成功，启动语音监听")
+                    voiceManager.startListening()
+                } else {
+                    Timber.e("重新初始化失败或超时")
+                    addAssistantDialogItem("语音系统初始化失败，请尝试重新进入界面")
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "重置并重新初始化过程中发生异常")
+                addAssistantDialogItem("语音系统重置失败，请尝试重新启动应用")
+            }
+        }
     }
 }

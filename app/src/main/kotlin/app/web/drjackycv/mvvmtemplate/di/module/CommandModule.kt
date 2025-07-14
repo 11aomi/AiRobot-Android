@@ -3,9 +3,14 @@ package app.web.drjackycv.mvvmtemplate.di.module
 import app.web.drjackycv.data.command.DefaultCommandRegistry
 import app.web.drjackycv.data.command.DefaultCommandSystem
 import app.web.drjackycv.data.command.SmartCommandProcessor
+import app.web.drjackycv.data.command.RobotControlCommandHandler
+import app.web.drjackycv.data.command.CameraCommandHandler
+import app.web.drjackycv.data.command.PermissionManagerImpl
 import app.web.drjackycv.data.voice.SimpleCommandProcessor
+import app.web.drjackycv.domain.chat.repository.ChatRepository
 import app.web.drjackycv.domain.command.CommandRegistry
 import app.web.drjackycv.domain.command.CommandSystem
+import app.web.drjackycv.domain.command.PermissionManager
 import app.web.drjackycv.domain.controller.RobotController
 import app.web.drjackycv.domain.voice.CommandProcessor
 import dagger.Binds
@@ -51,15 +56,40 @@ abstract class CommandModule {
         smartCommandProcessor: SmartCommandProcessor
     ): CommandProcessor
     
+    /**
+     * 绑定权限管理器
+     */
+    @Binds
+    @Singleton
+    abstract fun bindPermissionManager(
+        permissionManagerImpl: PermissionManagerImpl
+    ): PermissionManager
+    
     companion object {
         /**
          * 提供SimpleCommandProcessor作为fallback处理器
          * SmartCommandProcessor需要它作为依赖
          */
-        @Provides
-        @Singleton
-        fun provideSimpleCommandProcessor(robotController: RobotController): SimpleCommandProcessor {
-            return SimpleCommandProcessor(robotController)
-        }
+            @Provides
+    @Singleton
+    fun provideSimpleCommandProcessor(
+        chatRepository: ChatRepository
+    ): SimpleCommandProcessor {
+        return SimpleCommandProcessor(chatRepository)
     }
+
+    @Provides
+    @Singleton
+    fun provideRobotControlCommandHandler(
+        robotController: RobotController
+    ): RobotControlCommandHandler {
+        return RobotControlCommandHandler(robotController)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCameraCommandHandler(): CameraCommandHandler {
+        return CameraCommandHandler()
+    }
+}
 } 

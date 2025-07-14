@@ -416,7 +416,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun moveForward(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, motorSpeed)
         Log.d(TAG, "发送前进命令: $command")
         return sendRawCommand(command)
@@ -424,7 +424,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun moveBackward(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, motorSpeed)
         Log.d(TAG, "发送后退命令: $command")
         return sendRawCommand(command)
@@ -432,7 +432,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun turnLeft(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(-motorSpeed, motorSpeed)
         Log.d(TAG, "发送左转命令: $command")
         return sendRawCommand(command)
@@ -440,7 +440,7 @@ class RobotControllerImpl @Inject constructor(
     
     override suspend fun turnRight(speed: Float): Result<Unit> {
         val clampedSpeed = speed.coerceIn(0f, 1f)
-        val motorSpeed = (clampedSpeed * MAX_MOTOR_SPEED).toInt()
+        val motorSpeed = -(clampedSpeed * MAX_MOTOR_SPEED).toInt()
         val command = VehicleProtocol.move(motorSpeed, -motorSpeed)
         Log.d(TAG, "发送右转命令: $command")
         return sendRawCommand(command)
@@ -778,7 +778,7 @@ class RobotControllerImpl @Inject constructor(
         }
         
         // 启动定期状态查询
-        startPeriodicStatusUpdate()
+//        startPeriodicStatusUpdate()
     }
     
     /**

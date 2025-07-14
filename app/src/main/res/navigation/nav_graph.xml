@@ -8,7 +8,7 @@
     <fragment
         android:id="@+id/voiceAssistantFragment"
         android:name="com.example.presentation.voice.VoiceAssistantFragment"
-        android:label="语音助手"
+        android:label="AI机器人助手"
         tools:layout="@layout/fragment_voice_assistant" />
 
 </navigation> 

@@ -170,23 +170,33 @@ class VisionManagerImpl @Inject constructor(
             
             Timber.d("$TAG: 👤 开始 ${type.name} 检测...")
             
-            // 创建对应的VisionKit检测器
-            currentVisionDetector = createVisionDetector(type)
-            
-            // 初始化检测器
-            currentVisionDetector?.initialize()?.fold(
-                onSuccess = {
-                    // 启动相机流检测
-                    startCameraDetection()
-                    Timber.i("$TAG: ✅ ${type.name} 检测启动成功")
-                },
-                onFailure = { error ->
-                    _detectionState.value = VisionDetectionState.Error("检测器初始化失败", error)
-                    return Result.failure(error)
+            // 在主线程中执行所有CameraX相关操作
+            return withContext(Dispatchers.Main) {
+                try {
+                    // 创建对应的VisionKit检测器
+                    currentVisionDetector = createVisionDetector(type)
+                    
+                    // 初始化检测器
+                    currentVisionDetector?.initialize()?.fold(
+                        onSuccess = {
+                            // 启动相机流检测
+                            startCameraDetection()
+                            Timber.i("$TAG: ✅ ${type.name} 检测启动成功")
+                            Result.success(Unit)
+                        },
+                        onFailure = { error ->
+                            _detectionState.value = VisionDetectionState.Error("检测器初始化失败", error)
+                            Result.failure(error)
+                        }
+                    ) ?: Result.failure(IllegalStateException("检测器创建失败"))
+                    
+                } catch (e: Exception) {
+                    _detectionState.value = VisionDetectionState.Error("启动检测失败", e)
+                    Timber.e(e, "$TAG: ❌ 启动 ${type.name} 检测失败")
+                    Result.failure(e)
                 }
-            )
+            }
             
-            Result.success(Unit)
         } catch (e: Exception) {
             _detectionState.value = VisionDetectionState.Error("启动检测失败", e)
             Timber.e(e, "$TAG: ❌ 启动 ${type.name} 检测失败")
@@ -365,52 +375,51 @@ class VisionManagerImpl @Inject constructor(
             // 确保生命周期拥有者处于活跃状态
             currentCameraLifecycleOwner = createCameraLifecycleOwner()
             
-            // 使用协程延迟而不是阻塞主线程
-            serviceScope.launch {
-                delay(200) // 延迟以确保资源完全释放
+            // 直接执行CameraX操作（已在主线程中）
+            // 注意：这里不能使用delay，因为不在协程上下文中
+            // 如果需要延迟，应该在调用方处理
+            
+            try {
+                // 绑定用例到相机 - 使用自定义生命周期拥有者
+                camera = provider.bindToLifecycle(
+                    currentCameraLifecycleOwner!!,
+                    cameraSelector,
+                    imageAnalysis
+                )
                 
-                try {
-                    // 绑定用例到相机 - 使用自定义生命周期拥有者
-                    camera = provider.bindToLifecycle(
-                        currentCameraLifecycleOwner!!,
-                        cameraSelector,
-                        imageAnalysis
-                    )
-                    
-                    Timber.i("$TAG: 📷 ✅ 相机绑定成功!")
-                    Timber.i("$TAG: 📷 相机信息: ${camera?.cameraInfo?.cameraSelector}")
-                    Timber.i("$TAG: 📷 相机状态: ${camera?.cameraInfo?.cameraState?.value}")
-                    Timber.i("$TAG: 📷 检测器类型: ${currentDetectionType?.name}")
-                    Timber.i("$TAG: 📷 视觉检测器: ${currentVisionDetector?.javaClass?.simpleName}")
-                    
-                    // 验证图像分析器
-                    imageAnalysis?.let { analysis ->
-                        try {
-                            Timber.i("$TAG: 📷 图像分析器验证: ${analysis.resolutionInfo}")
-                            Timber.i("$TAG: 📷 分析器配置完成")
-                        } catch (e: Exception) {
-                            Timber.w("$TAG: ⚠️ 获取分析器信息时出错: ${e.message}")
-                        }
+                Timber.i("$TAG: 📷 ✅ 相机绑定成功!")
+                Timber.i("$TAG: 📷 相机信息: ${camera?.cameraInfo?.cameraSelector}")
+                Timber.i("$TAG: 📷 相机状态: ${camera?.cameraInfo?.cameraState?.value}")
+                Timber.i("$TAG: 📷 检测器类型: ${currentDetectionType?.name}")
+                Timber.i("$TAG: 📷 视觉检测器: ${currentVisionDetector?.javaClass?.simpleName}")
+                
+                // 验证图像分析器
+                imageAnalysis?.let { analysis ->
+                    try {
+                        Timber.i("$TAG: 📷 图像分析器验证: ${analysis.resolutionInfo}")
+                        Timber.i("$TAG: 📷 分析器配置完成")
+                    } catch (e: Exception) {
+                        Timber.w("$TAG: ⚠️ 获取分析器信息时出错: ${e.message}")
                     }
-                    
-                    // 启动一个协程检查帧是否开始接收
-                    launch {
-                        delay(3000) // 等待3秒
-                        if (frameCount == 0L) {
-                            Timber.w("$TAG: ⚠️ 3秒后仍未收到任何帧！可能存在问题")
-                            Timber.w("$TAG: ⚠️ 当前状态检查:")
-                            Timber.w("$TAG: ⚠️ - Camera: ${camera != null}")
-                            Timber.w("$TAG: ⚠️ - ImageAnalysis: ${imageAnalysis != null}")
-                            Timber.w("$TAG: ⚠️ - 生命周期状态: ${currentCameraLifecycleOwner?.lifecycle?.currentState}")
-                        } else {
-                            Timber.i("$TAG: 📸 ✅ 相机帧接收正常，已收到 $frameCount 帧")
-                        }
-                    }
-                    
-                } catch (e: Exception) {
-                    Timber.e(e, "$TAG: ❌ 相机绑定失败: ${e.message}")
-                    _detectionState.value = VisionDetectionState.Error("相机绑定失败", e)
                 }
+                
+                // 启动一个协程检查帧是否开始接收
+                serviceScope.launch {
+                    delay(3000) // 等待3秒
+                    if (frameCount == 0L) {
+                        Timber.w("$TAG: ⚠️ 3秒后仍未收到任何帧！可能存在问题")
+                        Timber.w("$TAG: ⚠️ 当前状态检查:")
+                        Timber.w("$TAG: ⚠️ - Camera: ${camera != null}")
+                        Timber.w("$TAG: ⚠️ - ImageAnalysis: ${imageAnalysis != null}")
+                        Timber.w("$TAG: ⚠️ - 生命周期状态: ${currentCameraLifecycleOwner?.lifecycle?.currentState}")
+                    } else {
+                        Timber.i("$TAG: 📸 ✅ 相机帧接收正常，已收到 $frameCount 帧")
+                    }
+                }
+                
+            } catch (e: Exception) {
+                Timber.e(e, "$TAG: ❌ 相机绑定失败: ${e.message}")
+                _detectionState.value = VisionDetectionState.Error("相机绑定失败", e)
             }
             
         } catch (e: Exception) {
@@ -426,9 +435,17 @@ class VisionManagerImpl @Inject constructor(
         try {
             val detector = currentVisionDetector
             val detectionType = currentDetectionType
+            val currentState = _detectionState.value
             
             // 添加帧接收计数器和详细日志
             frameCount++
+            
+            // 检查是否正在停止或已停止
+            if (currentState is VisionDetectionState.Uninitialized || currentState is VisionDetectionState.Error) {
+                Timber.d("$TAG: ⚠️ 检测未初始化或出错，跳过帧处理 #$frameCount")
+                imageProxy.close()
+                return
+            }
             
             // 每10帧输出一次详细日志，前5帧始终输出
             if (frameCount <= 5 || frameCount % 10 == 0L) {
@@ -455,6 +472,12 @@ class VisionManagerImpl @Inject constructor(
             val processingStartTime = System.currentTimeMillis()
             
             try {
+                // 再次检查状态，防止在协程启动后状态发生变化
+                if (currentVisionDetector == null || currentDetectionType == null) {
+                    Timber.d("$TAG: ⚠️ 检测器在协程中已变为空，跳过处理")
+                    return@launch
+                }
+                
                 // 使用检测器处理图像帧
                 // 检测器监听器会处理结果，这里直接调用detectLiveStream让检测器处理图像
                 detector.detectLiveStream(imageProxy).fold(
@@ -575,40 +598,101 @@ class VisionManagerImpl @Inject constructor(
 
     override suspend fun stopDetection(): Result<Unit> {
         return try {
+            Timber.i("$TAG: 🛑 开始停止检测...")
+            
+            // 1. 先更新状态为停止中
+            _detectionState.value = VisionDetectionState.Uninitialized
+            
+            // 2. 停止当前检测（包括相机和检测器）
             stopCurrentDetection()
-            _detectionState.value = VisionDetectionState.Ready
-            Timber.i("$TAG: 🛑 检测已停止")
+            
+            // 3. 取消所有正在运行的协程
+            serviceScope.coroutineContext.cancelChildren()
+            
+            // 4. 强制等待一段时间确保相机完全释放
+            kotlinx.coroutines.delay(500)
+            
+            // 5. 确保最终状态
+            _detectionState.value = VisionDetectionState.Uninitialized
+            
+            Timber.i("$TAG: 🛑 ✅ 检测已完全停止，摄像头已释放")
             Result.success(Unit)
         } catch (e: Exception) {
-            Timber.e(e, "$TAG: ❌ 停止检测时出错")
+            Timber.e(e, "$TAG: ❌ 停止检测时出错: ${e.message}")
+            _detectionState.value = VisionDetectionState.Error("停止检测失败", e)
             Result.failure(e)
         }
     }
     
     private suspend fun stopCurrentDetection() {
-        try {
-            // 停止相机
-            cameraProvider?.unbindAll()
-            camera = null
-            preview = null
-            imageAnalysis = null
-            
-            // 销毁生命周期拥有者
-            currentCameraLifecycleOwner?.destroy()
-            currentCameraLifecycleOwner = null
-            
-            // 释放检测器
-            currentVisionDetector?.release()
-            currentVisionDetector = null
-            currentDetectionType = null
-            
-            // 重置计数器
-            frameCount = 0L
-            
-            Timber.i("$TAG: 🛑 当前检测已停止，资源已清理")
-            
-        } catch (e: Exception) {
-            Timber.e(e, "$TAG: 停止检测时出错")
+        return withContext(Dispatchers.Main) {
+            try {
+                Timber.i("$TAG: 🛑 开始停止当前检测...")
+                
+                // 1. 先更新状态为停止中，防止新的帧处理
+                _detectionState.value = VisionDetectionState.Uninitialized
+                
+                // 2. 等待一小段时间让正在处理的帧完成
+                kotlinx.coroutines.delay(100)
+                
+                // 3. 先停止图像分析器
+                imageAnalysis?.clearAnalyzer()
+                imageAnalysis = null
+                Timber.i("$TAG: 🛑 图像分析器已清理")
+                
+                // 4. 等待图像分析器完全停止
+                kotlinx.coroutines.delay(200)
+                
+                // 5. 关闭相机设备（如果有的话）
+                camera?.let { cam ->
+                    // 确保相机完全停止
+                    try {
+                        Timber.i("$TAG: 🛑 正在关闭相机设备...")
+                        // CameraX会自动处理相机设备的关闭
+                    } catch (e: Exception) {
+                        Timber.e(e, "$TAG: ❌ 关闭相机设备时出错")
+                    }
+                }
+                
+                // 6. 解绑所有相机用例
+                cameraProvider?.unbindAll()
+                camera = null
+                preview = null
+                Timber.i("$TAG: 🛑 相机用例已解绑")
+                
+                // 7. 销毁生命周期拥有者
+                currentCameraLifecycleOwner?.destroy()
+                currentCameraLifecycleOwner = null
+                Timber.i("$TAG: 🛑 生命周期拥有者已销毁")
+                
+                // 8. 释放检测器
+                currentVisionDetector?.release()
+                currentVisionDetector = null
+                currentDetectionType = null
+                Timber.i("$TAG: 🛑 检测器已释放")
+                
+                // 9. 清理执行器任务（但不关闭执行器，因为可能需要重新启动）
+                try {
+                    // 不关闭执行器，只是确保没有正在运行的任务
+                    Timber.i("$TAG: 🛑 清理相机执行器任务")
+                } catch (e: Exception) {
+                    Timber.e(e, "$TAG: ❌ 清理相机执行器时出错")
+                }
+                
+                // 10. 重置计数器
+                frameCount = 0L
+                
+                // 11. 强制垃圾回收以释放相机资源
+                System.gc()
+                
+                // 12. 等待一段时间确保资源完全释放
+                kotlinx.coroutines.delay(500)
+                
+                Timber.i("$TAG: 🛑 ✅ 当前检测已完全停止，摄像头已强制释放")
+                
+            } catch (e: Exception) {
+                Timber.e(e, "$TAG: ❌ 停止检测时出错: ${e.message}")
+            }
         }
     }
     

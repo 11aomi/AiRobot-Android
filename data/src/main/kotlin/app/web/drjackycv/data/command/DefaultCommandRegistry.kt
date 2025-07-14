@@ -12,7 +12,9 @@ import java.util.concurrent.ConcurrentHashMap
 @Singleton
 class DefaultCommandRegistry @Inject constructor(
     private val systemCommandHandler: SystemCommandHandler,
-    private val volumeCommandHandler: VolumeCommandHandler
+    private val volumeCommandHandler: VolumeCommandHandler,
+    private val robotControlCommandHandler: RobotControlCommandHandler,
+    private val cameraCommandHandler: CameraCommandHandler
 ) : CommandRegistry {
     
     private val commands = mutableListOf<Command>()
@@ -40,7 +42,7 @@ class DefaultCommandRegistry @Inject constructor(
         
         val matches = commands.mapNotNull { command ->
             val result = command.matches(input, context)
-            Timber.d("测试指令 ${command.code.fullCode} (${command.name}): matched=${result.matched}, confidence=${result.confidence}")
+//            Timber.d("测试指令 ${command.code.fullCode} (${command.name}): matched=${result.matched}, confidence=${result.confidence}")
             if (result.matched) {
                 command to result
             } else null
@@ -75,6 +77,8 @@ class DefaultCommandRegistry @Inject constructor(
     private fun registerDefaultCommands() {
         // F01xx - 基础功能指令
         registerCommand(CameraCommand())
+        registerCommand(VisionCameraCommand())
+        registerCommand(StopVisionCameraCommand())
         
         // F02xx - 音量控制指令
         registerCommand(VolumeUpCommand())
@@ -84,7 +88,12 @@ class DefaultCommandRegistry @Inject constructor(
         registerCommand(VolumeSetCommand())
         
         // F03xx - 系统控制指令
-        registerCommand(BrightnessControlCommand())
+        // 亮度控制指令 (F0301-F0304)
+        registerCommand(BrightnessUpCommand())
+        registerCommand(BrightnessDownCommand())
+        registerCommand(BrightnessSetCommand())
+        registerCommand(AutoBrightnessCommand())
+        // 其他系统控制指令
         registerCommand(WiFiControlCommand())
         registerCommand(BluetoothControlCommand())
         registerCommand(SilentModeCommand())
@@ -94,6 +103,18 @@ class DefaultCommandRegistry @Inject constructor(
         registerCommand(MobileDataCommand())
         registerCommand(HotspotCommand())
         registerCommand(SystemRebootCommand())
+        
+        // F04xx - 小车控制指令
+        registerCommand(RobotMoveForwardCommand())
+        registerCommand(RobotMoveBackwardCommand())
+        registerCommand(RobotTurnLeftCommand())
+        registerCommand(RobotTurnRightCommand())
+        registerCommand(RobotStopCommand())
+        registerCommand(RobotHeadlightCommand())
+        registerCommand(RobotStatusQueryCommand())
+        registerCommand(RobotPatrolCommand())
+        registerCommand(RobotReturnToChargeCommand())
+        registerCommand(RobotFollowModeCommand())
         
         // G系列 - 交互性指令
         registerCommand(GreetingCommand())
@@ -110,12 +131,13 @@ class DefaultCommandRegistry @Inject constructor(
      * 注册默认处理器
      */
     private fun registerDefaultHandlers() {
-        val functionHandler = FunctionCommandHandler()
         val interactionHandler = InteractionCommandHandler()
         val queryHandler = QueryCommandHandler()
         
-        // 基础功能指令处理器 (F01xx)
-        handlers[CameraCommand::class.java] = functionHandler
+        // 基础功能指令处理器 (F01xx) - 使用专门的相机处理器
+        handlers[CameraCommand::class.java] = cameraCommandHandler
+        handlers[VisionCameraCommand::class.java] = cameraCommandHandler
+        handlers[StopVisionCameraCommand::class.java] = cameraCommandHandler
         
         // 音量控制指令处理器 (F02xx) - 使用专门的音量处理器
         handlers[VolumeUpCommand::class.java] = volumeCommandHandler
@@ -125,7 +147,12 @@ class DefaultCommandRegistry @Inject constructor(
         handlers[VolumeSetCommand::class.java] = volumeCommandHandler
         
         // 系统控制指令处理器 (F03xx) - 使用注入的systemCommandHandler
-        handlers[BrightnessControlCommand::class.java] = systemCommandHandler
+        // 亮度控制指令 (F0301-F0304)
+        handlers[BrightnessUpCommand::class.java] = systemCommandHandler
+        handlers[BrightnessDownCommand::class.java] = systemCommandHandler
+        handlers[BrightnessSetCommand::class.java] = systemCommandHandler
+        handlers[AutoBrightnessCommand::class.java] = systemCommandHandler
+        // 其他系统控制指令
         handlers[WiFiControlCommand::class.java] = systemCommandHandler
         handlers[BluetoothControlCommand::class.java] = systemCommandHandler
         handlers[SilentModeCommand::class.java] = systemCommandHandler
@@ -135,6 +162,18 @@ class DefaultCommandRegistry @Inject constructor(
         handlers[MobileDataCommand::class.java] = systemCommandHandler
         handlers[HotspotCommand::class.java] = systemCommandHandler
         handlers[SystemRebootCommand::class.java] = systemCommandHandler
+        
+        // 小车控制指令处理器 (F04xx) - 使用注入的robotControlCommandHandler
+        handlers[RobotMoveForwardCommand::class.java] = robotControlCommandHandler
+        handlers[RobotMoveBackwardCommand::class.java] = robotControlCommandHandler
+        handlers[RobotTurnLeftCommand::class.java] = robotControlCommandHandler
+        handlers[RobotTurnRightCommand::class.java] = robotControlCommandHandler
+        handlers[RobotStopCommand::class.java] = robotControlCommandHandler
+        handlers[RobotHeadlightCommand::class.java] = robotControlCommandHandler
+        handlers[RobotStatusQueryCommand::class.java] = robotControlCommandHandler
+        handlers[RobotPatrolCommand::class.java] = robotControlCommandHandler
+        handlers[RobotReturnToChargeCommand::class.java] = robotControlCommandHandler
+        handlers[RobotFollowModeCommand::class.java] = robotControlCommandHandler
         
         // 交互指令处理器
         handlers[GreetingCommand::class.java] = interactionHandler
@@ -148,34 +187,7 @@ class DefaultCommandRegistry @Inject constructor(
     }
 }
 
-/**
- * 功能指令处理器
- */
-class FunctionCommandHandler : CommandHandler<Command> {
-    
-    override suspend fun handle(command: Command, input: String, context: CommandContext): CommandResult {
-        return when (command.code.fullCode) {
-            "F0109" -> handleCameraCommand(command, input, context)
-            else -> CommandResult(false, "未知的功能指令: ${command.code.fullCode}")
-        }
-    }
-    
-    override fun canHandle(command: Command): Boolean {
-        return command.code.category == CommandCategory.FUNCTION
-    }
-    
-    private suspend fun handleCameraCommand(command: Command, input: String, context: CommandContext): CommandResult {
-        // 这里可以集成实际的相机功能
-        return CommandResult(
-            success = true,
-            response = "正在打开相机，请稍等...",
-            shouldSpeak = true,
-            nextAction = NextAction.ExecuteFunction("camera", mapOf("action" to "open"))
-        )
-    }
-    
 
-}
 
 /**
  * 交互指令处理器

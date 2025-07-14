@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraCharacteristics
 import app.web.drjackycv.domain.command.*
+import app.web.drjackycv.data.command.PermissionManagerImpl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
 import javax.inject.Inject
@@ -19,21 +20,25 @@ import javax.inject.Singleton
  */
 @Singleton
 class SystemCommandHandler @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val permissionManager: PermissionManager
 ) : CommandHandler<Command> {
 
     override suspend fun handle(command: Command, input: String, context: CommandContext): CommandResult {
         return when (command.code.fullCode) {
-            "F0301" -> handleBrightnessControl(command, input, context)
-            "F0302" -> handleWiFiControl(command, input, context)
-            "F0303" -> handleBluetoothControl(command, input, context)
-            "F0304" -> handleSilentMode(command, input, context)
-            "F0305" -> handleAirplaneMode(command, input, context)
-            "F0306" -> handleFlashlight(command, input, context)
-            "F0307" -> handleAutoRotate(command, input, context)
-            "F0308" -> handleMobileData(command, input, context)
-            "F0309" -> handleHotspot(command, input, context)
-            "F0310" -> handleSystemReboot(command, input, context)
+            "F0301" -> handleBrightnessUp(command, input, context)
+            "F0302" -> handleBrightnessDown(command, input, context)
+            "F0303" -> handleBrightnessSet(command, input, context)
+            "F0304" -> handleAutoBrightness(command, input, context)
+            "F0305" -> handleWiFiControl(command, input, context)
+            "F0306" -> handleBluetoothControl(command, input, context)
+            "F0307" -> handleSilentMode(command, input, context)
+            "F0308" -> handleAirplaneMode(command, input, context)
+            "F0309" -> handleFlashlight(command, input, context)
+            "F0310" -> handleAutoRotate(command, input, context)
+            "F0311" -> handleMobileData(command, input, context)
+            "F0312" -> handleHotspot(command, input, context)
+            "F0313" -> handleSystemReboot(command, input, context)
             else -> CommandResult(false, "未知的系统控制指令: ${command.code.fullCode}")
         }
     }
@@ -44,31 +49,79 @@ class SystemCommandHandler @Inject constructor(
     }
 
     /**
-     * 处理亮度调节
+     * 处理亮度调高
      */
-    private suspend fun handleBrightnessControl(command: Command, input: String, context: CommandContext): CommandResult {
+    private suspend fun handleBrightnessUp(command: Command, input: String, context: CommandContext): CommandResult {
         return try {
             val matchResult = command.matches(input, context)
-            val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            val increaseAmount = matchResult.extractedParams["increaseAmount"] as? Int ?: 30
+            val isImmediate = matchResult.extractedParams["isImmediate"] as? Boolean ?: false
+            
             val currentBrightness = Settings.System.getInt(
                 this.context.contentResolver, 
                 Settings.System.SCREEN_BRIGHTNESS, 
                 128
             )
             
-            val newBrightness = when (action) {
-                "increase" -> (currentBrightness + 30).coerceAtMost(255)
-                "decrease" -> (currentBrightness - 30).coerceAtLeast(1)
-                else -> if (currentBrightness < 128) 200 else 50
-            }
+            val newBrightness = (currentBrightness + increaseAmount).coerceAtMost(1000)
             
-            val canWrite = Settings.System.canWrite(this.context)
-            if (!canWrite) {
+            if (!permissionManager.hasPermission(PermissionManagerImpl.WRITE_SETTINGS)) {
                 return CommandResult(
                     success = false,
-                    response = "需要系统设置权限才能调节亮度，请在设置中授权",
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.WRITE_SETTINGS),
                     shouldSpeak = true,
-                    nextAction = NextAction.ExecuteFunction("requestWriteSettings", emptyMap())
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.WRITE_SETTINGS))
+                )
+            }
+            
+            Settings.System.putInt(
+                this.context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                newBrightness
+            )
+            
+            val percentage = (newBrightness * 100 / 1000)
+            val response = if (isImmediate) {
+                "屏幕亮度已立即调高至 $percentage%"
+            } else {
+                "屏幕亮度已调高至 $percentage%"
+            }
+            
+            CommandResult(
+                success = true,
+                response = response,
+                shouldSpeak = true,
+                additionalData = mapOf("brightness" to newBrightness, "increaseAmount" to increaseAmount)
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "调高亮度失败")
+            CommandResult(false, "调高亮度失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 处理亮度调低
+     */
+    private suspend fun handleBrightnessDown(command: Command, input: String, context: CommandContext): CommandResult {
+        return try {
+            val matchResult = command.matches(input, context)
+            val decreaseAmount = matchResult.extractedParams["decreaseAmount"] as? Int ?: 30
+            val isImmediate = matchResult.extractedParams["isImmediate"] as? Boolean ?: false
+            
+            val currentBrightness = Settings.System.getInt(
+                this.context.contentResolver, 
+                Settings.System.SCREEN_BRIGHTNESS, 
+                128
+            )
+            
+            val newBrightness = (currentBrightness - decreaseAmount).coerceAtLeast(1)
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.WRITE_SETTINGS)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.WRITE_SETTINGS),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.WRITE_SETTINGS))
                 )
             }
             
@@ -79,15 +132,220 @@ class SystemCommandHandler @Inject constructor(
             )
             
             val percentage = (newBrightness * 100 / 255)
+            val response = if (isImmediate) {
+                "屏幕亮度已立即调低至 $percentage%"
+            } else {
+                "屏幕亮度已调低至 $percentage%"
+            }
+            
             CommandResult(
                 success = true,
-                response = "屏幕亮度已调节至 $percentage%",
+                response = response,
                 shouldSpeak = true,
-                additionalData = mapOf("brightness" to newBrightness)
+                additionalData = mapOf("brightness" to newBrightness, "decreaseAmount" to decreaseAmount)
             )
         } catch (e: Exception) {
-            Timber.e(e, "调节亮度失败")
-            CommandResult(false, "调节亮度失败: ${e.message}")
+            Timber.e(e, "调低亮度失败")
+            CommandResult(false, "调低亮度失败: ${e.message}")
+        }
+    }
+
+    /**
+     * 处理设置亮度
+     */
+    private suspend fun handleBrightnessSet(command: Command, input: String, context: CommandContext): CommandResult {
+        return try {
+            val matchResult = command.matches(input, context)
+            val brightnessLevel = matchResult.extractedParams["brightnessLevel"] as? Int ?: 50
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.WRITE_SETTINGS)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.WRITE_SETTINGS),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.WRITE_SETTINGS))
+                )
+            }
+            
+            // 获取系统的亮度范围
+            val (minBrightness, maxBrightness) = getBrightnessRange()
+            
+            // 将百分比转换为实际亮度值
+            val newBrightness = ((brightnessLevel * (maxBrightness - minBrightness) / 100) + minBrightness)
+                .coerceIn(minBrightness, maxBrightness)
+            
+            // 先确保亮度模式为手动模式
+            ensureManualBrightnessMode()
+            
+            // 设置亮度
+            Settings.System.putInt(
+                this.context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                newBrightness
+            )
+            
+            // 计算实际百分比（用于反馈）
+            val actualPercentage = ((newBrightness - minBrightness) * 100 / (maxBrightness - minBrightness))
+            
+            CommandResult(
+                success = true,
+                response = "屏幕亮度已设置为 $actualPercentage%",
+                shouldSpeak = true,
+                additionalData = mapOf(
+                    "brightness" to newBrightness,
+                    "percentage" to actualPercentage,
+                    "minBrightness" to minBrightness,
+                    "maxBrightness" to maxBrightness
+                )
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "设置亮度失败")
+            CommandResult(false, "设置亮度失败: ${e.message}")
+        }
+    }
+    
+    /**
+     * 获取系统亮度范围
+     * 针对不同厂商和Android版本进行适配
+     */
+    private fun getBrightnessRange(): Pair<Int, Int> {
+        return try {
+            // 检查是否为MIUI系统
+            val isMIUI = isMIUISystem()
+            
+            // 尝试从系统资源获取亮度范围
+            val resources = context.resources
+            var minBrightness = 1
+            var maxBrightness = 255
+            
+            try {
+                // 尝试获取系统定义的最小亮度
+                val minResId = resources.getIdentifier("config_screenBrightnessSettingMinimum", "integer", "android")
+                if (minResId != 0) {
+                    minBrightness = resources.getInteger(minResId)
+                }
+                
+                // 尝试获取系统定义的最大亮度
+                val maxResId = resources.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+                if (maxResId != 0) {
+                    maxBrightness = resources.getInteger(maxResId)
+                }
+                Timber.d("最大亮度范围：$minBrightness-$maxBrightness")
+            } catch (e: Exception) {
+                Timber.d("无法从资源获取亮度范围，使用默认值")
+            }
+            
+            // MIUI系统特殊处理
+            if (isMIUI) {
+                // MIUI系统的亮度范围可能扩展到500
+                minBrightness = maxOf(minBrightness, 10) // MIUI最小亮度通常为10
+                maxBrightness = 1500 // 将MIUI最大亮度调整为1500
+                Timber.d("检测到MIUI系统，使用扩展亮度范围: $minBrightness-$maxBrightness")
+            }
+            
+            // 确保范围合理
+            if (minBrightness >= maxBrightness) {
+                minBrightness = 1
+                maxBrightness = 255
+            }
+            
+            Timber.d("系统亮度范围: $minBrightness-$maxBrightness")
+            Pair(minBrightness, maxBrightness)
+        } catch (e: Exception) {
+            Timber.e(e, "获取亮度范围失败，使用默认值")
+            Pair(1, 255)
+        }
+    }
+    
+    /**
+     * 确保亮度模式为手动模式
+     */
+    private fun ensureManualBrightnessMode() {
+        try {
+            val currentMode = Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            )
+            
+            if (currentMode != Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
+                Settings.System.putInt(
+                    context.contentResolver,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE,
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                )
+                Timber.d("已切换到手动亮度模式")
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "设置手动亮度模式失败")
+        }
+    }
+    
+    /**
+     * 检查是否为MIUI系统
+     */
+    private fun isMIUISystem(): Boolean {
+        return try {
+            val prop = System.getProperty("ro.miui.ui.version.name")
+            !prop.isNullOrEmpty()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * 处理自动亮度开关
+     */
+    private suspend fun handleAutoBrightness(command: Command, input: String, context: CommandContext): CommandResult {
+        return try {
+            val matchResult = command.matches(input, context)
+            val enableAuto = matchResult.extractedParams["enableAuto"] as? Boolean
+            
+            val currentMode = Settings.System.getInt(
+                this.context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+            )
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.WRITE_SETTINGS)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.WRITE_SETTINGS),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.WRITE_SETTINGS))
+                )
+            }
+            
+            val newMode = when (enableAuto) {
+                true -> Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                false -> Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                null -> if (currentMode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC) {
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                } else {
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+                }
+            }
+            
+            Settings.System.putInt(
+                this.context.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS_MODE,
+                newMode
+            )
+            
+            val response = when (newMode) {
+                Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC -> "已开启自动亮度调节"
+                else -> "已关闭自动亮度调节，切换到手动模式"
+            }
+            
+            CommandResult(
+                success = true,
+                response = response,
+                shouldSpeak = true,
+                additionalData = mapOf("autoBrightnessEnabled" to (newMode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC))
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "设置自动亮度失败")
+            CommandResult(false, "设置自动亮度失败: ${e.message}")
         }
     }
 
@@ -98,6 +356,16 @@ class SystemCommandHandler @Inject constructor(
         return try {
             val matchResult = command.matches(input, context)
             val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.CHANGE_WIFI_STATE)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.CHANGE_WIFI_STATE),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.CHANGE_WIFI_STATE))
+                )
+            }
+            
             val wifiManager = this.context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
             
             val result = when (action) {
@@ -143,6 +411,16 @@ class SystemCommandHandler @Inject constructor(
         return try {
             val matchResult = command.matches(input, context)
             val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.BLUETOOTH_ADMIN)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.BLUETOOTH_ADMIN),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.BLUETOOTH_ADMIN))
+                )
+            }
+            
             val bluetoothAdapter = BluetoothAdapter.getDefaultAdapter()
             
             if (bluetoothAdapter == null) {
@@ -212,6 +490,16 @@ class SystemCommandHandler @Inject constructor(
         return try {
             val matchResult = command.matches(input, context)
             val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.ACCESS_NOTIFICATION_POLICY)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.ACCESS_NOTIFICATION_POLICY),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.ACCESS_NOTIFICATION_POLICY))
+                )
+            }
+            
             val audioManager = this.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
             
             val currentMode = audioManager.ringerMode
@@ -299,6 +587,16 @@ class SystemCommandHandler @Inject constructor(
         return try {
             val matchResult = command.matches(input, context)
             val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.CAMERA)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.CAMERA),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.CAMERA))
+                )
+            }
+            
             val cameraManager = this.context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             
             // 获取后置摄像头ID
@@ -389,12 +687,30 @@ class SystemCommandHandler @Inject constructor(
      * 处理移动数据
      */
     private suspend fun handleMobileData(command: Command, input: String, context: CommandContext): CommandResult {
-        return CommandResult(
-            success = true,
-            response = "移动数据开关需要在设置中手动控制",
-            shouldSpeak = true,
-            nextAction = NextAction.ExecuteFunction("openMobileDataSettings", emptyMap())
-        )
+        return try {
+            val matchResult = command.matches(input, context)
+            val action = matchResult.extractedParams["action"] as? String ?: "toggle"
+            
+            if (!permissionManager.hasPermission(PermissionManagerImpl.CHANGE_NETWORK_STATE)) {
+                return CommandResult(
+                    success = false,
+                    response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.CHANGE_NETWORK_STATE),
+                    shouldSpeak = true,
+                    nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.CHANGE_NETWORK_STATE))
+                )
+            }
+            
+            // 由于移动数据控制需要系统级权限，这里提供设置入口
+            CommandResult(
+                success = true,
+                response = "移动数据开关需要在设置中手动控制",
+                shouldSpeak = true,
+                nextAction = NextAction.ExecuteFunction("openMobileDataSettings", emptyMap())
+            )
+        } catch (e: Exception) {
+            Timber.e(e, "移动数据控制失败")
+            CommandResult(false, "移动数据控制失败")
+        }
     }
 
     /**
@@ -415,6 +731,15 @@ class SystemCommandHandler @Inject constructor(
     private suspend fun handleSystemReboot(command: Command, input: String, context: CommandContext): CommandResult {
         val matchResult = command.matches(input, context)
         val confirmRequired = matchResult.extractedParams["confirmRequired"] as? Boolean ?: true
+        
+        if (!permissionManager.hasPermission(PermissionManagerImpl.REBOOT)) {
+            return CommandResult(
+                success = false,
+                response = permissionManager.getPermissionRequestMessage(PermissionManagerImpl.REBOOT),
+                shouldSpeak = true,
+                nextAction = NextAction.ExecuteFunction("requestPermission", mapOf("permission" to PermissionManagerImpl.REBOOT))
+            )
+        }
         
         return if (confirmRequired) {
             CommandResult(

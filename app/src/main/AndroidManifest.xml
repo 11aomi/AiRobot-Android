@@ -25,6 +25,18 @@
     <!-- 位置权限（用于蓝牙扫描） -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
+    <!-- 系统设置权限 -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" 
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" 
+        tools:ignore="ProtectedPermissions" />
+    
+    <!-- MIUI系统特殊权限 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" 
+        tools:ignore="ProtectedPermissions" />
+
     <!-- 声明蓝牙功能 -->
     <uses-feature
         android:name="android.hardware.bluetooth_le"

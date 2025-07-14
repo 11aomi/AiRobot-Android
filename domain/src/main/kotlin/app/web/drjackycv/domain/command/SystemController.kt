@@ -99,4 +99,84 @@ data class VolumeResult(
     val maxVolume: Int,
     val stream: AudioStreamType,
     val errorMessage: String? = null
+)
+
+/**
+ * 亮度控制器接口
+ */
+interface BrightnessController : SystemController {
+    
+    /**
+     * 调高屏幕亮度
+     * @param increaseAmount 增加的亮度值 (0-255)
+     * @param showUI 是否显示系统亮度UI
+     * @return 调节后的亮度值 (0-255)
+     */
+    suspend fun brightnessUp(increaseAmount: Int = 30, showUI: Boolean = true): Int
+    
+    /**
+     * 调低屏幕亮度
+     * @param decreaseAmount 减少的亮度值 (0-255)
+     * @param showUI 是否显示系统亮度UI
+     * @return 调节后的亮度值 (0-255)
+     */
+    suspend fun brightnessDown(decreaseAmount: Int = 30, showUI: Boolean = true): Int
+    
+    /**
+     * 设置屏幕亮度到指定值
+     * @param brightness 亮度值 (0-255)
+     * @param showUI 是否显示系统亮度UI
+     * @return 实际设置的亮度值
+     */
+    suspend fun setBrightness(brightness: Int, showUI: Boolean = true): Int
+    
+    /**
+     * 获取当前屏幕亮度
+     * @return 当前亮度值 (0-255)
+     */
+    suspend fun getCurrentBrightness(): Int
+    
+    /**
+     * 获取最大亮度值
+     * @return 最大亮度值
+     */
+    suspend fun getMaxBrightness(): Int
+    
+    /**
+     * 开启或关闭自动亮度调节
+     * @param enable 是否开启自动亮度
+     * @return 是否成功设置
+     */
+    suspend fun setAutoBrightness(enable: Boolean): Boolean
+    
+    /**
+     * 检查是否开启了自动亮度调节
+     * @return 是否开启自动亮度
+     */
+    suspend fun isAutoBrightnessEnabled(): Boolean
+    
+    /**
+     * 获取屏幕亮度模式
+     * @return 亮度模式
+     */
+    suspend fun getBrightnessMode(): BrightnessMode
+}
+
+/**
+ * 亮度模式枚举
+ */
+enum class BrightnessMode(val value: Int, val description: String) {
+    MANUAL(0, "手动调节"),
+    AUTO(1, "自动调节")
+}
+
+/**
+ * 亮度控制结果
+ */
+data class BrightnessResult(
+    val success: Boolean,
+    val currentBrightness: Int,
+    val maxBrightness: Int,
+    val mode: BrightnessMode,
+    val errorMessage: String? = null
 ) 
