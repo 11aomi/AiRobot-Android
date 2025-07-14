@@ -1228,7 +1228,8 @@ class MainPageViewModel @Inject constructor (
         val trackingDuration: Long = 0L,
         val hasGreeted: Boolean = false,
         val faceCount: Int = 0,
-        val hasMovedForward: Boolean = false  // 新增：标记是否已经前进过
+        val hasMovedForward: Boolean = false,  // 新增：标记是否已经前进过
+        val hasTriggeredCenteredAnimation: Boolean = false  // 新增：标记是否已触发居中动画
     )
 
     // 人脸位置数据
@@ -1252,11 +1253,11 @@ class MainPageViewModel @Inject constructor (
 
     // 人脸检测设置
     data class FaceDetectionSettings(
-        val centeringThreshold: Float = 0.15f,  // 居中阈值（相对于图像宽度）
+        val centeringThreshold: Float = 0.2f,  // 居中阈值（相对于图像宽度）- 增大阈值，降低灵敏度
         val greetingDelay: Long = 0L,            // 检测到人脸后多久问候（毫秒）(0 = 立即问候)
         val trackingTimeout: Long = 5000L,       // 人脸丢失多久后停止追踪（毫秒）
         val sizeCenteredThreshold: Float = 0.2f, // 认为人脸大小合适的阈值
-        val maxAdjustmentSpeed: Float = 0.3f,    // 最大调整速度
+        val maxAdjustmentSpeed: Float = 0.45f,    // 最大调整速度 - 降低速度，使运动更平滑
         val enableAutoGreeting: Boolean = true,  // 是否自动问候
         val enableFaceCentering: Boolean = true,  // 是否自动居中
         val detectionInterval: Long = 1000L      // 人脸检测间隔（毫秒）
@@ -1278,10 +1279,10 @@ class MainPageViewModel @Inject constructor (
             val currentTime = System.currentTimeMillis()
             
             // 检查是否需要跳过此次检测（基于时间间隔）
-            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
-                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
-                return@launch
-            }
+//            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
+//                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
+//                return@launch
+//            }
             
             // 更新最后处理时间
             lastDetectionProcessTime = currentTime
@@ -1323,8 +1324,9 @@ class MainPageViewModel @Inject constructor (
                             0L
                         },
                         faceCount = domainResult.detections.size,
-                        // 如果是新的检测会话，重置hasMovedForward标志
-                        hasMovedForward = if (isNewDetectionSession) false else currentTrackingState.hasMovedForward
+                        // 如果是新的检测会话，重置相关标志
+                        hasMovedForward = if (isNewDetectionSession) false else currentTrackingState.hasMovedForward,
+                        hasTriggeredCenteredAnimation = if (isNewDetectionSession) false else currentTrackingState.hasTriggeredCenteredAnimation
                     )
                     
                     // 立即更新状态
@@ -1431,10 +1433,10 @@ class MainPageViewModel @Inject constructor (
             val currentTime = System.currentTimeMillis()
             
             // 检查是否需要跳过此次检测（基于时间间隔）
-            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
-                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
-                return@launch
-            }
+//            if (currentTime - lastDetectionProcessTime < faceDetectionSettings.detectionInterval) {
+//                Timber.tag("MainPageViewModel").d("⏱️ 跳过检测处理：间隔过短 (${currentTime - lastDetectionProcessTime}ms < ${faceDetectionSettings.detectionInterval}ms)")
+//                return@launch
+//            }
             
             // 更新最后处理时间
             lastDetectionProcessTime = currentTime
@@ -1569,6 +1571,10 @@ class MainPageViewModel @Inject constructor (
         )
     }
 
+    // 用于平滑人脸偏移值，减少抖动
+    private var lastHorizontalOffsets = mutableListOf<Float>()
+    private val MAX_OFFSET_HISTORY = 5 // 保留最近5次的偏移值
+    
     /**
      * 执行人脸居中逻辑
      */
@@ -1576,40 +1582,32 @@ class MainPageViewModel @Inject constructor (
         val horizontalOffset = facePosition.horizontalOffset
         val threshold = faceDetectionSettings.centeringThreshold
         
-        Log.d("MainPageViewModel", "🎯 人脸居中分析: 水平偏移=${String.format("%.3f", horizontalOffset)}, 阈值=$threshold")
+        // 添加当前偏移值到历史记录
+        lastHorizontalOffsets.add(horizontalOffset)
+        // 保持历史记录不超过指定长度
+        if (lastHorizontalOffsets.size > MAX_OFFSET_HISTORY) {
+            lastHorizontalOffsets.removeAt(0)
+        }
         
-        // 检查是否需要调整机器人朝向
+        // 计算平滑后的偏移值（简单移动平均）
+        val smoothedOffset = if (lastHorizontalOffsets.size >= 3) {
+            lastHorizontalOffsets.average().toFloat()
+        } else {
+            horizontalOffset
+        }
+        
+        Log.d("MainPageViewModel", "🎯 人脸居中分析: 原始偏移=${String.format("%.3f", horizontalOffset)}, 平滑偏移=${String.format("%.3f", smoothedOffset)}, 阈值=$threshold")
+        
+        // 检查是否需要调整机器人朝向 - 使用平滑后的偏移值
         when {
-            horizontalOffset > threshold -> {
-                // 人脸在右侧，机器人需要右转
+            smoothedOffset > threshold -> {
+                // 人脸在右侧，机器人需要左转来面向人脸
                 val turnSpeed = kotlin.math.min(
-                    kotlin.math.abs(horizontalOffset) * faceDetectionSettings.maxAdjustmentSpeed,
+                    kotlin.math.abs(smoothedOffset) * faceDetectionSettings.maxAdjustmentSpeed,
                     faceDetectionSettings.maxAdjustmentSpeed
                 )
                 
-                Log.d("MainPageViewModel", "👉 人脸在右侧，机器人右转 (速度: ${String.format("%.2f", turnSpeed)})")
-                
-                // 实际执行小车右转
-                viewModelScope.launch {
-                    try {
-                        Log.d("MainPageViewModel", "🤖 执行小车右转命令")
-                        robotController.turnRight(turnSpeed)
-                    } catch (e: Exception) {
-                        Log.e("MainPageViewModel", "❌ 小车右转命令失败", e)
-                    }
-                }
-                
-                sendChatMessage("正在调整朝向，面向您", false)
-                triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
-            }
-            horizontalOffset < -threshold -> {
-                // 人脸在左侧，机器人需要左转
-                val turnSpeed = kotlin.math.min(
-                    kotlin.math.abs(horizontalOffset) * faceDetectionSettings.maxAdjustmentSpeed,
-                    faceDetectionSettings.maxAdjustmentSpeed
-                )
-                
-                Log.d("MainPageViewModel", "👈 人脸在左侧，机器人左转 (速度: ${String.format("%.2f", turnSpeed)})")
+                Log.d("MainPageViewModel", "👉 人脸在右侧，机器人左转来面向人脸 (速度: ${String.format("%.2f", turnSpeed)})")
                 
                 // 实际执行小车左转
                 viewModelScope.launch {
@@ -1621,25 +1619,57 @@ class MainPageViewModel @Inject constructor (
                     }
                 }
                 
-                sendChatMessage("正在调整朝向，面向您", false)
-                triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
+                // 减少消息频率，只在偏移较大时发送
+                if (smoothedOffset > threshold * 3) {
+                    sendChatMessage("正在调整朝向，面向您", false)
+                    triggerAnimation(RiveAnimationType.LookLeft, AnimationPriority.HIGH)
+                }
+            }
+            smoothedOffset < -threshold -> {
+                // 人脸在左侧，机器人需要右转来面向人脸
+                val turnSpeed = kotlin.math.min(
+                    kotlin.math.abs(smoothedOffset) * faceDetectionSettings.maxAdjustmentSpeed,
+                    faceDetectionSettings.maxAdjustmentSpeed
+                )
+                
+                Log.d("MainPageViewModel", "👈 人脸在左侧，机器人右转来面向人脸 (速度: ${String.format("%.2f", turnSpeed)})")
+                
+                // 实际执行小车右转
+                viewModelScope.launch {
+                    try {
+                        Log.d("MainPageViewModel", "🤖 执行小车右转命令")
+                        robotController.turnRight(turnSpeed)
+                    } catch (e: Exception) {
+                        Log.e("MainPageViewModel", "❌ 小车右转命令失败", e)
+                    }
+                }
+                
+                // 减少消息频率，只在偏移较大时发送
+                if (smoothedOffset < -threshold * 3) {
+                    sendChatMessage("正在调整朝向，面向您", false)
+                    triggerAnimation(RiveAnimationType.LookRight, AnimationPriority.HIGH)
+                }
             }
             else -> {
                 // 人脸已居中，停止移动
                 Log.d("MainPageViewModel", "✅ 人脸已居中，停止调整")
                 stopRobotMovement()
                 
-                // 只有在尚未前进过的情况下，才向前移动
+                // 获取当前状态
                 val currentState = _faceTrackingState.value
+                
+                // 只有在尚未前进过的情况下，才向前移动
                 if (!currentState.hasMovedForward) {
                     moveForwardSlightly()
                     // 更新状态，标记已经前进过
                     _faceTrackingState.value = currentState.copy(hasMovedForward = true)
                 }
                 
-                // 只在刚刚居中时触发动画，避免重复
-                if (currentState.trackingDuration > 1000L) { // 追踪超过1秒才算稳定居中
+                // 只在刚刚居中时触发一次动画，避免重复
+                if (currentState.trackingDuration > 1000L && !currentState.hasTriggeredCenteredAnimation) { // 追踪超过1秒且未触发过居中动画
                     triggerAnimation(RiveAnimationType.Satisfied, AnimationPriority.NORMAL)
+                    // 标记已触发居中动画，避免重复触发
+                    _faceTrackingState.value = currentState.copy(hasTriggeredCenteredAnimation = true)
                 }
             }
         }
