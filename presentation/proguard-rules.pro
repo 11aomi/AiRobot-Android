@@ -5,12 +5,35 @@
 # For more details, see
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# WebView JavaScript接口保护
+-keepclassmembers class app.web.drjackycv.presentation.auth.AuthJSInterface {
+   public *;
+}
+
+# 用户认证相关数据模型
+-keep class app.web.drjackycv.presentation.auth.User { *; }
+-keep class app.web.drjackycv.presentation.auth.AuthState { *; }
+-keep class app.web.drjackycv.presentation.auth.AuthState$** { *; }
+
+# Kotlinx Serialization
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# Keep Serializers
+-keep,includedescriptorclasses class app.web.drjackycv.presentation.auth.**$$serializer { *; }
+-keepclassmembers class app.web.drjackycv.presentation.auth.** {
+    *** Companion;
+}
+-keepclasseswithmembers class app.web.drjackycv.presentation.auth.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

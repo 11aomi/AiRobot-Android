@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.core.DataStore
 import app.web.drjackycv.presentation.base.preference.Settings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -38,5 +39,8 @@ class DataStoreManager @Inject constructor(@ApplicationContext appContext: Conte
         .map { preferences ->
             preferences[Settings.NIGHT_MODE] ?: true
         }
+
+    // 添加对UserDataManager的访问
+    val dataStore: DataStore<androidx.datastore.preferences.core.Preferences> = settingsDataStore
 
 }

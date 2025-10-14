@@ -1,7 +1,5 @@
 ---
-description: 
-globs: 
-alwaysApply: false
+alwaysApply: true
 ---
 description: |
     1. For every Q&A request, automatically generate a markdown (.md) document that preserves the original question and answer sequence and details, with no omissions, for easy troubleshooting and traceability.

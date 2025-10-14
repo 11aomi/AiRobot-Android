@@ -33,6 +33,9 @@ import app.web.drjackycv.presentation.interaction.InteractionTestScreen
 import app.web.drjackycv.presentation.animation.AdaptedRiveAnimation
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.web.drjackycv.presentation.animation.RiveAnimationController
+import app.web.drjackycv.presentation.auth.WebViewLoginScreen
+import app.web.drjackycv.presentation.auth.AuthViewModel
+import app.web.drjackycv.presentation.auth.AuthRoute
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -109,7 +112,10 @@ fun MainPageNavHost(navController: NavHostController) {
                     )
                 }
             ) { paddingValues ->
-                SettingsScreen(modifier = Modifier.padding(paddingValues))
+                SettingsScreen(
+                    navController = navController,
+                    modifier = Modifier.padding(paddingValues)
+                )
             }
         }
         composable(MainPageRoute.Tasks.route) {
@@ -143,6 +149,24 @@ fun MainPageNavHost(navController: NavHostController) {
                     navController.navigate(MainPageRoute.Home.route) {
                         popUpTo(MainPageRoute.Home.route) { inclusive = false }
                     }
+                }
+            )
+        }
+        
+        // WebView登录页面路由
+        composable(AuthRoute.WEBVIEW_LOGIN) {
+            val authViewModel: AuthViewModel = hiltViewModel()
+            
+            WebViewLoginScreen(
+                onLoginSuccess = { user ->
+                    authViewModel.handleLoginSuccess(user)
+                    navController.popBackStack()
+                },
+                onLoginError = { error ->
+                    authViewModel.handleLoginError(error)
+                },
+                onBackClick = {
+                    navController.popBackStack()
                 }
             )
         }

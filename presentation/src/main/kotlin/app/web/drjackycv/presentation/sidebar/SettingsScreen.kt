@@ -33,8 +33,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.web.drjackycv.presentation.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.navigation.NavHostController
 import app.web.drjackycv.data.command.PermissionManagerImpl
 import app.web.drjackycv.data.command.PermissionService
+import app.web.drjackycv.presentation.auth.AuthViewModel
+import app.web.drjackycv.presentation.auth.UserAuthCard
+import app.web.drjackycv.presentation.auth.AuthRoute
 
 
 private val Icons.Filled.Description: ImageVector
@@ -211,8 +215,10 @@ private val Icons.Filled.Security: ImageVector
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
+    navController: NavHostController? = null,
     modifier: Modifier = Modifier,
-    viewModel: SettingsViewModel = hiltViewModel()
+    viewModel: SettingsViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -256,7 +262,18 @@ fun SettingsScreen(
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 用户信息卡片
+        // 用户认证卡片（集成WebView登录功能）
+        navController?.let {
+            UserAuthCard(
+                authViewModel = authViewModel,
+                onLoginClick = {
+                    navController.navigate(AuthRoute.WEBVIEW_LOGIN)
+                },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+        
+        // 用户信息卡片（保留原有的用户名编辑功能，作为备用）
         Card(
             modifier = Modifier
                 .fillMaxWidth()
