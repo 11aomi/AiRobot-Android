@@ -36,6 +36,23 @@ import app.web.drjackycv.presentation.animation.RiveAnimationController
 import app.web.drjackycv.presentation.auth.WebViewLoginScreen
 import app.web.drjackycv.presentation.auth.AuthViewModel
 import app.web.drjackycv.presentation.auth.AuthRoute
+import app.web.drjackycv.presentation.auth.UserDataManager
+import app.web.drjackycv.presentation.webview.WebViewTestScreen
+import app.web.drjackycv.presentation.webview.commands.GetDeviceInfoExecutor
+import androidx.compose.ui.platform.LocalContext
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+/**
+ * Hilt EntryPoint for accessing dependencies in Composables
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface MainPageEntryPoint {
+    fun userDataManager(): UserDataManager
+}
 
 sealed class MainPageRoute(val route: String) {
     object Home : MainPageRoute("home")
@@ -45,6 +62,7 @@ sealed class MainPageRoute(val route: String) {
     object TaskStatusPage : MainPageRoute("task_status_page")
     object ChassisControl : MainPageRoute("chassis_control")
     object InteractionTest : MainPageRoute("interaction_test")
+    object WebViewTest : MainPageRoute("webview_test")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -196,6 +214,26 @@ fun MainPageNavHost(navController: NavHostController) {
                     modifier = Modifier.padding(paddingValues)
                 )
             }
+        }
+        
+        composable(MainPageRoute.WebViewTest.route) {
+            val context = LocalContext.current
+            
+            // 使用 EntryPoint 获取 UserDataManager
+            val entryPoint = remember(context) {
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    MainPageEntryPoint::class.java
+                )
+            }
+            val userDataManager = remember { entryPoint.userDataManager() }
+            val getDeviceInfoExecutor = remember { GetDeviceInfoExecutor(context) }
+            
+            WebViewTestScreen(
+                userDataManager = userDataManager,
+                getDeviceInfoExecutor = getDeviceInfoExecutor,
+                onBackClick = { navController.popBackStack() }
+            )
         }
     }
 } 

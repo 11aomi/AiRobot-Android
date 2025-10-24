@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebView框架测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 8px;
+            font-size: 24px;
+        }
+        
+        h2 {
+            color: #555;
+            margin-bottom: 16px;
+            font-size: 18px;
+        }
+        
+        .status {
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        
+        .button {
+            width: 100%;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-bottom: 8px;
+            transition: background 0.3s;
+        }
+        
+        .button:hover {
+            background: #5568d3;
+        }
+        
+        .button:active {
+            transform: scale(0.98);
+        }
+        
+        .input-group {
+            margin-bottom: 16px;
+        }
+        
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        
+        .result {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        
+        .logs {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .log-entry {
+            margin-bottom: 4px;
+            padding: 4px 0;
+        }
+        
+        .log-time {
+            color: #858585;
+        }
+        
+        .log-success {
+            color: #4ec9b0;
+        }
+        
+        .log-error {
+            color: #f48771;
+        }
+        
+        .log-info {
+            color: #9cdcfe;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 状态显示 -->
+        <div class="card">
+            <h1>🧪 WebView框架测试</h1>
+            <div id="bridgeStatus" class="status info">
+                检查中...
+            </div>
+        </div>
+        
+        <!-- 命令测试 -->
+        <div class="card">
+            <h2>1️⃣ 保存Token测试</h2>
+            <div class="input-group">
+                <label>Token:</label>
+                <input type="text" id="tokenInput" value="test_token_12345" placeholder="输入Token">
+            </div>
+            <div class="input-group">
+                <label>用户名:</label>
+                <input type="text" id="usernameInput" value="测试用户" placeholder="输入用户名">
+            </div>
+            <button class="button" onclick="testSaveToken()">
+                💾 保存Token
+            </button>
+            <div id="saveTokenResult" class="result" style="display: none;"></div>
+        </div>
+        
+        <div class="card">
+            <h2>2️⃣ 获取设备信息测试</h2>
+            <button class="button" onclick="testGetDeviceInfo()">
+                📱 获取设备信息
+            </button>
+            <div id="deviceInfoResult" class="result" style="display: none;"></div>
+        </div>
+        
+        <!-- 日志显示 -->
+        <div class="card">
+            <h2>📋 调用日志</h2>
+            <button class="button" onclick="clearLogs()" style="background: #dc3545;">
+                🗑️ 清空日志
+            </button>
+            <div id="logs" class="logs"></div>
+        </div>
+    </div>
+
+    <script>
+        // ========== 日志系统 ==========
+        function addLog(message, type = 'info') {
+            const logs = document.getElementById('logs');
+            const time = new Date().toLocaleTimeString();
+            const logClass = `log-${type}`;
+            const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : '📝';
+            
+            const logEntry = document.createElement('div');
+            logEntry.className = 'log-entry';
+            logEntry.innerHTML = `<span class="log-time">[${time}]</span> <span class="${logClass}">${icon} ${message}</span>`;
+            
+            logs.appendChild(logEntry);
+            logs.scrollTop = logs.scrollHeight;
+        }
+        
+        function clearLogs() {
+            document.getElementById('logs').innerHTML = '';
+            addLog('日志已清空', 'info');
+        }
+        
+        // ========== 接口检测 ==========
+        function checkBridge() {
+            const statusDiv = document.getElementById('bridgeStatus');
+            
+            if (window.AndroidBridge) {
+                if (window.AndroidBridge.isReady && window.AndroidBridge.isReady()) {
+                    const version = window.AndroidBridge.getInterfaceVersion();
+                    statusDiv.className = 'status success';
+                    statusDiv.textContent = `✅ AndroidBridge已就绪 | 版本: ${version}`;
+                    addLog(`AndroidBridge已就绪，版本: ${version}`, 'success');
+                } else {
+                    statusDiv.className = 'status error';
+                    statusDiv.textContent = '❌ AndroidBridge存在但未就绪';
+                    addLog('AndroidBridge存在但未就绪', 'error');
+                }
+            } else {
+                statusDiv.className = 'status error';
+                statusDiv.textContent = '❌ AndroidBridge不可用（可能在浏览器中运行）';
+                addLog('AndroidBridge不可用', 'error');
+            }
+        }
+        
+        // ========== 命令执行 ==========
+        function executeCommand(commandName, data) {
+            if (!window.AndroidBridge || !window.AndroidBridge.executeCommand) {
+                addLog(`执行失败: AndroidBridge不可用`, 'error');
+                alert('AndroidBridge不可用！请在Android应用中运行。');
+                return false;
+            }
+            
+            const command = {
+                cmd: commandName,
+                data: data
+            };
+            
+            try {
+                const commandJson = JSON.stringify(command);
+                addLog(`发送命令: ${commandName}`, 'info');
+                addLog(`参数: ${commandJson}`, 'info');
+                window.AndroidBridge.executeCommand(commandJson);
+                return true;
+            } catch (error) {
+                addLog(`执行异常: ${error.message}`, 'error');
+                alert('命令执行失败: ' + error.message);
+                return false;
+            }
+        }
+        
+        // ========== 测试函数 ==========
+        function testSaveToken() {
+            const token = document.getElementById('tokenInput').value;
+            const username = document.getElementById('usernameInput').value;
+            
+            if (!token) {
+                alert('请输入Token');
+                return;
+            }
+            
+            const data = {
+                token: token,
+                refreshToken: 'refresh_' + token,
+                userId: 'user_' + Date.now(),
+                username: username,
+                email: username + '@test.com',
+                avatar: null
+            };
+            
+            executeCommand('saveToken', data);
+        }
+        
+        function testGetDeviceInfo() {
+            executeCommand('getDeviceInfo', {});
+        }
+        
+        // ========== Native响应处理 ==========
+        window.onNativeResponse = function(response) {
+            addLog('收到Native响应', 'info');
+            addLog(JSON.stringify(response, null, 2), 'info');
+            
+            if (response.code === 1) {
+                addLog('命令执行成功', 'success');
+                
+                // 根据返回数据判断是哪个命令的响应
+                if (response.data.saved !== undefined) {
+                    // saveToken响应
+                    const resultDiv = document.getElementById('saveTokenResult');
+                    resultDiv.style.display = 'block';
+                    resultDiv.textContent = JSON.stringify(response.data, null, 2);
+                    addLog(`Token保存成功! userId: ${response.data.userId}`, 'success');
+                } else if (response.data.androidId !== undefined) {
+                    // getDeviceInfo响应
+                    const resultDiv = document.getElementById('deviceInfoResult');
+                    resultDiv.style.display = 'block';
+                    resultDiv.textContent = JSON.stringify(response.data, null, 2);
+                    addLog(`设备型号: ${response.data.model}, 电量: ${response.data.batteryLevel}%`, 'success');
+                }
+            } else {
+                addLog(`命令执行失败: ${response.message}`, 'error');
+                alert('命令执行失败: ' + response.message);
+            }
+        };
+        
+        // ========== 初始化 ==========
+        window.addEventListener('load', function() {
+            addLog('页面加载完成', 'info');
+            checkBridge();
+        });
+    </script>
+</body>
+</html>
+
