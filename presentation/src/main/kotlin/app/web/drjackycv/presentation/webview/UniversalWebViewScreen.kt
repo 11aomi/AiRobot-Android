@@ -112,7 +112,10 @@ fun UniversalWebViewScreen(
                         // 1. 基础配置
                         setupWebView(config)
                         
-                        // 2. 设置WebViewClient
+                        // 2. 设置WebView的初始缩放
+                        setInitialScale(100)
+                        
+                        // 3. 设置WebViewClient
                         webViewClient = UniversalWebViewClient(
                             config = config,
                             onPageStarted = {
@@ -130,7 +133,7 @@ fun UniversalWebViewScreen(
                             }
                         )
                         
-                        // 3. 添加JavaScript接口
+                        // 4. 添加JavaScript接口
                         addJavascriptInterface(
                             UniversalJSInterface(
                                 commandHandler = commandHandler,
@@ -140,14 +143,16 @@ fun UniversalWebViewScreen(
                             "AndroidBridge"  // Web端通过 window.AndroidBridge 调用
                         )
                         
-                        // 4. 加载URL
+                        // 5. 加载URL
                         loadUrl(config.url)
                         
                         // 保存WebView实例
                         webViewInstance = this
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(0.dp)
             )
 
             // 加载指示器
@@ -220,6 +225,12 @@ private fun WebView.setupWebView(config: WebViewConfig) {
     
     // 启用硬件加速
     setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+    
+    // 设置WebView的布局参数
+    layoutParams = android.view.ViewGroup.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+    )
 }
 
 /**
@@ -242,10 +253,33 @@ private class UniversalWebViewClient(
         super.onPageFinished(view, url)
         Timber.d("WebView加载完成: $url")
         
-        // 注入通用JavaScript代码（可选）
+        // 注入CSS来修复显示问题
         view?.evaluateJavascript("""
             (function() {
-                console.log('AiRobot WebView已就绪');
+                // 确保页面完全显示
+                document.body.style.overflow = 'auto';
+                document.body.style.height = '100%';
+                document.documentElement.style.height = '100%';
+                
+                // 修复可能的视口问题
+                var viewport = document.querySelector('meta[name="viewport"]');
+                if (!viewport) {
+                    viewport = document.createElement('meta');
+                    viewport.name = 'viewport';
+                    document.head.appendChild(viewport);
+                }
+                viewport.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+                
+                // 确保所有元素可见
+                var allElements = document.querySelectorAll('*');
+                for (var i = 0; i < allElements.length; i++) {
+                    var element = allElements[i];
+                    if (element.style.display === 'none' && element.offsetHeight === 0) {
+                        element.style.display = 'block';
+                    }
+                }
+                
+                console.log('AiRobot WebView已就绪，CSS修复已完成');
                 
                 // 检查接口是否可用
                 if (window.AndroidBridge && window.AndroidBridge.isReady()) {
@@ -255,7 +289,10 @@ private class UniversalWebViewClient(
             })();
         """.trimIndent(), null)
         
-        url?.let { onPageFinished(it) }
+        // 等待页面完全渲染
+        view?.postDelayed({
+            url?.let { onPageFinished(it) }
+        }, 1000)
     }
 
     override fun onReceivedError(
@@ -289,6 +326,11 @@ private class UniversalWebViewClient(
         
         // 允许在WebView内导航
         return false
+    }
+
+    override fun onScaleChanged(view: WebView?, oldScale: Float, newScale: Float) {
+        super.onScaleChanged(view, oldScale, newScale)
+        Timber.d("WebView缩放变化: $oldScale -> $newScale")
     }
 }
 

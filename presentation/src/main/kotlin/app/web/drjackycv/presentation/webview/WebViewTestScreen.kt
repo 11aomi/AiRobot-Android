@@ -201,7 +201,7 @@ fun WebViewTestScreen(
                             value = customUrl,
                             onValueChange = { customUrl = it },
                             label = { Text("输入URL") },
-                            placeholder = { Text("https://example.com") },
+                            placeholder = { Text("https://robottest.huakefuture.com/#/login") },
                             modifier = Modifier.fillMaxWidth()
                         )
                         
