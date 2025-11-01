@@ -12,9 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavController
 import app.web.drjackycv.presentation.auth.UserDataManager
-import app.web.drjackycv.presentation.webview.commands.GetDeviceInfoExecutor
-import app.web.drjackycv.presentation.webview.commands.SaveTokenExecutor
+import app.web.drjackycv.presentation.webview.commands.*
+import app.web.drjackycv.presentation.webview.NavigationEvent
+import app.web.drjackycv.presentation.mainpage.MainPageRoute
 
 /**
  * WebView框架测试页面
@@ -26,19 +28,45 @@ import app.web.drjackycv.presentation.webview.commands.SaveTokenExecutor
 fun WebViewTestScreen(
     userDataManager: UserDataManager,
     getDeviceInfoExecutor: GetDeviceInfoExecutor,
+    navController: NavController? = null,
     onBackClick: () -> Unit
 ) {
+    val context = LocalContext.current
     var showWebView by remember { mutableStateOf(false) }
     var selectedConfig by remember { mutableStateOf<TestConfig?>(null) }
     
-    // 创建SaveTokenExecutor
-    val saveTokenExecutor = remember { SaveTokenExecutor(userDataManager) }
+    // 创建NavigationManager（用于WebView中的导航）
+    val navigationManager = remember { NavigationManager() }
     
-    // 创建通用命令处理器
-    val commandHandler = remember(saveTokenExecutor, getDeviceInfoExecutor) {
+    // 监听导航事件
+    LaunchedEffect(navigationManager) {
+        navigationManager.navigationEvents.collect { event ->
+            when (event) {
+                is NavigationEvent.NavigateToChassisControl -> {
+                    // 导航到小车控制页面
+                    navController?.navigate(MainPageRoute.ChassisControl.route)
+                }
+                is NavigationEvent.NavigateToRoute -> {
+                    // 导航到指定路由
+                    navController?.navigate(event.route)
+                }
+            }
+        }
+    }
+    
+    // 创建所有命令执行器（避免注入问题，使用LocalContext）
+    val commandHandler = remember(context, userDataManager, navigationManager) {
         CommandHandlerBuilder()
-            .register("saveToken", saveTokenExecutor)
+            // Production Ready 命令
+            .register("saveToken", SaveTokenExecutor(userDataManager))
+            .register("getToken", GetTokenExecutor(userDataManager))
             .register("getDeviceInfo", getDeviceInfoExecutor)
+            // Demo 命令
+            .register("updateApk", UpdateApkExecutor(context))
+            .register("showControl", ShowControlExecutor(navigationManager))
+            .register("switchMode", SwitchModeExecutor(context))
+            .register("checkBattery", CheckBatteryExecutor(context))
+            .register("takePhoto", TakePhotoExecutor(context))
             .build()
     }
     
@@ -76,9 +104,56 @@ fun WebViewTestScreen(
             ) {
                 // 标题
                 Text(
-                    text = "选择要测试的WebView页面",
+                    text = "WebView接口测试",
                     style = MaterialTheme.typography.headlineSmall
                 )
+                
+                Text(
+                    text = "已注册 8 个命令：saveToken, getToken, getDeviceInfo, updateApk, showControl, switchMode, checkBattery, takePhoto",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                
+                // 命令测试卡片
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "🧪 接口测试页面",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        
+                        Text(
+                            text = "使用本地HTML测试所有接口功能",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        
+                        TestConfigButton(
+                            title = "完整接口测试",
+                            description = "测试所有8个接口（本地HTML）",
+                            onClick = {
+                                selectedConfig = TestConfig(
+                                    name = "接口测试",
+                                    config = WebViewConfig(
+                                        url = "file:///android_asset/test_all_commands.html",
+                                        title = "接口测试",
+                                        allowedDomains = emptyList(),
+                                        showToolbar = true,
+                                        showBackButton = true
+                                    )
+                                )
+                                showWebView = true
+                            }
+                        )
+                    }
+                }
                 
                 // 预定义配置测试
                 Card(
@@ -163,14 +238,50 @@ fun WebViewTestScreen(
                         )
                         
                         TestConfigButton(
-                            title = "本地测试页面",
-                            description = "加载assets/test_webview.html",
+                            title = "基础测试页面",
+                            description = "测试saveToken和getDeviceInfo",
                             onClick = {
                                 selectedConfig = TestConfig(
-                                    name = "本地测试",
+                                    name = "基础测试",
                                     config = WebViewConfig(
                                         url = "file:///android_asset/test_webview.html",
-                                        title = "本地测试",
+                                        title = "基础测试",
+                                        allowedDomains = emptyList(),
+                                        showToolbar = true,
+                                        showBackButton = true
+                                    )
+                                )
+                                showWebView = true
+                            }
+                        )
+                        
+                        TestConfigButton(
+                            title = "Token测试",
+                            description = "测试saveToken和getToken",
+                            onClick = {
+                                selectedConfig = TestConfig(
+                                    name = "Token测试",
+                                    config = WebViewConfig(
+                                        url = "file:///android_asset/test_token.html",
+                                        title = "Token测试",
+                                        allowedDomains = emptyList(),
+                                        showToolbar = true,
+                                        showBackButton = true
+                                    )
+                                )
+                                showWebView = true
+                            }
+                        )
+                        
+                        TestConfigButton(
+                            title = "机器人控制测试",
+                            description = "测试switchMode和checkBattery",
+                            onClick = {
+                                selectedConfig = TestConfig(
+                                    name = "机器人控制",
+                                    config = WebViewConfig(
+                                        url = "file:///android_asset/test_robot_control.html",
+                                        title = "机器人控制测试",
                                         allowedDomains = emptyList(),
                                         showToolbar = true,
                                         showBackButton = true
@@ -241,19 +352,23 @@ fun WebViewTestScreen(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "• 确保Web页面已正确集成AndroidBridge接口",
+                            text = "• 已注册全部8个命令执行器，避免注入闪退",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            text = "• 使用Chrome远程调试查看Web端日志",
+                            text = "• 使用Chrome远程调试查看Web端日志 (chrome://inspect)",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            text = "• 查看Logcat搜索'WebView'关键字",
+                            text = "• 查看Logcat搜索'WebView'关键字查看命令执行",
                             style = MaterialTheme.typography.bodySmall
                         )
                         Text(
-                            text = "• 本地测试页面路径: app/src/main/assets/test_webview.html",
+                            text = "• Production接口: saveToken, getToken, getDeviceInfo",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            text = "• Demo接口: updateApk, showControl, switchMode, checkBattery, takePhoto",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
