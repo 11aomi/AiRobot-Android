@@ -122,7 +122,13 @@ fun createDefaultCommandHandler(
         .register("saveToken", SaveTokenExecutor(userDataManager))
         .register("getDeviceInfo", getDeviceInfoExecutor)
         // 未来可以继续添加更多命令
-        // .register("robotControl", RobotControlExecutor(...))
+        // 查看 AllCommandsExample.kt 了解所有可用命令
         .build()
 }
+
+/**
+ * 示例5：使用所有命令（完整版）
+ * 
+ * 查看 commands/AllCommandsExample.kt 了解如何注册所有命令
+ */
 

@@ -1,0 +1,119 @@
+{
+  "interfaces": [
+    {
+      "cmd": "saveToken",
+      "direction": "webview→android",
+      "desc": "保存登录token",
+      "difficulty": 1,
+      "functional_requirement": "WebView 登录成功后调用；原生需将 token 保存至本地存储文件（如SharedPreferences或文件系统）。同时新增 getToken 接口供 WebView 获取已保存的 token。",
+      "input_params": {
+        "token": "string // 登录后获取的身份令牌"
+      },
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": "object // 空对象"
+      }
+    },
+    {
+      "cmd": "getDeviceInfo",
+      "direction": "webview→android",
+      "desc": "查询设备信息",
+      "difficulty": 2,
+      "functional_requirement": "获取设备基础信息（android_id、device_id、版本号），直接返回当前设备数据。",
+      "input_params": {},
+      "output_params": {
+        "code": "int // 1=成功",
+        "data": {
+          "android_id": "string",
+          "device_id": "string",
+          "version": "string"
+        }
+      }
+    },
+    {
+      "cmd": "updateApk",
+      "direction": "webview→android",
+      "desc": "检测更新",
+      "difficulty": 2,
+      "functional_requirement": "访问 version_api（https://robottest.huakefuture.com/api/version），与当前版本号比对；若发现新版本则自动下载APK至本地 updates 文件夹。",
+      "input_params": {},
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": {}
+      }
+    },
+    {
+      "cmd": "showControl",
+      "direction": "webview→android",
+      "desc": "拉起遥控页面",
+      "difficulty": 1,
+      "functional_requirement": "打开原生遥控界面，页面路径为 presentation/chassis/ChassisControlScreen.kt。",
+      "input_params": {},
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": {}
+      }
+    },
+    {
+      "cmd": "switchMode",
+      "direction": "webview→android",
+      "desc": "切换机器人模式",
+      "difficulty": 2,
+      "functional_requirement": "切换机器人运行模式（1=睡眠，2=静息，3=探索）；当前仅写入配置文件保存状态，具体模式行为待后续开发。",
+      "input_params": {
+        "mode": "int // 1=睡眠, 2=静息, 3=探索"
+      },
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": {}
+      }
+    },
+    {
+      "cmd": "checkBattery",
+      "direction": "webview→android",
+      "desc": "查询电量",
+      "difficulty": 2,
+      "functional_requirement": "获取机器人及手机当前电量；原生层需调用系统API（BatteryManager）并与机器人主控通信同步数据。",
+      "input_params": {},
+      "output_params": {
+        "code": "int // 1=成功",
+        "data": {
+          "mobile": "int // 手机电量 1-100",
+          "robot": "int // 机器人电量 1-100"
+        }
+      }
+    },
+    {
+      "cmd": "takePhoto",
+      "direction": "webview→android",
+      "desc": "拍照",
+      "difficulty": 3,
+      "functional_requirement": "暂未开发；原生需创建拍照框架接口，唤起拍照页面（CameraX或系统相机），后续扩展文件保存与回传功能。",
+      "input_params": {
+        "id": "int // 关联的照片ID"
+      },
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": {}
+      }
+    },
+    {
+      "cmd": "playByProductId",
+      "direction": "android→webview",
+      "desc": "播放指定产品",
+      "difficulty": 2,
+      "functional_requirement": "原生发送指令至WebView，根据产品ID触发播放；当前先实现UI框架（弹出展示页面），后续补充播放逻辑。",
+      "input_params": {
+        "id": "int // 产品ID"
+      },
+      "output_params": {
+        "code": "int // 1=成功，-1=失败",
+        "data": {}
+      }
+    }
+  ],
+  "extra": {
+    "version_api": "https://robottest.huakefuture.com/api/version",
+    "product_list_api": "https://robottest.huakefuture.com/api/products"
+  }
+}

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>机器人控制测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: white;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .card h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+        }
+        .mode-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .mode-btn {
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            background: white;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.3s;
+        }
+        .mode-btn:active, .mode-btn.active {
+            border-color: #667eea;
+            background: #f5f5ff;
+        }
+        .mode-btn .icon {
+            font-size: 32px;
+            margin-bottom: 5px;
+        }
+        .mode-btn .label {
+            font-size: 14px;
+            font-weight: bold;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        button:active {
+            background: #5568d3;
+        }
+        .battery-display {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin: 15px 0;
+        }
+        .battery-item {
+            background: #f5f5f5;
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+        }
+        .battery-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+        .battery-percent {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4CAF50;
+        }
+        .battery-label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+        .result {
+            background: #f5f5f5;
+            border-radius: 8px;
+            padding: 15px;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 机器人控制测试</h1>
+        
+        <div class="card">
+            <h2>🎮 切换运行模式</h2>
+            <div class="mode-buttons">
+                <div class="mode-btn" onclick="switchMode(1)">
+                    <div class="icon">😴</div>
+                    <div class="label">睡眠模式</div>
+                </div>
+                <div class="mode-btn active" onclick="switchMode(2)">
+                    <div class="icon">🧘</div>
+                    <div class="label">静息模式</div>
+                </div>
+                <div class="mode-btn" onclick="switchMode(3)">
+                    <div class="icon">🔍</div>
+                    <div class="label">探索模式</div>
+                </div>
+            </div>
+            <div style="font-size: 13px; color: #666;">
+                当前模式：<span id="currentMode" style="font-weight: bold; color: #667eea;">静息模式</span>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>🔋 电量查询</h2>
+            <button onclick="checkBattery()">查询当前电量</button>
+            <div class="battery-display" id="batteryDisplay" style="display: none;">
+                <div class="battery-item">
+                    <div class="battery-icon">📱</div>
+                    <div class="battery-percent" id="mobileBattery">--</div>
+                    <div class="battery-label">手机电量</div>
+                </div>
+                <div class="battery-item">
+                    <div class="battery-icon">🤖</div>
+                    <div class="battery-percent" id="robotBattery">--</div>
+                    <div class="battery-label">机器人电量</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>🎯 遥控功能</h2>
+            <button onclick="showControl()">打开遥控页面</button>
+            <div style="font-size: 13px; color: #666; margin-top: 10px;">
+                点击后将打开原生遥控界面
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>📊 执行结果</h2>
+            <div id="results" class="result">等待测试...</div>
+        </div>
+    </div>
+
+    <script>
+        let resultsDiv = document.getElementById('results');
+        let currentModeIndex = 2; // 默认静息模式
+        
+        const modeNames = {
+            1: '😴 睡眠模式',
+            2: '🧘 静息模式',
+            3: '🔍 探索模式'
+        };
+        
+        window.onload = function() {
+            if (window.AndroidBridge) {
+                log('✅ AndroidBridge已就绪');
+                // 自动查询一次电量
+                setTimeout(() => checkBattery(), 1000);
+            } else {
+                log('❌ AndroidBridge未找到');
+            }
+        };
+        
+        function log(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            resultsDiv.textContent += `[${timestamp}] ${message}\n`;
+            resultsDiv.scrollTop = resultsDiv.scrollHeight;
+        }
+        
+        window.onNativeResponse = function(response) {
+            log('📥 收到响应: ' + JSON.stringify(response, null, 2));
+            
+            // 处理电量响应
+            if (response.code === 1 && response.data.mobile !== undefined) {
+                updateBatteryDisplay(response.data);
+            }
+        };
+        
+        function executeCommand(cmd, data) {
+            if (!window.AndroidBridge) {
+                log('❌ AndroidBridge不可用');
+                return;
+            }
+            const command = { cmd: cmd, data: data || {} };
+            log('📤 发送命令: ' + cmd);
+            window.AndroidBridge.executeCommand(JSON.stringify(command));
+        }
+        
+        function switchMode(mode) {
+            currentModeIndex = mode;
+            
+            // 更新UI
+            document.querySelectorAll('.mode-btn').forEach((btn, index) => {
+                btn.classList.toggle('active', index + 1 === mode);
+            });
+            document.getElementById('currentMode').textContent = modeNames[mode];
+            
+            // 发送命令
+            executeCommand('switchMode', { mode: mode });
+        }
+        
+        function checkBattery() {
+            executeCommand('checkBattery', {});
+        }
+        
+        function showControl() {
+            executeCommand('showControl', {});
+        }
+        
+        function updateBatteryDisplay(data) {
+            document.getElementById('batteryDisplay').style.display = 'grid';
+            document.getElementById('mobileBattery').textContent = data.mobile + '%';
+            document.getElementById('robotBattery').textContent = data.robot + '%';
+            
+            // 更新颜色
+            const mobileColor = data.mobile > 50 ? '#4CAF50' : data.mobile > 20 ? '#FF9800' : '#F44336';
+            const robotColor = data.robot > 50 ? '#4CAF50' : data.robot > 20 ? '#FF9800' : '#F44336';
+            document.getElementById('mobileBattery').style.color = mobileColor;
+            document.getElementById('robotBattery').style.color = robotColor;
+        }
+    </script>
+</body>
+</html>
+
