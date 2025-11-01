@@ -232,6 +232,7 @@ fun MainPageNavHost(navController: NavHostController) {
             WebViewTestScreen(
                 userDataManager = userDataManager,
                 getDeviceInfoExecutor = getDeviceInfoExecutor,
+                navController = navController,
                 onBackClick = { navController.popBackStack() }
             )
         }
