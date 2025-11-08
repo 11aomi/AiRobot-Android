@@ -181,6 +181,14 @@ dependencies {
     implementation(project(":rivekit"))
     // implementation(project(":visionkit"))  // 已被 aivision-library 替代
     implementation(project(":aivision-library"))
+    
+    // CameraX for photo capture
+    implementation("androidx.camera:camera-core:1.3.1")
+    implementation("androidx.camera:camera-camera2:1.3.1")
+    implementation("androidx.camera:camera-lifecycle:1.3.1")
+    
+    // Guava for ListenableFuture support
+    implementation("com.google.guava:guava:31.1-android")
 }
 
 ksp {
