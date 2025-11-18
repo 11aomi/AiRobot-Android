@@ -20,13 +20,17 @@ fun RiveAnimationWithController(
     // 订阅控制器状态
     val controllerState by animationController.controllerState.collectAsStateWithLifecycle()
     
+    // 订阅暂停状态
+    val isPaused by animationController.isPaused.collectAsStateWithLifecycle()
+    
     // 将我们的动画类型转换为 ExampleAnimationType
     val animationType = remember(controllerState.currentAnimation) {
         mutableStateOf(mapToExampleAnimationType(controllerState.currentAnimation))
     }
     
-    // 监听控制器状态变化
-    LaunchedEffect(controllerState.currentAnimation, controllerState.isPlaying) {
+    // 监听控制器状态变化（只在未暂停时更新）
+    LaunchedEffect(controllerState.currentAnimation, controllerState.isPlaying, isPaused) {
+        if (!isPaused) {
         val newType = mapToExampleAnimationType(controllerState.currentAnimation)
         animationType.value = newType
         
@@ -37,8 +41,13 @@ fun RiveAnimationWithController(
             - 队列长度: ${controllerState.animationQueue.size}
             - 正在播放: ${controllerState.isPlaying}
         """.trimIndent())
+        } else {
+            android.util.Log.w("RiveAnimationWithController", "⏸️ 控制器已暂停，跳过状态更新")
+        }
     }
     
+    // 只在未暂停时渲染动画
+    if (!isPaused) {
     // 使用真正的 ExampleAnimation
     ExampleAnimation(
         type = animationType,
@@ -49,6 +58,12 @@ fun RiveAnimationWithController(
             onStateChanged(mappedState)
         }
     )
+    } else {
+        // 暂停时显示占位符
+        androidx.compose.foundation.layout.Box(modifier = modifier) {
+            android.util.Log.d("RiveAnimationWithController", "⏸️ 显示暂停占位符")
+        }
+    }
 }
 
 // 将我们的动画类型映射到真正的 ExampleAnimationType

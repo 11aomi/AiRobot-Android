@@ -98,6 +98,10 @@ class RiveAnimationController @Inject constructor(
     private val _currentAnimationType = mutableStateOf<RiveAnimationType>(RiveAnimationType.Blink)
     val currentAnimationType: State<RiveAnimationType> = _currentAnimationType
     
+    // 添加一个暂停标志，用于在页面退出时停止所有动画操作
+    private val _isPaused = MutableStateFlow(false)
+    val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
+    
     init {
         Log.d("🔵 RiveController", "===== ViewModel 初始化 =====")
         // 监听表情管理器的状态变化
@@ -134,15 +138,18 @@ class RiveAnimationController @Inject constructor(
         Log.w("🔴 RiveController", "当前动画队列长度: ${_controllerState.value.animationQueue.size}")
         Log.w("🔴 RiveController", "当前是否播放中: ${_controllerState.value.isPlaying}")
         
-        super.onCleared()
-        
-        // ViewModel 被销毁时清空动画队列
+        // 先清空动画队列和状态，阻止新的操作
         _controllerState.value = _controllerState.value.copy(
             animationQueue = emptyList(),
             isPlaying = false,
             currentAnimation = RiveAnimationType.Blink
         )
         _currentAnimationType.value = RiveAnimationType.Blink
+        Log.w("🔴 RiveController", "已清空队列和状态")
+        
+        // 然后才调用 super.onCleared() 取消所有协程
+        // 这样可以确保正在运行的协程看到空队列，快速退出
+        super.onCleared()
         
         Log.w("🔴 RiveController", "===== ViewModel onCleared 完成 =====")
     }
@@ -150,6 +157,12 @@ class RiveAnimationController @Inject constructor(
     // 添加动画到队列
     fun queueAnimation(item: AnimationQueueItem) {
         viewModelScope.launch {
+            // 如果已暂停，直接返回
+            if (_isPaused.value) {
+                Log.w("🟢 queueAnimation", "控制器已暂停，忽略动画: ${item.animationType}")
+                return@launch
+            }
+            
             Log.d("🟢 queueAnimation", ">>>>>>> ${item.animationType}, priority: ${item.priority}")
             Log.d("🟢 queueAnimation", "当前队列长度: ${_controllerState.value.animationQueue.size}, 是否播放中: ${_controllerState.value.isPlaying}")
             
@@ -237,6 +250,18 @@ class RiveAnimationController @Inject constructor(
         try {
             while (true) {
                 loopCount++
+                
+                // 如果已暂停，立即退出
+                if (_isPaused.value) {
+                    Log.w("🟡 executeAnimation", "控制器已暂停，退出动画循环（循环了 $loopCount 次）")
+                    _controllerState.value = _controllerState.value.copy(
+                        isPlaying = false,
+                        currentAnimation = RiveAnimationType.Blink
+                    )
+                    _currentAnimationType.value = RiveAnimationType.Blink
+                    break
+                }
+                
                 Log.d("🟡 executeAnimation", "循环第 $loopCount 次, 队列信息: ${getQueueInfo()}")
                 
                 val queue = _controllerState.value.animationQueue
@@ -271,9 +296,32 @@ class RiveAnimationController @Inject constructor(
                 val safeDuration = kotlin.math.min(nextItem.duration, 2000L)
                 
                 Log.d("🟡 executeAnimation", "开始 delay ${safeDuration}ms...")
-                // 等待动画完成（这里可能会抛出 CancellationException）
-                delay(safeDuration)
-                Log.d("🟡 executeAnimation", "delay 完成，继续下一个动画")
+                
+                // 🔧 关键修复：将长 delay 拆分成多个短 delay，每次检查暂停状态
+                // 这样可以快速响应 pause() 调用，最坏情况 50ms 内退出
+                val checkInterval = 50L  // 每 50ms 检查一次
+                var elapsed = 0L
+                
+                while (elapsed < safeDuration) {
+                    // 每次循环都检查是否暂停
+                    if (_isPaused.value) {
+                        Log.w("🟡 executeAnimation", "⏸️ delay 中检测到暂停，提前退出（已等待 ${elapsed}ms）")
+                        break
+                    }
+                    
+                    val remainingTime = safeDuration - elapsed
+                    val delayTime = kotlin.math.min(checkInterval, remainingTime)
+                    
+                    try {
+                        delay(delayTime)
+                        elapsed += delayTime
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        Log.w("🟡 executeAnimation", "⏸️ delay 被取消（已等待 ${elapsed}ms）")
+                        throw e
+                    }
+                }
+                
+                Log.d("🟡 executeAnimation", "delay 完成，继续下一个动画（总时长 ${elapsed}ms）")
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             // 协程被取消（页面退出等），这是正常情况
@@ -401,5 +449,39 @@ class RiveAnimationController @Inject constructor(
             )
         )
         Log.d("RiveAnimationController", "手动切换表情: ${emotion.displayName}")
+    }
+    
+    /**
+     * 暂停动画控制器
+     * 用于在页面退出时停止所有动画操作
+     */
+    fun pause() {
+        Log.w("⏸️ RiveController", "===== 暂停动画控制器 =====")
+        _isPaused.value = true
+        
+        // 清空队列和停止播放
+        _controllerState.value = _controllerState.value.copy(
+            animationQueue = emptyList(),
+            isPlaying = false
+        )
+        
+        Log.w("⏸️ RiveController", "===== 动画控制器已暂停 =====")
+    }
+    
+    /**
+     * 恢复动画控制器
+     * 用于在页面返回时重新启动动画
+     */
+    fun resume() {
+        Log.d("▶️ RiveController", "===== 恢复动画控制器 =====")
+        _isPaused.value = false
+        
+        // 重置到默认状态
+        _currentAnimationType.value = RiveAnimationType.Blink
+        _controllerState.value = _controllerState.value.copy(
+            currentAnimation = RiveAnimationType.Blink
+        )
+        
+        Log.d("▶️ RiveController", "===== 动画控制器已恢复 =====")
     }
 } 

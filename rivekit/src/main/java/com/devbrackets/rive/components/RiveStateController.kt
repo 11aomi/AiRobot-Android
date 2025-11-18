@@ -40,25 +40,42 @@ class RiveStateController {
 
     fun detachView() {
         Log.d("🟠 RiveStateController", "===== detachView 开始 =====")
+        
+        // 🔧 关键修复：先检查是否已经 detached，避免重复清理
+        if (isDetached) {
+            Log.w("🟠 RiveStateController", "已经 detached，跳过重复清理")
+            return
+        }
+        
         try {
-            // 先设置 isDetached 标志，立即中断所有等待操作
+            // 立即设置 isDetached 标志，中断所有等待操作
             isDetached = true
+            Log.d("🟠 RiveStateController", "已设置 isDetached = true")
             
-            animationView.value?.let { view ->
+            // 立即清空 animationView，让所有等待的协程收到 null
+            val currentView = animationView.value
+            animationView.tryEmit(null)
+            Log.d("🟠 RiveStateController", "已清空 animationView flow")
+            
+            // 然后才清理实际的 view
+            currentView?.let { view ->
                 Log.d("🟠 RiveStateController", "准备 detach view: $view")
-                detachView(view)
-                Log.d("🟠 RiveStateController", "detach view 完成")
+                try {
+                    detachView(view)
+                    Log.d("🟠 RiveStateController", "detach view 完成")
+                } catch (e: Exception) {
+                    Log.e("🟠 RiveStateController", "detach view 出错", e)
+                    // 继续执行，不抛出异常
+                }
             } ?: Log.d("🟠 RiveStateController", "animationView 为空，无需 detach")
             
-            // 清空 animationView，确保所有等待的 flow 立即收到 null
-            animationView.tryEmit(null)
             Log.d("🟠 RiveStateController", "===== detachView 完成 =====")
         } catch (e: Exception) {
             Log.e("🟠 RiveStateController", "===== detachView 异常 =====", e)
-            // 即使出现异常也要设置标志
+            // 确保标志被设置
             isDetached = true
             animationView.tryEmit(null)
-            throw e
+            // 不重新抛出异常，避免崩溃
         }
     }
 

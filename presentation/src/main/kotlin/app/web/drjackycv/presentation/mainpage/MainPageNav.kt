@@ -116,9 +116,8 @@ fun MainPageNavHost(navController: NavHostController) {
                         title = { Text("设置") },
                         navigationIcon = {
                             IconButton(onClick = { 
-                                navController.navigate(MainPageRoute.Home.route) {
-                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
-                                }
+                                // 🔧 修复：使用 popBackStack() 替代复杂的导航逻辑
+                                navController.popBackStack()
                             }) {
                                 Icon(
                                     painter = painterResource(id = android.R.drawable.ic_menu_revert),
@@ -143,9 +142,8 @@ fun MainPageNavHost(navController: NavHostController) {
                         title = { Text("模式") },
                         navigationIcon = {
                             IconButton(onClick = { 
-                                navController.navigate(MainPageRoute.Home.route) {
-                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
-                                }
+                                // 🔧 修复：使用 popBackStack() 替代复杂的导航逻辑
+                                navController.popBackStack()
                             }) {
                                 Icon(
                                     painter = painterResource(id = android.R.drawable.ic_menu_revert),
@@ -164,9 +162,8 @@ fun MainPageNavHost(navController: NavHostController) {
         composable(MainPageRoute.ChassisControl.route) {
             ChassisControlRoute(
                 onBackClick = { 
-                    navController.navigate(MainPageRoute.Home.route) {
-                        popUpTo(MainPageRoute.Home.route) { inclusive = false }
-                    }
+                    // 🔧 修复：使用 popBackStack() 替代复杂的导航逻辑
+                    navController.popBackStack()
                 }
             )
         }
@@ -196,8 +193,14 @@ fun MainPageNavHost(navController: NavHostController) {
                         title = { Text("交互测试", color = Color.White) },
                         navigationIcon = {
                             IconButton(onClick = { 
-                                navController.navigate(MainPageRoute.Home.route) {
-                                    popUpTo(MainPageRoute.Home.route) { inclusive = false }
+                                // 🔧 修复：使用简单的 popBackStack() 替代复杂的导航逻辑
+                                // 原来的逻辑可能导致导航栈混乱和 Rive 状态错乱
+                                android.util.Log.d("🔵 NavFix", "===== 点击返回按钮 =====")
+                                try {
+                                    val result = navController.popBackStack()
+                                    android.util.Log.d("🔵 NavFix", "===== popBackStack 返回: $result =====")
+                                } catch (e: Exception) {
+                                    android.util.Log.e("🔵 NavFix", "===== popBackStack 异常 =====", e)
                                 }
                             }) {
                                 Icon(

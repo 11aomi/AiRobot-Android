@@ -23,6 +23,22 @@ public fun ExampleAnimation(
     onStateChanged: (ExampleAnimationState) -> Unit = {},
 ) {
     val stateController = remember { RiveStateController() }
+    
+    // 🔧 关键修复：当组件离开组合树时，立即 detach
+    DisposableEffect(stateController) {
+        android.util.Log.d("🟢 ExampleAnimation", "===== ExampleAnimation 组合 =====")
+        
+        onDispose {
+            android.util.Log.w("🔴 ExampleAnimation", "===== ExampleAnimation 移除，立即 detach =====")
+            try {
+                // 立即 detach，释放 Rive 资源
+                stateController.detachView()
+                android.util.Log.w("🔴 ExampleAnimation", "===== detach 完成 =====")
+            } catch (e: Exception) {
+                android.util.Log.e("🔴 ExampleAnimation", "===== detach 异常 =====", e)
+            }
+        }
+    }
 
     RiveAnimation(
         animation = remember {
@@ -58,25 +74,62 @@ private fun SyncState(
     // Needed otherwise the DisposableEffect would only ever reference the first onStateChanged
     val stateCallback = rememberUpdatedState(onStateChanged)
     val previousState = remember { mutableStateOf(ExampleAnimationState.UNKNOWN) }
+    
+    // 添加一个标志来跟踪组件是否已经被销毁
+    val isActive = remember { mutableStateOf(true) }
 
+    // 修改 LaunchedEffect，添加活跃检查和超时保护
     LaunchedEffect(type.value, controller) {
-        controller.applyState(type.value)
+        // 只在组件活跃时才应用状态
+        if (isActive.value) {
+            android.util.Log.d("🟡 SyncState", "开始 applyState: ${type.value}")
+            try {
+                // 🔧 添加超时保护：最多等待 300ms
+                // 避免在 isLoadedAndPlaying() 中无限等待
+                kotlinx.coroutines.withTimeout(300) {
+                    controller.applyState(type.value)
+                }
+                android.util.Log.d("🟡 SyncState", "完成 applyState: ${type.value}")
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                android.util.Log.w("🟡 SyncState", "⏰ applyState 超时 (300ms): ${type.value}")
+                // 超时不算错误，只是动画还没准备好
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                android.util.Log.w("🟡 SyncState", "⏸️ applyState 被取消: ${type.value}")
+                throw e // 重新抛出以便协程框架处理
+            } catch (e: Exception) {
+                android.util.Log.e("🟡 SyncState", "❌ applyState 出错: ${type.value}", e)
+            }
+        } else {
+            android.util.Log.w("🟡 SyncState", "🚫 组件已销毁，跳过 applyState: ${type.value}")
+        }
     }
 
     // Informs the onStateChanged of state changes
     DisposableEffect(controller) {
         val stateChangedListener = RiveStateController.StateChangedListener { _, stateName ->
-            val state = ExampleAnimationState.entries.firstOrNull { it.stateName == stateName } ?: ExampleAnimationState.UNKNOWN
-            if (state != ExampleAnimationState.UNKNOWN && state != previousState.value) {
-                stateCallback.value(state)
-                previousState.value = state
+            // 只在组件活跃时才处理状态变化
+            if (isActive.value) {
+                val state = ExampleAnimationState.entries.firstOrNull { it.stateName == stateName } ?: ExampleAnimationState.UNKNOWN
+                if (state != ExampleAnimationState.UNKNOWN && state != previousState.value) {
+                    stateCallback.value(state)
+                    previousState.value = state
+                }
             }
         }
 
         controller.registerStateChangedListener(stateChangedListener)
 
         onDispose {
-            controller.unRegisterStateChangedListener(stateChangedListener)
+            android.util.Log.w("🔴 SyncState", "===== DisposableEffect onDispose 开始 =====")
+            // 立即设置为非活跃状态，阻止新的操作
+            isActive.value = false
+            
+            try {
+                controller.unRegisterStateChangedListener(stateChangedListener)
+                android.util.Log.w("🔴 SyncState", "===== DisposableEffect onDispose 完成 =====")
+            } catch (e: Exception) {
+                android.util.Log.e("🔴 SyncState", "===== DisposableEffect onDispose 异常 =====", e)
+            }
         }
     }
 }
