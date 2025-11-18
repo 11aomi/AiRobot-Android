@@ -39,14 +39,37 @@ class RiveStateController {
     }
 
     fun detachView() {
-        animationView.value?.let(::detachView)
-        isDetached = true
-        animationView.tryEmit(null)
+        Log.d("🟠 RiveStateController", "===== detachView 开始 =====")
+        try {
+            // 先设置 isDetached 标志，立即中断所有等待操作
+            isDetached = true
+            
+            animationView.value?.let { view ->
+                Log.d("🟠 RiveStateController", "准备 detach view: $view")
+                detachView(view)
+                Log.d("🟠 RiveStateController", "detach view 完成")
+            } ?: Log.d("🟠 RiveStateController", "animationView 为空，无需 detach")
+            
+            // 清空 animationView，确保所有等待的 flow 立即收到 null
+            animationView.tryEmit(null)
+            Log.d("🟠 RiveStateController", "===== detachView 完成 =====")
+        } catch (e: Exception) {
+            Log.e("🟠 RiveStateController", "===== detachView 异常 =====", e)
+            // 即使出现异常也要设置标志
+            isDetached = true
+            animationView.tryEmit(null)
+            throw e
+        }
     }
 
     private fun detachView(view: RiveAnimationView) {
+        Log.d("🟠 RiveStateController", "开始 unregisterListener...")
         view.controller.unregisterListener(riveListener)
+        Log.d("🟠 RiveStateController", "unregisterListener 完成")
+        
+        Log.d("🟠 RiveStateController", "开始 removeEventListener...")
         view.controller.removeEventListener(riveListener)
+        Log.d("🟠 RiveStateController", "removeEventListener 完成")
     }
 
     /**
@@ -134,7 +157,13 @@ class RiveStateController {
             return default
         }
 
-        animationView.tryNonNull(500.milliseconds)?.let {
+        // 减少超时时间从 500ms 到 100ms，避免退出时等待太久导致卡顿
+        animationView.tryNonNull(100.milliseconds)?.let {
+            // 再次检查是否已经 detach，避免在等待期间被 detach
+            if (isDetached) {
+                Log.w(TAG, "RiveController was detached during wait")
+                return default
+            }
             return action(it)
         }
 
@@ -160,6 +189,12 @@ class RiveStateController {
     private suspend inline fun <T> getWithTimeout(timeoutMillis: Long = 200, crossinline getter: suspend () -> T?): T? {
         val timeoutEnd = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < timeoutEnd) {
+            // 检查是否已经 detach，如果是则立即返回
+            if (isDetached) {
+                Log.w(TAG, "getWithTimeout: RiveController was detached, returning null")
+                return null
+            }
+            
             getter()?.let {
                 return it
             }

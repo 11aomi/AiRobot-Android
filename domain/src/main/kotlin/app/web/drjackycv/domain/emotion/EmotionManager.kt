@@ -117,9 +117,12 @@ class EmotionManagerImpl @Inject constructor() : EmotionManager {
                 EmotionType.SATISFIED -> EmotionType.BLINK
                 EmotionType.LOOK_LEFT -> EmotionType.BLINK  
                 EmotionType.LOOK_RIGHT -> EmotionType.BLINK
-                EmotionType.PANIC -> EmotionType.BLINK
-                EmotionType.SAD -> EmotionType.BLINK
+                EmotionType.SCARED -> EmotionType.BLINK
+                EmotionType.SLEEPY -> EmotionType.BLINK
+                EmotionType.SHY -> EmotionType.BLINK
+                EmotionType.SAD_NEW -> EmotionType.BLINK
                 EmotionType.REPAIR -> EmotionType.BLINK
+                EmotionType.PANIC -> EmotionType.BLINK
                 EmotionType.BLINK -> EmotionType.SATISFIED
             }
             
@@ -225,10 +228,13 @@ object EmotionConverter {
             EmotionType.BLINK -> "Blink"
             EmotionType.LOOK_LEFT -> "LookLeft"
             EmotionType.LOOK_RIGHT -> "LookRight"
+            EmotionType.SCARED -> "Scared"
+            EmotionType.SLEEPY -> "Sleepy"
+            EmotionType.SHY -> "Shy"
+            EmotionType.SAD_NEW -> "SadNew"
+            EmotionType.REPAIR -> "Repair"
             EmotionType.SATISFIED -> "Satisfied"
             EmotionType.PANIC -> "Panic"
-            EmotionType.SAD -> "Sad"
-            EmotionType.REPAIR -> "Repair"
         }
     }
     
@@ -240,10 +246,13 @@ object EmotionConverter {
             "Blink" -> EmotionType.BLINK
             "LookLeft" -> EmotionType.LOOK_LEFT
             "LookRight" -> EmotionType.LOOK_RIGHT
+            "Scared" -> EmotionType.SCARED
+            "Sleepy" -> EmotionType.SLEEPY
+            "Shy" -> EmotionType.SHY
+            "SadNew" -> EmotionType.SAD_NEW
+            "Repair" -> EmotionType.REPAIR
             "Satisfied" -> EmotionType.SATISFIED
             "Panic" -> EmotionType.PANIC
-            "Sad" -> EmotionType.SAD
-            "Repair" -> EmotionType.REPAIR
             else -> null
         }
     }

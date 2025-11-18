@@ -55,12 +55,39 @@ enum class EmotionType(
     ),
 
     /**
-     * 悲伤 - 遗憾或道歉状态
+     * 害怕 - 担心或恐惧状态
      */
-    SAD(
+    SCARED(
+        displayName = "害怕",
+        description = "担心或恐惧状态，表示感到害怕或担心",
+        triggers = listOf("害怕", "担心", "恐惧", "可怕", "吓人", "惊吓")
+    ),
+
+    /**
+     * 困倦 - 疲惫或休息状态
+     */
+    SLEEPY(
+        displayName = "困倦",
+        description = "疲惫或休息状态，表示需要休息",
+        triggers = listOf("困", "累", "疲惫", "休息", "睡觉", "打盹")
+    ),
+
+    /**
+     * 害羞 - 羞涩或腼腆状态
+     */
+    SHY(
+        displayName = "害羞",
+        description = "羞涩或腼腆状态，表示感到害羞",
+        triggers = listOf("害羞", "腼腆", "不好意思", "羞涩", "脸红")
+    ),
+
+    /**
+     * 新悲伤 - 遗憾或道歉状态（更新版）
+     */
+    SAD_NEW(
         displayName = "悲伤",
         description = "遗憾或道歉状态，表示感到抱歉或失望",
-        triggers = listOf("抱歉", "遗憾", "失望", "难过", "可惜", "不好意思", "对不起", "很遗憾")
+        triggers = listOf("抱歉", "遗憾", "失望", "难过", "可惜", "对不起", "很遗憾")
     ),
 
     /**
@@ -86,7 +113,7 @@ enum class EmotionType(
          */
         fun analyzeEmotion(text: String): EmotionType {
             // 按优先级检查（错误和警告优先级最高）
-            val priorities = listOf(PANIC, SAD, REPAIR, SATISFIED, LOOK_LEFT, LOOK_RIGHT)
+            val priorities = listOf(PANIC, SCARED, SAD_NEW, REPAIR, SATISFIED, SHY, SLEEPY, LOOK_LEFT, LOOK_RIGHT)
             
             for (emotion in priorities) {
                 if (emotion.matchesText(text)) {

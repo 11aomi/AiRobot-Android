@@ -308,17 +308,26 @@ private suspend fun RiveStateController.applyImprovedState(state: ExampleAnimati
             ExampleAnimationType.LookRight -> {
                 fireState("Face_state_machine", "isLook-right")
             }
+            ExampleAnimationType.Scared -> {
+                fireState("Face_state_machine", "isScared")
+            }
+            ExampleAnimationType.Sleepy -> {
+                setState("Face_state_machine", "isSleepy", true)
+            }
+            ExampleAnimationType.Shy -> {
+                fireState("Face_state_machine", "isShy")
+            }
+            ExampleAnimationType.SadNew -> {
+                fireState("Face_state_machine", "isSadNew")
+            }
+            ExampleAnimationType.Repair -> {
+                fireState("Face_state_machine", "isRepair")
+            }
             ExampleAnimationType.Satisfied -> {
                 fireState("Face_state_machine", "isSatisfied")
             }
             ExampleAnimationType.Panic -> {
                 fireState("Face_state_machine", "isPanic")
-            }
-            ExampleAnimationType.Sad -> {
-                fireState("Face_state_machine", "isSad")
-            }
-            ExampleAnimationType.Repair -> {
-                fireState("Face_state_machine", "isRepair")
             }
         }
     } catch (e: Exception) {

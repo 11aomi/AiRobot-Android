@@ -21,10 +21,13 @@ object EmotionConverter {
             EmotionType.BLINK -> ExampleAnimationType.Blink
             EmotionType.LOOK_LEFT -> ExampleAnimationType.LookLeft
             EmotionType.LOOK_RIGHT -> ExampleAnimationType.LookRight
+            EmotionType.SCARED -> ExampleAnimationType.Scared
+            EmotionType.SLEEPY -> ExampleAnimationType.Sleepy
+            EmotionType.SHY -> ExampleAnimationType.Shy
+            EmotionType.SAD_NEW -> ExampleAnimationType.SadNew
+            EmotionType.REPAIR -> ExampleAnimationType.Repair
             EmotionType.SATISFIED -> ExampleAnimationType.Satisfied
             EmotionType.PANIC -> ExampleAnimationType.Panic
-            EmotionType.SAD -> ExampleAnimationType.Sad
-            EmotionType.REPAIR -> ExampleAnimationType.Repair
         }
     }
     
@@ -39,10 +42,13 @@ object EmotionConverter {
             ExampleAnimationType.Blink -> EmotionType.BLINK
             ExampleAnimationType.LookLeft -> EmotionType.LOOK_LEFT
             ExampleAnimationType.LookRight -> EmotionType.LOOK_RIGHT
+            ExampleAnimationType.Scared -> EmotionType.SCARED
+            ExampleAnimationType.Sleepy -> EmotionType.SLEEPY
+            ExampleAnimationType.Shy -> EmotionType.SHY
+            ExampleAnimationType.SadNew -> EmotionType.SAD_NEW
+            ExampleAnimationType.Repair -> EmotionType.REPAIR
             ExampleAnimationType.Satisfied -> EmotionType.SATISFIED
             ExampleAnimationType.Panic -> EmotionType.PANIC
-            ExampleAnimationType.Sad -> EmotionType.SAD
-            ExampleAnimationType.Repair -> EmotionType.REPAIR
         }
     }
 } 

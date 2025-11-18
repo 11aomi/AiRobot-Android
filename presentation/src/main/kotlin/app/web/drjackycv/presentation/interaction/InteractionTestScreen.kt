@@ -61,6 +61,23 @@ fun InteractionTestScreen(
         }
     }
     
+    // 添加 DisposableEffect 来清理 Rive 动画资源
+    DisposableEffect(animationController) {
+        Timber.tag("🟢 InteractionTest").d("===== InteractionTestScreen 启动 =====")
+        onDispose {
+            Timber.tag("🔴 InteractionTest").w("===== InteractionTestScreen 退出，开始清理动画 =====")
+            try {
+                // 清空动画队列
+                animationController.clearQueue()
+                // 停止当前动画
+                animationController.stopCurrentAnimation()
+                Timber.tag("🔴 InteractionTest").w("===== 动画清理完成 =====")
+            } catch (e: Exception) {
+                Timber.tag("🔴 InteractionTest").e(e, "===== 动画清理异常 =====")
+            }
+        }
+    }
+    
     val mainPageState by mainViewModel.mainPageState.collectAsStateWithLifecycle()
     // val combinedState by mainViewModel.combinedState.collectAsStateWithLifecycle() // 暂时注释掉，因为需要初始值
     
@@ -1218,6 +1235,29 @@ fun VisionDetectionTestCard(
     val visionViewModel: VisionViewModel = viewModel()
     var isExpanded by remember { mutableStateOf(false) }
     
+    // 添加 DisposableEffect 确保退出时清理资源
+    val coroutineScope = rememberCoroutineScope()
+    DisposableEffect(visionViewModel) {
+        Timber.tag("🟢 VisionTest").d("===== VisionDetectionTestCard 启动 =====")
+        onDispose {
+            Timber.tag("🟢 VisionTest").d("===== VisionDetectionTestCard 退出，开始清理 =====")
+            // 使用协程异步清理，避免阻塞主线程
+            coroutineScope.launch {
+                try {
+                    val detector = visionViewModel.getCurrentDetector()
+                    if (detector != null) {
+                        Timber.tag("🟢 VisionTest").d("释放 detector: $detector")
+                        detector.release()
+                        Timber.tag("🟢 VisionTest").d("detector 释放完成")
+                    }
+                    Timber.tag("🟢 VisionTest").d("===== VisionDetectionTestCard 清理完成 =====")
+                } catch (e: Exception) {
+                    Timber.tag("🟢 VisionTest").e(e, "===== VisionDetectionTestCard 清理异常 =====")
+                }
+            }
+        }
+    }
+    
     // 监听ViewModel状态
     val detectorState by visionViewModel.detectorState.collectAsStateWithLifecycle()
     val detectionResults by visionViewModel.detectionResults.collectAsStateWithLifecycle()
@@ -1328,6 +1368,7 @@ fun VisionDetectionTestCard(
                     is DetectorState.Ready -> "就绪"
                     is DetectorState.Processing -> "处理中"
                     is DetectorState.Error -> "错误"
+                    else -> "未知"
                 })
                 StatusItem("推理硬件", currentConfig?.delegateType?.name ?: "未配置")
             }

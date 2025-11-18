@@ -101,17 +101,27 @@ private suspend fun RiveStateController.applyState(state: ExampleAnimationType) 
         is ExampleAnimationType.LookRight -> {
             fireState(STATE_MACHINE, "isLook-right")
         }
+        is ExampleAnimationType.Scared -> {
+            fireState(STATE_MACHINE, "isScared")
+        }
+        is ExampleAnimationType.Sleepy -> {
+            // isSleepy is a boolean input
+            setState(STATE_MACHINE, "isSleepy", true)
+        }
+        is ExampleAnimationType.Shy -> {
+            fireState(STATE_MACHINE, "isShy")
+        }
+        is ExampleAnimationType.SadNew -> {
+            fireState(STATE_MACHINE, "isSadNew")
+        }
+        is ExampleAnimationType.Repair -> {
+            fireState(STATE_MACHINE, "isRepair")
+        }
         is ExampleAnimationType.Satisfied -> {
             fireState(STATE_MACHINE, "isSatisfied")
         }
         is ExampleAnimationType.Panic -> {
             fireState(STATE_MACHINE, "isPanic")
-        }
-        is ExampleAnimationType.Sad -> {
-            fireState(STATE_MACHINE, "isSad")
-        }
-        is ExampleAnimationType.Repair -> {
-            fireState(STATE_MACHINE, "isRepair")
         }
     }
 }
@@ -124,10 +134,13 @@ public enum class ExampleAnimationState(val stateName: String) {
     Blink("Blink"),
     LookLeft("Look_left"),
     LookRight("Look_right"),
+    Scared("Scared"),
+    Sleepy("Sleepy"),
+    Shy("Shy"),
+    SadNew("Sad_new"),
+    Repair("Repair"),
     Satisfied("Satisfied"),
     Panic("Panic"),
-    Sad("Sad"),
-    Repair("Repair"),
     UNKNOWN("")
 }
 
@@ -143,16 +156,25 @@ public sealed interface ExampleAnimationType {
     data object LookRight: ExampleAnimationType
 
     @Immutable
+    data object Scared: ExampleAnimationType
+
+    @Immutable
+    data object Sleepy: ExampleAnimationType
+
+    @Immutable
+    data object Shy: ExampleAnimationType
+
+    @Immutable
+    data object SadNew: ExampleAnimationType
+
+    @Immutable
+    data object Repair: ExampleAnimationType
+
+    @Immutable
     data object Satisfied: ExampleAnimationType
 
     @Immutable
     data object Panic: ExampleAnimationType
-
-    @Immutable
-    data object Sad: ExampleAnimationType
-
-    @Immutable
-    data object Repair: ExampleAnimationType
 }
 
 @JvmInline

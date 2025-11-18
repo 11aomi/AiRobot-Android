@@ -59,7 +59,7 @@ private fun mapToExampleAnimationType(animationType: RiveAnimationType): Example
         RiveAnimationType.LookRight -> ExampleAnimationType.LookRight
         RiveAnimationType.Satisfied -> ExampleAnimationType.Satisfied
         RiveAnimationType.Panic -> ExampleAnimationType.Panic
-        RiveAnimationType.Sad -> ExampleAnimationType.Sad
+        RiveAnimationType.Sad -> ExampleAnimationType.SadNew // 使用新的 SadNew
         RiveAnimationType.Repair -> ExampleAnimationType.Repair
         RiveAnimationType.Surprise -> ExampleAnimationType.Panic // 使用Panic作为Surprise的替代
     }
@@ -71,10 +71,13 @@ private fun mapFromExampleAnimationState(state: ExampleAnimationState): RiveAnim
         ExampleAnimationState.Blink -> RiveAnimationState.Blink
         ExampleAnimationState.LookLeft -> RiveAnimationState.LookLeft
         ExampleAnimationState.LookRight -> RiveAnimationState.LookRight
+        ExampleAnimationState.Scared -> RiveAnimationState.Scared
+        ExampleAnimationState.Sleepy -> RiveAnimationState.Sleepy
+        ExampleAnimationState.Shy -> RiveAnimationState.Shy
+        ExampleAnimationState.SadNew -> RiveAnimationState.SadNew
+        ExampleAnimationState.Repair -> RiveAnimationState.Repair
         ExampleAnimationState.Satisfied -> RiveAnimationState.Satisfied
         ExampleAnimationState.Panic -> RiveAnimationState.Panic
-        ExampleAnimationState.Sad -> RiveAnimationState.Sad
-        ExampleAnimationState.Repair -> RiveAnimationState.Repair
         ExampleAnimationState.UNKNOWN -> RiveAnimationState.Unknown
     }
 }

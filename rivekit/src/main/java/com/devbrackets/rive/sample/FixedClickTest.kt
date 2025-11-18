@@ -70,21 +70,27 @@ fun FixedClickTest() {
                     val nextState = when (currentState) {
                         ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
                         ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
-                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Scared
+                        ExampleAnimationType.Scared -> ExampleAnimationType.Sleepy
+                        ExampleAnimationType.Sleepy -> ExampleAnimationType.Shy
+                        ExampleAnimationType.Shy -> ExampleAnimationType.SadNew
+                        ExampleAnimationType.SadNew -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Satisfied
                         ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
-                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
-                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
-                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
                         ExampleAnimationType.Blink -> "眨眼状态"
                         ExampleAnimationType.LookLeft -> "向左看"
                         ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Scared -> "害怕状态"
+                        ExampleAnimationType.Sleepy -> "困倦状态"
+                        ExampleAnimationType.Shy -> "害羞状态"
+                        ExampleAnimationType.SadNew -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                         ExampleAnimationType.Satisfied -> "满意状态"
                         ExampleAnimationType.Panic -> "恐慌状态"
-                        ExampleAnimationType.Sad -> "悲伤状态"
-                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("FixedClickTest", "状态切换: $currentState -> $nextState (点击#$clickCount)")
@@ -184,21 +190,27 @@ fun FixedDebouncedTest() {
                     val nextState = when (currentState) {
                         ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
                         ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
-                        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+                        ExampleAnimationType.LookRight -> ExampleAnimationType.Scared
+                        ExampleAnimationType.Scared -> ExampleAnimationType.Sleepy
+                        ExampleAnimationType.Sleepy -> ExampleAnimationType.Shy
+                        ExampleAnimationType.Shy -> ExampleAnimationType.SadNew
+                        ExampleAnimationType.SadNew -> ExampleAnimationType.Repair
+                        ExampleAnimationType.Repair -> ExampleAnimationType.Satisfied
                         ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
-                        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
-                        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
-                        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
+                        ExampleAnimationType.Panic -> ExampleAnimationType.Blink
                     }
                     
                     currentStateDisplay = when (nextState) {
                         ExampleAnimationType.Blink -> "眨眼状态"
                         ExampleAnimationType.LookLeft -> "向左看"
                         ExampleAnimationType.LookRight -> "向右看"
+                        ExampleAnimationType.Scared -> "害怕状态"
+                        ExampleAnimationType.Sleepy -> "困倦状态"
+                        ExampleAnimationType.Shy -> "害羞状态"
+                        ExampleAnimationType.SadNew -> "悲伤状态"
+                        ExampleAnimationType.Repair -> "修复状态"
                         ExampleAnimationType.Satisfied -> "满意状态"
                         ExampleAnimationType.Panic -> "恐慌状态"
-                        ExampleAnimationType.Sad -> "悲伤状态"
-                        ExampleAnimationType.Repair -> "修复状态"
                     }
                     
                     Log.d("FixedDebouncedTest", "有效点击: $currentState -> $nextState (#$validClickCount)")

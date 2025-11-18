@@ -32,10 +32,13 @@ enum class RiveAnimationState {
     Blink,
     LookLeft,
     LookRight,
+    Scared,
+    Sleepy,
+    Shy,
+    SadNew,
+    Repair,
     Satisfied,
     Panic,
-    Sad,
-    Repair,
     Unknown
 }
 
@@ -96,31 +99,59 @@ class RiveAnimationController @Inject constructor(
     val currentAnimationType: State<RiveAnimationType> = _currentAnimationType
     
     init {
+        Log.d("🔵 RiveController", "===== ViewModel 初始化 =====")
         // 监听表情管理器的状态变化
         viewModelScope.launch {
-            emotionManager.currentEmotion
-                .collect { emotion ->
-                    Log.d("RiveAnimationController", "收到表情变化: ${emotion.displayName}")
-                    
-                    // 将EmotionType转换为RiveAnimationType
-                    val riveAnimationType = mapEmotionTypeToRiveAnimationType(emotion)
-                    
-                    // 立即执行表情切换
-                    queueAnimation(
-                        AnimationQueueItem(
-                            animationType = riveAnimationType,
-                            duration = getEmotionDuration(emotion),
-                            priority = AnimationPriority.HIGH
+            try {
+                Log.d("🔵 RiveController", "开始监听表情变化")
+                emotionManager.currentEmotion
+                    .collect { emotion ->
+                        Log.d("🔵 RiveController", "收到表情变化: ${emotion.displayName}")
+                        
+                        // 将EmotionType转换为RiveAnimationType
+                        val riveAnimationType = mapEmotionTypeToRiveAnimationType(emotion)
+                        
+                        // 立即执行表情切换
+                        queueAnimation(
+                            AnimationQueueItem(
+                                animationType = riveAnimationType,
+                                duration = getEmotionDuration(emotion),
+                                priority = AnimationPriority.HIGH
+                            )
                         )
-                    )
-                }
+                    }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                Log.d("🔵 RiveController", "表情监听协程被取消（正常）")
+                throw e
+            } catch (e: Exception) {
+                Log.e("🔵 RiveController", "表情监听出错: ${e.message}", e)
+            }
         }
+    }
+    
+    override fun onCleared() {
+        Log.w("🔴 RiveController", "===== ViewModel onCleared 开始 =====")
+        Log.w("🔴 RiveController", "当前动画队列长度: ${_controllerState.value.animationQueue.size}")
+        Log.w("🔴 RiveController", "当前是否播放中: ${_controllerState.value.isPlaying}")
+        
+        super.onCleared()
+        
+        // ViewModel 被销毁时清空动画队列
+        _controllerState.value = _controllerState.value.copy(
+            animationQueue = emptyList(),
+            isPlaying = false,
+            currentAnimation = RiveAnimationType.Blink
+        )
+        _currentAnimationType.value = RiveAnimationType.Blink
+        
+        Log.w("🔴 RiveController", "===== ViewModel onCleared 完成 =====")
     }
     
     // 添加动画到队列
     fun queueAnimation(item: AnimationQueueItem) {
         viewModelScope.launch {
-            Log.d("queueAnimation", ">>>>>>> ${item.animationType}, priority: ${item.priority}")
+            Log.d("🟢 queueAnimation", ">>>>>>> ${item.animationType}, priority: ${item.priority}")
+            Log.d("🟢 queueAnimation", "当前队列长度: ${_controllerState.value.animationQueue.size}, 是否播放中: ${_controllerState.value.isPlaying}")
             
             // 队列长度限制：最多保留5个动画，防止堆积过多动画导致ANR
             val maxQueueSize = 5
@@ -198,43 +229,63 @@ class RiveAnimationController @Inject constructor(
         )
     }
     
-    // 执行下一个动画
+    // 执行下一个动画（使用循环代替递归，避免栈溢出）
     private suspend fun executeNextAnimation() {
-        Log.d("animation Controller", "current animations waiting: ${getQueueInfo()}")
-        val queue = _controllerState.value.animationQueue
-        if (queue.isEmpty()) {
-            // 队列为空，回到默认状态
-            _controllerState.value = _controllerState.value.copy(
-                isPlaying = false,
-                currentAnimation = RiveAnimationType.Blink
-            )
-            _currentAnimationType.value = RiveAnimationType.Blink
-            return
-        }
+        Log.d("🟡 executeAnimation", "===== 开始执行动画循环 =====")
+        var loopCount = 0
         
         try {
-            val nextItem = queue.first()
-            val remainingQueue = queue.drop(1)
-            
-            _controllerState.value = _controllerState.value.copy(
-                currentAnimation = nextItem.animationType,
-                animationQueue = remainingQueue,
-                isPlaying = true
-            )
-            
-            // 更新动画状态
-            _currentAnimationType.value = nextItem.animationType
-            
-            // 限制动画持续时间，防止过长等待
-            val safeDuration = kotlin.math.min(nextItem.duration, 2000L)
-            
-            // 等待动画完成
-            delay(safeDuration)
-            
-            // 继续执行下一个动画
-            executeNextAnimation()
+            while (true) {
+                loopCount++
+                Log.d("🟡 executeAnimation", "循环第 $loopCount 次, 队列信息: ${getQueueInfo()}")
+                
+                val queue = _controllerState.value.animationQueue
+                
+                if (queue.isEmpty()) {
+                    // 队列为空，回到默认状态
+                    Log.d("🟡 executeAnimation", "队列为空，准备退出循环")
+                    _controllerState.value = _controllerState.value.copy(
+                        isPlaying = false,
+                        currentAnimation = RiveAnimationType.Blink
+                    )
+                    _currentAnimationType.value = RiveAnimationType.Blink
+                    Log.d("🟡 executeAnimation", "===== 动画循环正常结束，共执行 $loopCount 次 =====")
+                    break
+                }
+                
+                val nextItem = queue.first()
+                val remainingQueue = queue.drop(1)
+                
+                Log.d("🟡 executeAnimation", "准备播放动画: ${nextItem.animationType}, 持续时间: ${nextItem.duration}ms")
+                
+                _controllerState.value = _controllerState.value.copy(
+                    currentAnimation = nextItem.animationType,
+                    animationQueue = remainingQueue,
+                    isPlaying = true
+                )
+                
+                // 更新动画状态
+                _currentAnimationType.value = nextItem.animationType
+                
+                // 限制动画持续时间，防止过长等待
+                val safeDuration = kotlin.math.min(nextItem.duration, 2000L)
+                
+                Log.d("🟡 executeAnimation", "开始 delay ${safeDuration}ms...")
+                // 等待动画完成（这里可能会抛出 CancellationException）
+                delay(safeDuration)
+                Log.d("🟡 executeAnimation", "delay 完成，继续下一个动画")
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // 协程被取消（页面退出等），这是正常情况
+            Log.w("🟡 executeAnimation", "===== 动画循环被取消（协程取消）- 循环了 $loopCount 次 =====")
+            Log.w("🟡 executeAnimation", "取消时队列剩余: ${_controllerState.value.animationQueue.size} 个动画")
+            // 重新抛出异常，让协程框架正确处理取消
+            throw e
         } catch (e: Exception) {
-            Log.e("animation Controller", "执行动画时出错: ${e.message}", e)
+            // 其他真正的错误
+            Log.e("🟡 executeAnimation", "===== 动画执行出现异常 =====", e)
+            Log.e("🟡 executeAnimation", "异常类型: ${e.javaClass.simpleName}")
+            Log.e("🟡 executeAnimation", "异常信息: ${e.message}")
             
             // 发生错误时，重置状态
             _controllerState.value = _controllerState.value.copy(
@@ -309,10 +360,13 @@ class RiveAnimationController @Inject constructor(
             EmotionType.BLINK -> RiveAnimationType.Blink
             EmotionType.LOOK_LEFT -> RiveAnimationType.LookLeft
             EmotionType.LOOK_RIGHT -> RiveAnimationType.LookRight
+            EmotionType.SCARED -> RiveAnimationType.Surprise // 暂时使用 Surprise 替代
+            EmotionType.SLEEPY -> RiveAnimationType.Blink // 暂时使用 Blink 替代
+            EmotionType.SHY -> RiveAnimationType.Sad // 暂时使用 Sad 替代
+            EmotionType.SAD_NEW -> RiveAnimationType.Sad
+            EmotionType.REPAIR -> RiveAnimationType.Repair
             EmotionType.SATISFIED -> RiveAnimationType.Satisfied
             EmotionType.PANIC -> RiveAnimationType.Panic
-            EmotionType.SAD -> RiveAnimationType.Sad
-            EmotionType.REPAIR -> RiveAnimationType.Repair
         }
     }
     
@@ -324,10 +378,13 @@ class RiveAnimationController @Inject constructor(
             EmotionType.BLINK -> 3000L        // 眨眼持续3秒
             EmotionType.LOOK_LEFT -> 2500L    // 向左看2.5秒
             EmotionType.LOOK_RIGHT -> 2500L   // 向右看2.5秒
+            EmotionType.SCARED -> 2000L       // 害怕2秒
+            EmotionType.SLEEPY -> 3500L       // 困倦3.5秒
+            EmotionType.SHY -> 2500L          // 害羞2.5秒
+            EmotionType.SAD_NEW -> 3000L      // 悲伤3秒
+            EmotionType.REPAIR -> 4000L       // 修复4秒
             EmotionType.SATISFIED -> 2000L    // 满意2秒
             EmotionType.PANIC -> 1500L        // 恐慌1.5秒
-            EmotionType.SAD -> 3000L          // 悲伤3秒
-            EmotionType.REPAIR -> 4000L       // 修复4秒
         }
     }
     

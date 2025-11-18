@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.devbrackets.rive.components.AnimationTrigger
@@ -27,7 +28,7 @@ fun SimpleExample(animationType: MutableState<ExampleAnimationType>) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color(0xFF2F5373))
             .systemBarsPadding(),
     ) {
         ExampleAnimation(
@@ -61,10 +62,13 @@ private fun ExampleAnimationType.next(): ExampleAnimationType {
     return when (this) {
         ExampleAnimationType.Blink -> ExampleAnimationType.LookLeft
         ExampleAnimationType.LookLeft -> ExampleAnimationType.LookRight
-        ExampleAnimationType.LookRight -> ExampleAnimationType.Satisfied
+        ExampleAnimationType.LookRight -> ExampleAnimationType.Scared
+        ExampleAnimationType.Scared -> ExampleAnimationType.Sleepy
+        ExampleAnimationType.Sleepy -> ExampleAnimationType.Shy
+        ExampleAnimationType.Shy -> ExampleAnimationType.SadNew
+        ExampleAnimationType.SadNew -> ExampleAnimationType.Repair
+        ExampleAnimationType.Repair -> ExampleAnimationType.Satisfied
         ExampleAnimationType.Satisfied -> ExampleAnimationType.Panic
-        ExampleAnimationType.Panic -> ExampleAnimationType.Sad
-        ExampleAnimationType.Sad -> ExampleAnimationType.Repair
-        ExampleAnimationType.Repair -> ExampleAnimationType.Blink
+        ExampleAnimationType.Panic -> ExampleAnimationType.Blink
     }
 }

@@ -1,5 +1,6 @@
 package com.devbrackets.rive.components
 
+import android.util.Log
 import androidx.annotation.RawRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,11 +36,23 @@ fun RiveAnimation(
 
     AndroidView(
         factory = { context ->
+            Log.d("🟣 RiveAnimation", "===== AndroidView factory 创建 =====")
             RiveAnimationView(context)
         },
         modifier = modifier,
-        onRelease = { stateController?.detachView() }
+        onRelease = { view ->
+            Log.d("🟣 RiveAnimation", "===== AndroidView onRelease 开始 =====")
+            Log.d("🟣 RiveAnimation", "释放的 view: $view")
+            try {
+                stateController?.detachView()
+                Log.d("🟣 RiveAnimation", "===== AndroidView onRelease 完成 =====")
+            } catch (e: Exception) {
+                Log.e("🟣 RiveAnimation", "===== AndroidView onRelease 异常 =====", e)
+                throw e
+            }
+        }
     ) { animationView ->
+        Log.d("🟣 RiveAnimation", "AndroidView update 回调, view: $animationView")
         animationView.setAnimation(animation)
         stateController?.attachView(animationView)
     }

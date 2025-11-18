@@ -139,7 +139,7 @@ class TimeServiceImpl @Inject constructor(
         } catch (e: Exception) {
             Timber.e(e, "$TAG: 设置闹钟失败")
             // 设置失败，切换到遗憾表情
-            emotionManager.changeEmotion(EmotionType.SAD, "alarm_set_failed")
+            emotionManager.changeEmotion(EmotionType.SAD_NEW, "alarm_set_failed")
             "抱歉，设置闹钟失败"
         }
     }

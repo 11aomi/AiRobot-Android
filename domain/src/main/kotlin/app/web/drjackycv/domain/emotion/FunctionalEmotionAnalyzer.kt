@@ -87,7 +87,7 @@ class FunctionalEmotionAnalyzer @Inject constructor() {
             VolumeAction.VOLUME_UP, 
             VolumeAction.VOLUME_DOWN, 
             VolumeAction.SET_VOLUME -> EmotionType.SATISFIED // 音量调节成功
-            VolumeAction.MUTE -> EmotionType.SAD // 静音时显示遗憾（无法发声）
+            VolumeAction.MUTE -> EmotionType.SAD_NEW // 静音时显示遗憾（无法发声）
             VolumeAction.UNMUTE -> EmotionType.SATISFIED // 恢复声音显示高兴
         }
     }
@@ -120,7 +120,7 @@ class FunctionalEmotionAnalyzer @Inject constructor() {
         
         return when (errorType.severity) {
             ErrorSeverity.HIGH -> EmotionType.PANIC // 高严重性错误显示恐慌
-            ErrorSeverity.MEDIUM -> EmotionType.SAD // 中等严重性错误显示悲伤
+            ErrorSeverity.MEDIUM -> EmotionType.SAD_NEW // 中等严重性错误显示悲伤
             ErrorSeverity.LOW -> EmotionType.REPAIR // 低严重性错误显示维护状态
         }
     }
