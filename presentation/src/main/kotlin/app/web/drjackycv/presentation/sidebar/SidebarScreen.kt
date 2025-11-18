@@ -67,9 +67,21 @@ fun SidebarScreen(
                 modifier = Modifier.size(32.dp)
             )
         }
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        IconButton(
+            onClick = { onNavigate(SidebarDestination.CastTest) }
+        ) {
+            Image(
+                painter = painterResource(id = android.R.drawable.stat_sys_data_bluetooth),
+                contentDescription = "投屏测试",
+                modifier = Modifier.size(32.dp)
+            )
+        }
     }
 }
 
 enum class SidebarDestination {
-    Home, Settings, Tasks, ChassisControl, InteractionTest
+    Home, Settings, Tasks, ChassisControl, InteractionTest, CastTest
 } 

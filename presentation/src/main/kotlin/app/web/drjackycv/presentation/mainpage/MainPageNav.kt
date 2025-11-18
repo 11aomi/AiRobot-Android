@@ -63,6 +63,7 @@ sealed class MainPageRoute(val route: String) {
     object ChassisControl : MainPageRoute("chassis_control")
     object InteractionTest : MainPageRoute("interaction_test")
     object WebViewTest : MainPageRoute("webview_test")
+    object CastTest : MainPageRoute("cast_test")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,6 +100,7 @@ fun MainPageNavHost(navController: NavHostController) {
                                 SidebarDestination.Tasks -> navController.navigate(MainPageRoute.Tasks.route)
                                 SidebarDestination.ChassisControl -> navController.navigate(MainPageRoute.ChassisControl.route)
                                 SidebarDestination.InteractionTest -> navController.navigate(MainPageRoute.InteractionTest.route)
+                                SidebarDestination.CastTest -> navController.navigate(MainPageRoute.CastTest.route)
                             }
                         }
                     )
@@ -236,6 +238,12 @@ fun MainPageNavHost(navController: NavHostController) {
                 userDataManager = userDataManager,
                 getDeviceInfoExecutor = getDeviceInfoExecutor,
                 navController = navController,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+        
+        composable(MainPageRoute.CastTest.route) {
+            app.web.drjackycv.presentation.cast.CastTestScreen(
                 onBackClick = { navController.popBackStack() }
             )
         }
