@@ -712,7 +712,8 @@ MX: $SSDP_MX
         deviceIp: String, 
         devicePort: Int, 
         mediaUrl: String,
-        mimeType: String? = null
+        mimeType: String? = null,
+        deviceLocation: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             Timber.d("========== Starting DLNA Playback ==========")
@@ -748,7 +749,7 @@ MX: $SSDP_MX
             val deviceUrl = "http://$deviceIp:$devicePort"
             Timber.d("Fetching device description from: $deviceUrl")
             
-            val controlUrl = getAVTransportControlUrl(deviceIp, devicePort)
+            val controlUrl = getAVTransportControlUrl(deviceIp, devicePort, deviceLocation)
             if (controlUrl == null) {
                 Timber.e("Failed to get AVTransport control URL, trying default paths")
                 // 尝试常见的默认路径
@@ -812,9 +813,14 @@ MX: $SSDP_MX
     /**
      * 从设备描述XML中获取AVTransport服务的控制URL
      */
-    private fun getAVTransportControlUrl(deviceIp: String, devicePort: Int): String? {
+    private fun getAVTransportControlUrl(
+        deviceIp: String, 
+        devicePort: Int,
+        deviceLocation: String? = null
+    ): String? {
         try {
-            val deviceDescUrl = "http://$deviceIp:$devicePort/description.xml"
+            // Try deviceLocation first if provided
+            val deviceDescUrl = deviceLocation ?: "http://$deviceIp:$devicePort/description.xml"
             Timber.d("Fetching device description from: $deviceDescUrl")
             
             val connection = URL(deviceDescUrl).openConnection() as HttpURLConnection

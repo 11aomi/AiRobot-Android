@@ -57,7 +57,7 @@ object DisplayDeviceMapper {
             isAvailable = true,
             displayId = "${dlnaDevice.ip}:${dlnaDevice.port}".hashCode(),
             deviceType = "DLNA/UPnP",
-            description = "IP: ${dlnaDevice.ip}:${dlnaDevice.port}, Type: ${dlnaDevice.deviceType}"
+            description = "IP: ${dlnaDevice.ip}:${dlnaDevice.port}, Type: ${dlnaDevice.deviceType}, Location: ${dlnaDevice.location ?: "N/A"}"
         )
     }
 }

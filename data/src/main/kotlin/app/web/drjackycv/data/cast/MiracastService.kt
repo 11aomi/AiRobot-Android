@@ -432,6 +432,12 @@ class MiracastService @Inject constructor(
             val deviceIp = ipPort[0]
             val devicePort = ipPort[1].toIntOrNull() ?: 8080
             
+            // Extract location from description if available
+            val locationPattern = Regex("Location: ([^,]+)")
+            val deviceLocation = device.description?.let { desc ->
+                locationPattern.find(desc)?.groupValues?.get(1)
+            }
+            
             // 确定媒体URL和MIME类型
             val (mediaUrl, mimeType) = when (content) {
                 is CastContent.Image -> {
@@ -476,9 +482,10 @@ class MiracastService @Inject constructor(
             }
             
             Timber.d("Playing media on DLNA device: $mediaUrl (MIME: $mimeType)")
+            Timber.d("Device location: ${deviceLocation ?: "Not available"}")
             
-            // 调用DlnaService播放媒体，传递MIME类型
-            val result = dlnaService.playMediaOnDevice(deviceIp, devicePort, mediaUrl, mimeType)
+            // 调用DlnaService播放媒体，传递MIME类型和设备位置
+            val result = dlnaService.playMediaOnDevice(deviceIp, devicePort, mediaUrl, mimeType, deviceLocation)
             
             if (result) {
                 currentDevice = device  // 记录当前设备
