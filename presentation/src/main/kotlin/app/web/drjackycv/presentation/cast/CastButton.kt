@@ -30,6 +30,7 @@ fun CastButton(
     var showDeviceListDialog by remember { mutableStateOf(false) }
     var showCastingInfoDialog by remember { mutableStateOf(false) }
     val castState by viewModel.castState.collectAsState()
+    val lastDevice by viewModel.lastDevice.collectAsState()
     
     // 根据投屏状态选择图标
     val icon = when (castState) {
@@ -38,12 +39,18 @@ fun CastButton(
         else -> Icons.Default.Cast
     }
     
-    // 点击事件
+    // 点击事件 - 智能投屏逻辑
     val onClickAction = {
         when (val state = castState) {
             CastState.Idle, CastState.Disconnected -> {
-                showDeviceListDialog = true
-                viewModel.resetState()
+                // 如果有上次设备，直接投屏到上次设备
+                if (lastDevice != null) {
+                    viewModel.connectToLastDevice(content)
+                } else {
+                    // 没有上次设备，显示设备列表
+                    showDeviceListDialog = true
+                    viewModel.resetState()
+                }
             }
             is CastState.Casting, is CastState.Connected -> {
                 showCastingInfoDialog = true
@@ -54,7 +61,7 @@ fun CastButton(
         }
     }
     
-    // 按钮
+    // 显示单个投屏按钮（根据是否有历史设备自动决定行为）
     if (isFloatingActionButton) {
         FloatingActionButton(
             onClick = onClickAction,

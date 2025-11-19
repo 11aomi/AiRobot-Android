@@ -31,7 +31,8 @@ import org.xml.sax.InputSource
  */
 @Singleton
 class DlnaService @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val mediaUriHelper: MediaUriHelper
 ) {
     companion object {
         private const val SSDP_MULTICAST_IP = "239.255.255.250"
@@ -705,12 +706,43 @@ MX: $SSDP_MX
     /**
      * 在DLNA设备上播放媒体
      * 使用AVTransport服务的SetAVTransportURI和Play操作
+     * @param mimeType 媒体MIME类型，如 "image/jpeg", "video/mp4"
      */
-    suspend fun playMediaOnDevice(deviceIp: String, devicePort: Int, mediaUrl: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun playMediaOnDevice(
+        deviceIp: String, 
+        devicePort: Int, 
+        mediaUrl: String,
+        mimeType: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             Timber.d("========== Starting DLNA Playback ==========")
             Timber.d("Device: $deviceIp:$devicePort")
-            Timber.d("Media URL: $mediaUrl")
+            Timber.d("Original Media URL: $mediaUrl")
+            
+            // 转换本地URI为HTTP URL（如果需要）
+            val accessibleMediaUrl = if (mediaUriHelper.isLocalUri(mediaUrl)) {
+                Timber.d("Detected local URI, converting to HTTP URL...")
+                val convertedUrl = mediaUriHelper.convertToDlnaAccessibleUrl(mediaUrl)
+                if (convertedUrl == null) {
+                    Timber.e("Failed to convert local URI to HTTP URL")
+                    return@withContext false
+                }
+                Timber.d("Converted URL: $convertedUrl")
+                convertedUrl
+            } else {
+                Timber.d("URL is already accessible (HTTP)")
+                mediaUrl
+            }
+            
+            Timber.d("Accessible Media URL: $accessibleMediaUrl")
+            
+            // 获取MIME类型（如果未提供）
+            val detectedMimeType = if (mimeType.isNullOrEmpty()) {
+                detectMimeType(accessibleMediaUrl)
+            } else {
+                mimeType
+            }
+            Timber.d("MIME Type: $detectedMimeType")
             
             // 1. 获取设备描述并提取AVTransport控制URL
             val deviceUrl = "http://$deviceIp:$devicePort"
@@ -731,7 +763,7 @@ MX: $SSDP_MX
                     val testUrl = "http://$deviceIp:$devicePort$path"
                     Timber.d("Trying control URL: $testUrl")
                     
-                    if (sendDlnaSetAVTransportURI(testUrl, mediaUrl)) {
+                    if (sendDlnaSetAVTransportURI(testUrl, accessibleMediaUrl, detectedMimeType)) {
                         delay(500)
                         if (sendDlnaPlay(testUrl)) {
                             Timber.d("✓ DLNA playback started successfully with $path")
@@ -753,7 +785,7 @@ MX: $SSDP_MX
             Timber.d("Using control URL: $fullControlUrl")
             
             // 2. 发送SetAVTransportURI请求
-            val setUriSuccess = sendDlnaSetAVTransportURI(fullControlUrl, mediaUrl)
+            val setUriSuccess = sendDlnaSetAVTransportURI(fullControlUrl, accessibleMediaUrl, detectedMimeType)
             if (!setUriSuccess) {
                 Timber.e("Failed to set media URI")
                 return@withContext false
@@ -836,10 +868,28 @@ MX: $SSDP_MX
     }
     
     /**
-     * 发送DLNA SetAVTransportURI SOAP请求
+     * 发送DLNA SetAVTransportURI SOAP请求（带DIDL-Lite metadata）
      */
-    private fun sendDlnaSetAVTransportURI(controlUrl: String, mediaUrl: String): Boolean {
+    private fun sendDlnaSetAVTransportURI(controlUrl: String, mediaUrl: String, mimeType: String?): Boolean {
         try {
+            // XML转义URL中的特殊字符
+            val escapedMediaUrl = mediaUrl
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;")
+            
+            // 生成DIDL-Lite metadata
+            val metadata = generateDidlMetadata(escapedMediaUrl, mimeType)
+            
+            Timber.d("========== DLNA SetAVTransportURI ==========")
+            Timber.d("Original URL: $mediaUrl")
+            Timber.d("Escaped URL: $escapedMediaUrl")
+            Timber.d("MIME Type: $mimeType")
+            Timber.d("Metadata: $metadata")
+            Timber.d("============================================")
+            
             val soapAction = "urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI"
             val soapBody = """
                 <?xml version="1.0" encoding="utf-8"?>
@@ -847,8 +897,8 @@ MX: $SSDP_MX
                     <s:Body>
                         <u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
                             <InstanceID>0</InstanceID>
-                            <CurrentURI>$mediaUrl</CurrentURI>
-                            <CurrentURIMetaData></CurrentURIMetaData>
+                            <CurrentURI>$escapedMediaUrl</CurrentURI>
+                            <CurrentURIMetaData>$metadata</CurrentURIMetaData>
                         </u:SetAVTransportURI>
                     </s:Body>
                 </s:Envelope>
@@ -882,6 +932,88 @@ MX: $SSDP_MX
             return sendSoapRequest(controlUrl, soapAction, soapBody)
         } catch (e: Exception) {
             Timber.e(e, "Failed to send Play command")
+            return false
+        }
+    }
+    
+    /**
+     * 停止DLNA设备播放
+     */
+    suspend fun stopPlayback(deviceIp: String, devicePort: Int): Boolean = withContext(Dispatchers.IO) {
+        try {
+            Timber.d("========== Stopping DLNA Playback ==========")
+            Timber.d("Device: $deviceIp:$devicePort")
+            
+            // 获取控制URL
+            val controlUrl = getAVTransportControlUrl(deviceIp, devicePort)
+            if (controlUrl == null) {
+                Timber.e("Failed to get AVTransport control URL for stop, trying default paths")
+                // 尝试默认路径
+                val defaultPaths = listOf(
+                    "/AVTransport/control",
+                    "/upnp/control/AVTransport",
+                    "/MediaRenderer/AVTransport/Control",
+                    "/AVTransport/action"
+                )
+                
+                for (path in defaultPaths) {
+                    val testUrl = "http://$deviceIp:$devicePort$path"
+                    Timber.d("Trying control URL for stop: $testUrl")
+                    
+                    if (sendDlnaStop(testUrl)) {
+                        Timber.d("✓ DLNA playback stopped successfully with $path")
+                        return@withContext true
+                    }
+                }
+                
+                Timber.e("All stop attempts failed")
+                return@withContext false
+            }
+            
+            val fullControlUrl = if (controlUrl.startsWith("http")) {
+                controlUrl
+            } else {
+                "http://$deviceIp:$devicePort$controlUrl"
+            }
+            
+            Timber.d("Using control URL for stop: $fullControlUrl")
+            
+            // 发送Stop请求
+            val stopSuccess = sendDlnaStop(fullControlUrl)
+            if (stopSuccess) {
+                Timber.d("✓ DLNA playback stopped successfully")
+            } else {
+                Timber.e("Failed to stop playback")
+            }
+            
+            return@withContext stopSuccess
+        } catch (e: Exception) {
+            Timber.e(e, "Error stopping DLNA playback")
+            return@withContext false
+        }
+    }
+    
+    /**
+     * 发送DLNA Stop SOAP请求
+     */
+    private fun sendDlnaStop(controlUrl: String): Boolean {
+        try {
+            val soapAction = "urn:schemas-upnp-org:service:AVTransport:1#Stop"
+            val soapBody = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+                    <s:Body>
+                        <u:Stop xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
+                            <InstanceID>0</InstanceID>
+                        </u:Stop>
+                    </s:Body>
+                </s:Envelope>
+            """.trimIndent()
+            
+            Timber.d("Sending DLNA Stop command")
+            return sendSoapRequest(controlUrl, soapAction, soapBody)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to send Stop command")
             return false
         }
     }
@@ -923,6 +1055,60 @@ MX: $SSDP_MX
             Timber.e(e, "Error sending SOAP request")
             return false
         }
+    }
+    
+    /**
+     * 检测媒体的MIME类型
+     */
+    private fun detectMimeType(url: String): String {
+        return when {
+            url.contains(".jpg", ignoreCase = true) || url.contains(".jpeg", ignoreCase = true) -> "image/jpeg"
+            url.contains(".png", ignoreCase = true) -> "image/png"
+            url.contains(".gif", ignoreCase = true) -> "image/gif"
+            url.contains(".webp", ignoreCase = true) -> "image/webp"
+            url.contains(".bmp", ignoreCase = true) -> "image/bmp"
+            url.contains(".mp4", ignoreCase = true) -> "video/mp4"
+            url.contains(".mkv", ignoreCase = true) -> "video/x-matroska"
+            url.contains(".avi", ignoreCase = true) -> "video/x-msvideo"
+            url.contains(".webm", ignoreCase = true) -> "video/webm"
+            url.contains(".3gp", ignoreCase = true) -> "video/3gpp"
+            url.contains(".mov", ignoreCase = true) -> "video/quicktime"
+            // 默认视频类型（因为视频通常能自动识别）
+            else -> "video/mp4"
+        }
+    }
+    
+    /**
+     * 生成DIDL-Lite metadata XML
+     * DLNA设备（特别是图片）需要这个metadata来正确识别媒体类型
+     */
+    private fun generateDidlMetadata(escapedUrl: String, mimeType: String?): String {
+        val mime = mimeType ?: "video/mp4"
+        val isImage = mime.startsWith("image/")
+        val isVideo = mime.startsWith("video/")
+        
+        // 确定upnp:class
+        val upnpClass = when {
+            isImage -> "object.item.imageItem"
+            isVideo -> "object.item.videoItem"
+            else -> "object.item.videoItem"
+        }
+        
+        // 确定protocolInfo
+        val protocolInfo = "http-get:*:$mime:*"
+        
+        // 生成DIDL-Lite XML（需要XML转义）
+        val didlXml = """
+            &lt;DIDL-Lite xmlns=&quot;urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/&quot; xmlns:dc=&quot;http://purl.org/dc/elements/1.1/&quot; xmlns:upnp=&quot;urn:schemas-upnp-org:metadata-1-0/upnp/&quot;&gt;
+                &lt;item id=&quot;0&quot; parentID=&quot;-1&quot; restricted=&quot;1&quot;&gt;
+                    &lt;dc:title&gt;Media&lt;/dc:title&gt;
+                    &lt;upnp:class&gt;$upnpClass&lt;/upnp:class&gt;
+                    &lt;res protocolInfo=&quot;$protocolInfo&quot;&gt;$escapedUrl&lt;/res&gt;
+                &lt;/item&gt;
+            &lt;/DIDL-Lite&gt;
+        """.trimIndent().replace("\n", "").replace("  ", "")
+        
+        return didlXml
     }
 }
 

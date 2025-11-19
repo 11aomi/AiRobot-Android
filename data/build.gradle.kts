@@ -117,6 +117,8 @@ dependencies {
     //other
     implementation(libs.timber)
     implementation(libs.material)
+    //nanohttpd
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
     //datastore
     implementation(libs.dataStore.preferences)
     implementation(libs.coroutines.android)

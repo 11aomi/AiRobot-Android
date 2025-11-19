@@ -33,7 +33,8 @@ class CastViewModel @Inject constructor(
     private val castContentUseCase: CastContentUseCase,
     private val getCastStateUseCase: GetCastStateUseCase,
     private val disconnectCastUseCase: DisconnectCastUseCase,
-    private val permissionHelper: CastPermissionHelper
+    private val permissionHelper: CastPermissionHelper,
+    private val miracastService: app.web.drjackycv.data.cast.MiracastService
 ) : ViewModel() {
     
     private val _devices = MutableStateFlow<List<DisplayDevice>>(emptyList())
@@ -44,6 +45,9 @@ class CastViewModel @Inject constructor(
     
     private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
     val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
+    
+    // 从 MiracastService 获取上次成功的设备（内存中）
+    val lastDevice: StateFlow<DisplayDevice?> = miracastService.lastSuccessDevice
     
     private var scanJob: Job? = null
     
@@ -204,6 +208,22 @@ class CastViewModel @Inject constructor(
      */
     fun resetState() {
         _castState.value = CastState.Idle
+    }
+    
+    /**
+     * 尝试连接上次使用的设备
+     */
+    fun connectToLastDevice(content: CastContent) {
+        val device = lastDevice.value
+        
+        if (device == null) {
+            Timber.w("No last device found")
+            _castState.value = CastState.Error("没有上次使用的设备记录")
+            return
+        }
+        
+        Timber.d("Connecting to last success device: ${device.name}")
+        castContent(device, content)
     }
     
     override fun onCleared() {

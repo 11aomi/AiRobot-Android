@@ -1,5 +1,9 @@
 package app.web.drjackycv.presentation.cast
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -7,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import app.web.drjackycv.domain.cast.entity.CastContent
 import app.web.drjackycv.domain.cast.entity.CastState
+import timber.log.Timber
 
 /**
  * Miracast 投屏功能测试界面
@@ -27,6 +34,39 @@ fun CastTestScreen(
 ) {
     val devices by viewModel.devices.collectAsState()
     val castState by viewModel.castState.collectAsState()
+    
+    // 相册图片选择器
+    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            Timber.d("Selected image from gallery: $uri")
+            selectedImageUri = uri
+        } else {
+            Timber.w("No image selected")
+        }
+    }
+    
+    // 相册视频选择器
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            Timber.d("Selected video from gallery: $uri")
+            selectedVideoUri = uri
+        } else {
+            Timber.w("No video selected")
+        }
+    }
+    
+    // 移除自动扫描 - 只在用户点击按钮时扫描
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.stopScan()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -41,7 +81,7 @@ fun CastTestScreen(
                     // 添加投屏按钮（示例用）
                     CastButton(
                         content = CastContent.Video(
-                            videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                            videoUrl = "https://vd3.bdstatic.com/mda-mhkku4ndka5dmi4u/sc/cae_h264/1631549899782307072/mda-mhkku4ndka5dmi4u.mp4",
                             title = "测试视频"
                         )
                     )
@@ -162,7 +202,7 @@ fun CastTestScreen(
                 style = MaterialTheme.typography.titleMedium
             )
             
-            // 测试图片投屏
+            // 测试图片投屏（网络图片）
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -182,7 +222,7 @@ fun CastTestScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "测试图片投屏",
+                                "测试图片投屏（网络）",
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -194,14 +234,77 @@ fun CastTestScreen(
                     }
                     CastButton(
                         content = CastContent.Image(
-                            imageUrl = "https://picsum.photos/1920/1080",
+                            imageUrl = "https://i-blog.csdnimg.cn/direct/f0e5ea091f02420ab8ec863794e59b10.jpeg",
                             title = "测试图片"
                         )
                     )
                 }
             }
             
-            // 测试视频投屏
+            // 从相册选择图片投屏
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Photo,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "从相册选择图片",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            selectedImageUri?.let { uri ->
+                                Text(
+                                    "已选择: ${uri.lastPathSegment}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            } ?: Text(
+                                "选择相册中的图片进行投屏",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    imagePickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                            ) {
+                                Text("选择")
+                            }
+                            selectedImageUri?.let { uri ->
+                                CastButton(
+                                    content = CastContent.Image(
+                                        imageUrl = uri.toString(),
+                                        title = uri.lastPathSegment ?: "相册图片"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // 测试视频投屏（网络视频）
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -221,7 +324,7 @@ fun CastTestScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "测试视频投屏",
+                                "测试视频投屏（网络）",
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
@@ -233,10 +336,73 @@ fun CastTestScreen(
                     }
                     CastButton(
                         content = CastContent.Video(
-                            videoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-                            title = "Big Buck Bunny"
+                            videoUrl = "https://www.w3schools.com/html/movie.mp4",
+                            title = "测试视频"
                         )
                     )
+                }
+            }
+            
+            // 从相册选择视频投屏
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Videocam,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    "从相册选择视频",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                            selectedVideoUri?.let { uri ->
+                                Text(
+                                    "已选择: ${uri.lastPathSegment}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            } ?: Text(
+                                "选择相册中的视频进行投屏",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    videoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                    )
+                                }
+                            ) {
+                                Text("选择")
+                            }
+                            selectedVideoUri?.let { uri ->
+                                CastButton(
+                                    content = CastContent.Video(
+                                        videoUrl = uri.toString(),
+                                        title = uri.lastPathSegment ?: "相册视频"
+                        )
+                    )
+                            }
+                        }
+                    }
                 }
             }
             

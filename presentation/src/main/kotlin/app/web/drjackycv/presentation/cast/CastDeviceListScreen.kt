@@ -36,6 +36,7 @@ fun CastDeviceListScreen(
     val devices by viewModel.devices.collectAsState()
     val castState by viewModel.castState.collectAsState()
     
+    // 当设备列表对话框打开时才启动扫描
     LaunchedEffect(Unit) {
         viewModel.startScan()
     }
@@ -49,6 +50,7 @@ fun CastDeviceListScreen(
     
     DisposableEffect(Unit) {
         onDispose {
+            // 关闭对话框时停止扫描
             viewModel.stopScan()
         }
     }

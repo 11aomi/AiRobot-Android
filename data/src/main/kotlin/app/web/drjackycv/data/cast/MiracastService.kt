@@ -10,12 +10,16 @@ import app.web.drjackycv.domain.cast.entity.CastContent
 import app.web.drjackycv.domain.cast.entity.CastState
 import app.web.drjackycv.domain.cast.entity.DisplayDevice
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -37,9 +41,14 @@ class MiracastService @Inject constructor(
     
     private var currentPresentation: Presentation? = null
     private var currentDisplay: Display? = null
+    private var currentDevice: DisplayDevice? = null  // 记录当前投屏设备
     
     private val _castState = MutableStateFlow<CastState>(CastState.Idle)
-    val castState: StateFlow<CastState> = _castState
+    val castState: StateFlow<CastState> = _castState.asStateFlow()
+    
+    // 内存保存上次投屏成功的设备（不持久化）
+    private val _lastSuccessDevice = MutableStateFlow<DisplayDevice?>(null)
+    val lastSuccessDevice: StateFlow<DisplayDevice?> = _lastSuccessDevice.asStateFlow()
     
     /**
      * 扫描可用的外部显示设备（DisplayManager方式 - 已连接的设备）
@@ -275,6 +284,7 @@ class MiracastService @Inject constructor(
                         val errorMsg = "Failed to connect to WiFi P2P device"
                         Timber.e(errorMsg)
                         _castState.value = CastState.Error(errorMsg)
+                        _lastSuccessDevice.value = null  // 清除上次成功的设备
                         return Result.failure(Exception(errorMsg))
                     }
                     
@@ -286,6 +296,7 @@ class MiracastService @Inject constructor(
                         val errorMsg = "Display not registered after P2P connection"
                         Timber.e(errorMsg)
                         _castState.value = CastState.Error(errorMsg)
+                        _lastSuccessDevice.value = null  // 清除上次成功的设备
                         return Result.failure(Exception(errorMsg))
                     }
                     
@@ -302,6 +313,7 @@ class MiracastService @Inject constructor(
         } catch (e: Exception) {
             Timber.e(e, "Failed to cast content")
             _castState.value = CastState.Error(e.message ?: "Cast failed")
+            _lastSuccessDevice.value = null  // 清除上次成功的设备
             Result.failure(e)
         }
     }
@@ -380,6 +392,7 @@ class MiracastService @Inject constructor(
         } catch (e: Exception) {
             Timber.e(e, "Failed to show presentation")
             _castState.value = CastState.Error(e.message ?: "Failed to show presentation")
+            _lastSuccessDevice.value = null  // 清除上次成功的设备
             Result.failure(e)
         }
     }
@@ -412,20 +425,44 @@ class MiracastService @Inject constructor(
                 val error = "无效的DLNA设备ID: ${device.id}"
                 Timber.e(error)
                 _castState.value = CastState.Error(error)
+                _lastSuccessDevice.value = null  // 清除上次成功的设备
                 return Result.failure(Exception(error))
             }
             
             val deviceIp = ipPort[0]
             val devicePort = ipPort[1].toIntOrNull() ?: 8080
             
-            // 确定媒体URL
-            val mediaUrl = when (content) {
-                is CastContent.Image -> content.imageUrl
-                is CastContent.Video -> content.videoUrl
+            // 确定媒体URL和MIME类型
+            val (mediaUrl, mimeType) = when (content) {
+                is CastContent.Image -> {
+                    val url = content.imageUrl
+                    // 检测图片MIME类型
+                    val mime = when {
+                        url.contains(".jpg", ignoreCase = true) || url.contains(".jpeg", ignoreCase = true) -> "image/jpeg"
+                        url.contains(".png", ignoreCase = true) -> "image/png"
+                        url.contains(".gif", ignoreCase = true) -> "image/gif"
+                        url.contains(".webp", ignoreCase = true) -> "image/webp"
+                        else -> "image/jpeg"
+                    }
+                    Pair(url, mime)
+                }
+                is CastContent.Video -> {
+                    val url = content.videoUrl
+                    // 检测视频MIME类型
+                    val mime = when {
+                        url.contains(".mp4", ignoreCase = true) -> "video/mp4"
+                        url.contains(".mkv", ignoreCase = true) -> "video/x-matroska"
+                        url.contains(".avi", ignoreCase = true) -> "video/x-msvideo"
+                        url.contains(".webm", ignoreCase = true) -> "video/webm"
+                        else -> "video/mp4"
+                    }
+                    Pair(url, mime)
+                }
                 is CastContent.CustomUI -> {
                     val error = "DLNA设备不支持自定义UI内容，只能播放图片和视频"
                     Timber.w(error)
                     _castState.value = CastState.Error(error)
+                    _lastSuccessDevice.value = null  // 清除上次成功的设备
                     return Result.failure(Exception(error))
                 }
             }
@@ -434,26 +471,43 @@ class MiracastService @Inject constructor(
                 val error = "媒体URL为空"
                 Timber.e(error)
                 _castState.value = CastState.Error(error)
+                _lastSuccessDevice.value = null  // 清除上次成功的设备
                 return Result.failure(Exception(error))
             }
             
-            Timber.d("Playing media on DLNA device: $mediaUrl")
+            Timber.d("Playing media on DLNA device: $mediaUrl (MIME: $mimeType)")
             
-            // 调用DlnaService播放媒体
-            val result = dlnaService.playMediaOnDevice(deviceIp, devicePort, mediaUrl)
+            // 调用DlnaService播放媒体，传递MIME类型
+            val result = dlnaService.playMediaOnDevice(deviceIp, devicePort, mediaUrl, mimeType)
             
             if (result) {
+                currentDevice = device  // 记录当前设备
                 _castState.value = CastState.Casting(device, content)
+                
+                // 保存为上次成功的设备（只在真正成功时保存）
+                _lastSuccessDevice.value = device
+                
                 Timber.d("Successfully started playback on DLNA device")
+                Timber.d("Saved last success device: ${device.name}")
                 Result.success(Unit)
             } else {
                 val error = "DLNA播放失败"
                 _castState.value = CastState.Error(error)
+                
+                // 投屏失败时清除上次成功的设备，避免陷入死循环
+                _lastSuccessDevice.value = null
+                
+                Timber.w("DLNA playback failed, cleared last success device")
                 Result.failure(Exception(error))
             }
         } catch (e: Exception) {
             Timber.e(e, "Failed to cast to DLNA device")
             _castState.value = CastState.Error(e.message ?: "DLNA播放失败")
+            
+            // 异常时也清除上次成功的设备
+            _lastSuccessDevice.value = null
+            Timber.w("Exception occurred, cleared last success device")
+            
             Result.failure(e)
         }
     }
@@ -461,12 +515,43 @@ class MiracastService @Inject constructor(
     /**
      * 断开连接
      */
-    fun disconnect(): Result<Unit> {
+    suspend fun disconnect(): Result<Unit> {
         return try {
+            Timber.d("========== Disconnecting Cast ==========")
+            
+            // 如果是DLNA设备，发送Stop命令
+            currentDevice?.let { device ->
+                if (device.deviceType == "DLNA/UPnP") {
+                    Timber.d("Stopping DLNA device: ${device.name}")
+                    try {
+                        // 从device.id提取IP和端口
+                        val ipPort = device.id.split(":")
+                        if (ipPort.size == 2) {
+                            val deviceIp = ipPort[0]
+                            val devicePort = ipPort[1].toIntOrNull() ?: 8080
+                            
+                            // 发送Stop命令
+                            val stopped = dlnaService.stopPlayback(deviceIp, devicePort)
+                            if (stopped) {
+                                Timber.d("✓ DLNA device stopped successfully")
+                            } else {
+                                Timber.w("Failed to stop DLNA device, but continuing disconnect")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Timber.e(e, "Error stopping DLNA device, but continuing disconnect")
+                    }
+                }
+            }
+            
+            // 清理Presentation（用于DisplayManager设备）
             currentPresentation?.dismiss()
             currentPresentation = null
             currentDisplay = null
+            currentDevice = null
+            
             _castState.value = CastState.Disconnected
+            Timber.d("✓ Disconnected successfully")
             Result.success(Unit)
         } catch (e: Exception) {
             Timber.e(e, "Failed to disconnect")
