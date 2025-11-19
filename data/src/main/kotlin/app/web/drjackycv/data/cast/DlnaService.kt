@@ -945,13 +945,18 @@ MX: $SSDP_MX
     /**
      * 停止DLNA设备播放
      */
-    suspend fun stopPlayback(deviceIp: String, devicePort: Int): Boolean = withContext(Dispatchers.IO) {
+    suspend fun stopPlayback(
+        deviceIp: String, 
+        devicePort: Int,
+        deviceLocation: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         try {
             Timber.d("========== Stopping DLNA Playback ==========")
             Timber.d("Device: $deviceIp:$devicePort")
+            Timber.d("Device location: ${deviceLocation ?: "Not available"}")
             
             // 获取控制URL
-            val controlUrl = getAVTransportControlUrl(deviceIp, devicePort)
+            val controlUrl = getAVTransportControlUrl(deviceIp, devicePort, deviceLocation)
             if (controlUrl == null) {
                 Timber.e("Failed to get AVTransport control URL for stop, trying default paths")
                 // 尝试默认路径

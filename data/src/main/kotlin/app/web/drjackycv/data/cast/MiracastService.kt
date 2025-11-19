@@ -537,8 +537,14 @@ class MiracastService @Inject constructor(
                             val deviceIp = ipPort[0]
                             val devicePort = ipPort[1].toIntOrNull() ?: 8080
                             
-                            // 发送Stop命令
-                            val stopped = dlnaService.stopPlayback(deviceIp, devicePort)
+                            // 从description提取location
+                            val locationPattern = Regex("Location: ([^,]+)")
+                            val deviceLocation = device.description?.let { desc ->
+                                locationPattern.find(desc)?.groupValues?.get(1)
+                            }
+                            
+                            // 发送Stop命令，传递设备位置
+                            val stopped = dlnaService.stopPlayback(deviceIp, devicePort, deviceLocation)
                             if (stopped) {
                                 Timber.d("✓ DLNA device stopped successfully")
                             } else {
