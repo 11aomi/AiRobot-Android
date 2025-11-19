@@ -2,7 +2,9 @@ package app.web.drjackycv.data.di
 
 import android.content.Context
 import app.web.drjackycv.data.cast.CastRepositoryImpl
+import app.web.drjackycv.data.cast.DlnaService
 import app.web.drjackycv.data.cast.MiracastService
+import app.web.drjackycv.data.cast.WifiP2pService
 import app.web.drjackycv.domain.cast.repository.CastRepository
 import dagger.Module
 import dagger.Provides
@@ -19,14 +21,38 @@ import javax.inject.Singleton
 object CastModule {
     
     /**
+     * 提供 WifiP2pService 单例
+     */
+    @Provides
+    @Singleton
+    fun provideWifiP2pService(
+        @ApplicationContext context: Context
+    ): WifiP2pService {
+        return WifiP2pService(context)
+    }
+    
+    /**
+     * 提供 DlnaService 单例
+     */
+    @Provides
+    @Singleton
+    fun provideDlnaService(
+        @ApplicationContext context: Context
+    ): DlnaService {
+        return DlnaService(context)
+    }
+    
+    /**
      * 提供 MiracastService 单例
      */
     @Provides
     @Singleton
     fun provideMiracastService(
-        @ApplicationContext context: Context
+        @ApplicationContext context: Context,
+        wifiP2pService: WifiP2pService,
+        dlnaService: DlnaService
     ): MiracastService {
-        return MiracastService(context)
+        return MiracastService(context, wifiP2pService, dlnaService)
     }
     
     /**

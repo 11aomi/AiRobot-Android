@@ -17,7 +17,8 @@ class CastRepositoryImpl @Inject constructor(
 ) : CastRepository {
     
     override fun scanDevices(): Flow<List<DisplayDevice>> {
-        return miracastService.scanDevices()
+        // 使用新的扫描所有设备方法（DisplayManager + WiFi P2P）
+        return miracastService.scanAllDevices()
     }
     
     override fun getCastState(): Flow<CastState> {

@@ -1,7 +1,11 @@
 package app.web.drjackycv.presentation.cast
 
+import android.Manifest
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.web.drjackycv.data.cast.CastAvailability
+import app.web.drjackycv.data.cast.CastPermissionHelper
 import app.web.drjackycv.domain.cast.entity.CastContent
 import app.web.drjackycv.domain.cast.entity.CastState
 import app.web.drjackycv.domain.cast.entity.DisplayDevice
@@ -28,7 +32,8 @@ class CastViewModel @Inject constructor(
     private val scanDisplayDevicesUseCase: ScanDisplayDevicesUseCase,
     private val castContentUseCase: CastContentUseCase,
     private val getCastStateUseCase: GetCastStateUseCase,
-    private val disconnectCastUseCase: DisconnectCastUseCase
+    private val disconnectCastUseCase: DisconnectCastUseCase,
+    private val permissionHelper: CastPermissionHelper
 ) : ViewModel() {
     
     private val _devices = MutableStateFlow<List<DisplayDevice>>(emptyList())
@@ -36,6 +41,9 @@ class CastViewModel @Inject constructor(
     
     private val _castState = MutableStateFlow<CastState>(CastState.Idle)
     val castState: StateFlow<CastState> = _castState.asStateFlow()
+    
+    private val _permissionState = MutableStateFlow<PermissionState>(PermissionState.Unknown)
+    val permissionState: StateFlow<PermissionState> = _permissionState.asStateFlow()
     
     private var scanJob: Job? = null
     
@@ -50,9 +58,95 @@ class CastViewModel @Inject constructor(
     }
     
     /**
-     * 开始扫描设备
+     * 检查权限状态
+     */
+    fun checkPermissions() {
+        val availability = permissionHelper.checkCastAvailability()
+        _permissionState.value = when (availability) {
+            is CastAvailability.Available -> PermissionState.Granted
+            is CastAvailability.NotSupported -> PermissionState.NotSupported(availability.reason)
+            is CastAvailability.PermissionDenied -> PermissionState.NeedPermission(
+                permissions = availability.missingPermissions,
+                rationale = availability.rationale
+            )
+            is CastAvailability.LocationServiceDisabled -> PermissionState.NeedLocationService(
+                availability.message
+            )
+        }
+        Timber.d("Permission state: ${_permissionState.value}")
+    }
+    
+    /**
+     * 获取需要的权限列表
+     */
+    fun getRequiredPermissions(): List<String> {
+        return permissionHelper.getRequiredPermissions().filter { permission ->
+            when {
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.M -> false
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && 
+                    permission == Manifest.permission.NEARBY_WIFI_DEVICES -> false
+                else -> true
+            }
+        }
+    }
+    
+    /**
+     * 权限被授予后的回调
+     */
+    fun onPermissionGranted() {
+        _permissionState.value = PermissionState.Granted
+        Timber.d("Permissions granted, ready to scan")
+    }
+    
+    /**
+     * 权限被拒绝后的回调
+     */
+    fun onPermissionDenied(permissions: List<String>) {
+        val rationale = permissions.firstOrNull()?.let { 
+            permissionHelper.getPermissionRationale(it) 
+        } ?: "需要权限才能使用投屏功能"
+        _permissionState.value = PermissionState.PermissionDenied(rationale)
+        Timber.w("Permissions denied: $permissions")
+    }
+    
+    /**
+     * 开始扫描设备（会先检查权限）
      */
     fun startScan() {
+        // 先检查权限
+        checkPermissions()
+        
+        when (val state = _permissionState.value) {
+            is PermissionState.Granted -> {
+                // 有权限，开始扫描
+                performScan()
+            }
+            is PermissionState.NeedPermission -> {
+                Timber.w("Cannot scan: need permissions")
+                _castState.value = CastState.Error(state.rationale)
+            }
+            is PermissionState.NeedLocationService -> {
+                Timber.w("Cannot scan: location service disabled")
+                _castState.value = CastState.Error(state.message)
+            }
+            is PermissionState.NotSupported -> {
+                Timber.e("Cannot scan: ${state.reason}")
+                _castState.value = CastState.Error(state.reason)
+            }
+            is PermissionState.PermissionDenied -> {
+                Timber.w("Cannot scan: permission denied - ${state.message}")
+                _castState.value = CastState.Error(state.message)
+            }
+            PermissionState.Unknown -> {
+                Timber.w("Cannot scan: permission state unknown")
+            }
+        }
+    }
+    
+    /**
+     * 执行实际的扫描操作
+     */
+    private fun performScan() {
         scanJob?.cancel()
         scanJob = viewModelScope.launch {
             scanDisplayDevicesUseCase()
@@ -116,5 +210,20 @@ class CastViewModel @Inject constructor(
         super.onCleared()
         stopScan()
     }
+}
+
+/**
+ * 权限状态
+ */
+sealed class PermissionState {
+    object Unknown : PermissionState()
+    object Granted : PermissionState()
+    data class NeedPermission(
+        val permissions: List<String>,
+        val rationale: String
+    ) : PermissionState()
+    data class NeedLocationService(val message: String) : PermissionState()
+    data class NotSupported(val reason: String) : PermissionState()
+    data class PermissionDenied(val message: String) : PermissionState()
 }
 
