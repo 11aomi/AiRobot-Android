@@ -5,6 +5,7 @@ import io.gitlab.arturbosch.detekt.extensions.DetektExtension
 plugins {
 //    alias(libs.plugins.android.application) apply false
     id("org.sonarqube") version "4.4.1.3373"
+   // id("com.android.application") version "8.10.0-alpha05"
     alias(libs.plugins.detekt)
     alias(libs.plugins.gradleVersionsPlugin) apply false
     alias(libs.plugins.gradleDoctorPlugin) apply false

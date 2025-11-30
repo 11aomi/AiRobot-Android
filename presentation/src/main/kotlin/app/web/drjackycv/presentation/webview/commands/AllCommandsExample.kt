@@ -18,6 +18,8 @@ import app.web.drjackycv.presentation.webview.commands.ShowControlExecutor
 import app.web.drjackycv.presentation.webview.commands.SwitchModeExecutor
 import app.web.drjackycv.presentation.webview.commands.CheckBatteryExecutor
 import app.web.drjackycv.presentation.webview.commands.TakePhotoExecutor
+import app.web.drjackycv.presentation.webview.commands.ValidateTokenExecutor
+
 
 /**
  * 所有命令执行器的注册示例
@@ -86,6 +88,7 @@ class AllCommandsFactory @Inject constructor(
             .register("switchMode", SwitchModeExecutor(context))
             .register("checkBattery", CheckBatteryExecutor(context))
             .register("takePhoto", TakePhotoExecutor(context))
+            .register("validateToken", ValidateTokenExecutor(userDataManager))
             
             .build()
     }
@@ -106,6 +109,7 @@ object WebViewCommands {
     const val SWITCH_MODE = "switchMode"
     const val CHECK_BATTERY = "checkBattery"
     const val TAKE_PHOTO = "takePhoto"
+    const val VALIDATE_TOKEN = "validateToken"
     
     // Android → WebView 方向的命令
     const val PLAY_BY_PRODUCT_ID = "playByProductId"
@@ -121,7 +125,8 @@ object WebViewCommands {
         SHOW_CONTROL,
         SWITCH_MODE,
         CHECK_BATTERY,
-        TAKE_PHOTO
+        TAKE_PHOTO,
+        VALIDATE_TOKEN
     )
     
     /**

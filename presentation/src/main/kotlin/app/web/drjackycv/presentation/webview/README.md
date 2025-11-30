@@ -121,7 +121,8 @@ window.onNativeResponse = function(response) {
 
 ```javascript
 function getDeviceInfo() {
-    const command = {
+    const comma
+    nd = {
         cmd: "getDeviceInfo",
         data: {}
     };

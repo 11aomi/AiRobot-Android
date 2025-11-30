@@ -38,6 +38,7 @@ import app.web.drjackycv.presentation.auth.AuthViewModel
 import app.web.drjackycv.presentation.auth.AuthRoute
 import app.web.drjackycv.presentation.auth.UserDataManager
 import app.web.drjackycv.presentation.webview.WebViewTestScreen
+import app.web.drjackycv.presentation.webview.TokenValidationScreen
 import app.web.drjackycv.presentation.webview.commands.GetDeviceInfoExecutor
 import androidx.compose.ui.platform.LocalContext
 import dagger.hilt.EntryPoint
@@ -55,6 +56,7 @@ interface MainPageEntryPoint {
 }
 
 sealed class MainPageRoute(val route: String) {
+    object TokenValidation : MainPageRoute("token_validation")
     object Home : MainPageRoute("home")
     object Settings : MainPageRoute("settings")
     object Tasks : MainPageRoute("tasks")
@@ -84,7 +86,28 @@ fun MainPageNavHost(navController: NavHostController) {
         }
     }
     
-    NavHost(navController = navController, startDestination = MainPageRoute.Home.route) {
+    NavHost(navController = navController, startDestination = MainPageRoute.TokenValidation.route) {
+        // Token验证页面 - 应用启动时的入口
+        composable(MainPageRoute.TokenValidation.route) {
+            val context = LocalContext.current
+            
+            // 使用 EntryPoint 获取 UserDataManager
+            val entryPoint = remember(context) {
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    MainPageEntryPoint::class.java
+                )
+            }
+            val userDataManager = remember { entryPoint.userDataManager() }
+            val getDeviceInfoExecutor = remember { GetDeviceInfoExecutor(context) }
+            
+            TokenValidationScreen(
+                navController = navController,
+                userDataManager = userDataManager,
+                getDeviceInfoExecutor = getDeviceInfoExecutor
+            )
+        }
+        
         composable(MainPageRoute.Home.route) {
             EnhancedMainPageScreen(
                 sidebarContent = {

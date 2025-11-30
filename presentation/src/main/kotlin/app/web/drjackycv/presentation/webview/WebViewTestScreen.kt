@@ -67,6 +67,8 @@ fun WebViewTestScreen(
             .register("switchMode", SwitchModeExecutor(context))
             .register("checkBattery", CheckBatteryExecutor(context))
             .register("takePhoto", TakePhotoExecutor(context))
+            .register("validateToken", ValidateTokenExecutor(userDataManager))
+
             .build()
     }
     
