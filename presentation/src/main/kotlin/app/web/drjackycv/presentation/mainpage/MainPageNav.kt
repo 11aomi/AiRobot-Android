@@ -45,6 +45,7 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import timber.log.Timber
 
 /**
  * Hilt EntryPoint for accessing dependencies in Composables
@@ -199,8 +200,15 @@ fun MainPageNavHost(navController: NavHostController) {
             
             WebViewLoginScreen(
                 onLoginSuccess = { user ->
-                    authViewModel.handleLoginSuccess(user)
-                    navController.popBackStack()
+
+                    Timber.d("🔵 MainPageNav: onLoginSuccess 被调用, user: ${user.username}")
+//                    authViewModel.handleLoginSuccess(user)
+//                    Timber.d("🔵 MainPageNav: handleLoginSuccess 已调用")
+                    // 登录成功后直接跳转到首页，并清空导航栈
+                    navController.navigate(MainPageRoute.Home.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                    Timber.d("🔵 MainPageNav: 已导航到 Home，并清空导航栈")
                 },
                 onLoginError = { error ->
                     authViewModel.handleLoginError(error)

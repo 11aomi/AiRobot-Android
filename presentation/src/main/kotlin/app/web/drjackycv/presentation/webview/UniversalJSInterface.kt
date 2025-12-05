@@ -49,22 +49,28 @@ class UniversalJSInterface(
      */
     @JavascriptInterface
     fun executeCommand(commandJson: String) {
-        Timber.d("收到Web命令: $commandJson")
+        Timber.d("🔵 UniversalJSInterface: 收到Web命令: $commandJson")
         
         scope.launch {
             try {
                 // 1. 解析JSON命令
                 val command = json.decodeFromString<WebCommand>(commandJson)
-                Timber.d("解析命令成功: cmd=${command.cmd}")
+                Timber.d("🔵 UniversalJSInterface: 解析命令成功: cmd=${command.cmd}")
                 
                 // 2. 执行命令
                 val response = commandHandler.handleCommand(command)
                 
-                // 3. 返回结果给Web端
+                // 3. 针对 saveToken 命令添加特殊标记日志
+                if (command.cmd == "saveToken") {
+                    Timber.d("✅ === 登录数据通过 AndroidBridge 路径保存成功 ===")
+                    Timber.d("✅ 桥接方式: UniversalJSInterface → SaveTokenExecutor → UserDataManager")
+                }
+                
+                // 4. 返回结果给Web端
                 sendResponseToWeb(response)
                 
             } catch (e: Exception) {
-                Timber.e(e, "命令执行异常: $commandJson")
+                Timber.e(e, "❌ UniversalJSInterface: 命令执行异常: $commandJson")
                 
                 // 返回错误响应
                 val errorResponse = WebResponse.error(

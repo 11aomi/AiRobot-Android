@@ -27,8 +27,7 @@ class UserDataManager @Inject constructor(
      */
     suspend fun saveUserData(user: User) {
         try {
-            // 将用户对象序列化为JSON字符串
-            val userJson = json.encodeToString(user)
+            Timber.d("🔐 开始保存用户数据: username=${user.username}, loginTime=${user.loginTime}, token=${if (user.token.isNullOrEmpty()) "空" else "已设置"}")
             
             // 保存到DataStore
             dataStoreManager.dataStore.edit { preferences ->
@@ -42,9 +41,12 @@ class UserDataManager @Inject constructor(
                 preferences[Settings.IS_USER_LOGGED_IN] = true
             }
             
-            Timber.d("用户数据已保存: ${user.username}")
+            // 验证保存是否成功
+            val savedLoginTime = dataStoreManager.dataStore.data.first()[Settings.USER_LOGIN_TIME]
+            val savedToken = dataStoreManager.dataStore.data.first()[Settings.USER_TOKEN]
+            Timber.d("✅ 用户数据已保存: username=${user.username}, savedLoginTime=$savedLoginTime, savedToken=${if (savedToken.isNullOrEmpty()) "空" else "已设置"}")
         } catch (e: Exception) {
-            Timber.e(e, "保存用户数据失败")
+            Timber.e(e, "❌ 保存用户数据失败")
             throw e
         }
     }
@@ -57,17 +59,36 @@ class UserDataManager @Inject constructor(
             val preferences = dataStoreManager.dataStore.data.first()
             
             val isLoggedIn = preferences[Settings.IS_USER_LOGGED_IN] ?: false
+            Timber.d("🔍 读取用户数据: isLoggedIn=$isLoggedIn")
+            
             if (!isLoggedIn) {
+                Timber.w("⚠️ 用户未登录")
                 return null
             }
             
-            val userId = preferences[Settings.USER_ID] ?: return null
-            val username = preferences[Settings.USER_NAME] ?: return null
-            val email = preferences[Settings.USER_EMAIL] ?: return null
+            val userId = preferences[Settings.USER_ID] ?: run {
+                Timber.w("⚠️ USER_ID为空")
+                return null
+            }
+            val username = preferences[Settings.USER_NAME] ?: run {
+                Timber.w("⚠️ USER_NAME为空")
+                return null
+            }
+            val email = preferences[Settings.USER_EMAIL] ?: ""
             val avatar = preferences[Settings.USER_AVATAR_URL]?.takeIf { it.isNotEmpty() }
             val token = preferences[Settings.USER_TOKEN]?.takeIf { it.isNotEmpty() }
             val refreshToken = preferences[Settings.USER_REFRESH_TOKEN]?.takeIf { it.isNotEmpty() }
-            val loginTime = preferences[Settings.USER_LOGIN_TIME] ?: System.currentTimeMillis()
+            val loginTime = preferences[Settings.USER_LOGIN_TIME]
+            
+            Timber.d("🔍 读取到的数据: userId=$userId, username=$username, token=${if (token.isNullOrEmpty()) "空" else "已设置"}, loginTime=$loginTime")
+            
+            if (loginTime == null) {
+                Timber.e("❌ USER_LOGIN_TIME为空，这是严重错误！登录时间必须被保存。")
+                // 如果登录时间为空，说明数据不完整，返回null
+                return null
+            }
+            
+            val finalLoginTime = loginTime
             
             User(
                 id = userId,
@@ -76,10 +97,10 @@ class UserDataManager @Inject constructor(
                 avatar = avatar,
                 token = token,
                 refreshToken = refreshToken,
-                loginTime = loginTime
+                loginTime = finalLoginTime
             )
         } catch (e: Exception) {
-            Timber.e(e, "获取用户数据失败")
+            Timber.e(e, "❌ 获取用户数据失败")
             null
         }
     }
@@ -122,12 +143,25 @@ class UserDataManager @Inject constructor(
 
     /**
      * 更新用户token
+     * 
+     * @param token 新的token
+     * @param refreshToken 新的refreshToken（可选）
+     * @param updateLoginTime 是否更新登录时间，默认为true（每次更新token都视为重新登录）
      */
-    suspend fun updateUserToken(token: String, refreshToken: String? = null) {
+    suspend fun updateUserToken(
+        token: String, 
+        refreshToken: String? = null,
+        updateLoginTime: Boolean = true
+    ) {
         try {
             dataStoreManager.dataStore.edit { preferences ->
                 preferences[Settings.USER_TOKEN] = token
                 refreshToken?.let { preferences[Settings.USER_REFRESH_TOKEN] = it }
+                // 更新token时，同时更新登录时间（视为重新登录）
+                if (updateLoginTime) {
+                    preferences[Settings.USER_LOGIN_TIME] = System.currentTimeMillis()
+                    Timber.d("更新token时同时更新登录时间")
+                }
             }
             
             Timber.d("用户token已更新")

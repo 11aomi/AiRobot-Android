@@ -13,7 +13,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    // TODO: 注入AuthRepository和UserDataManager
+    private val userDataManager: UserDataManager
 ) : ViewModel() {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
@@ -39,11 +39,19 @@ class AuthViewModel @Inject constructor(
                 _isLoading.value = true
                 _errorMessage.value = null
                 
-                // TODO: 保存用户数据到本地存储
-                // saveUserToLocal(user)
+                // 确保登录时间已记录（如果未记录，使用当前时间）
+                val userWithLoginTime = if (user.loginTime == 0L) {
+                    user.copy(loginTime = System.currentTimeMillis())
+                } else {
+                    user
+                }
                 
-                _authState.value = AuthState.Authenticated(user)
-                Timber.d("用户登录成功: ${user.username}")
+                // 保存用户数据到本地存储（包含登录时间）
+                userDataManager.saveUserData(userWithLoginTime)
+                
+                Timber.d("用户登录成功: ${userWithLoginTime.username}, 登录时间: ${userWithLoginTime.loginTime}")
+                
+                _authState.value = AuthState.Authenticated(userWithLoginTime)
             } catch (e: Exception) {
                 Timber.e(e, "保存用户数据失败")
                 _errorMessage.value = "保存用户数据失败: ${e.message}"
@@ -72,8 +80,8 @@ class AuthViewModel @Inject constructor(
             try {
                 _isLoading.value = true
                 
-                // TODO: 清除本地用户数据
-                // clearUserData()
+                // 清除本地用户数据
+                userDataManager.clearUserData()
                 
                 _authState.value = AuthState.Unauthenticated
                 _errorMessage.value = null
@@ -125,15 +133,14 @@ class AuthViewModel @Inject constructor(
             try {
                 _isLoading.value = true
                 
-                // TODO: 从本地存储读取用户信息
-                // val savedUser = getSavedUser()
-                // if (savedUser != null) {
-                //     _authState.value = AuthState.Authenticated(savedUser)
-                // } else {
-                //     _authState.value = AuthState.Unauthenticated
-                // }
-                
-                _authState.value = AuthState.Unauthenticated // 临时设置
+                // 从本地存储读取用户信息
+                val savedUser = userDataManager.getUserData()
+                if (savedUser != null) {
+                    _authState.value = AuthState.Authenticated(savedUser)
+                    Timber.d("从本地存储恢复用户信息: ${savedUser.username}")
+                } else {
+                    _authState.value = AuthState.Unauthenticated
+                }
             } catch (e: Exception) {
                 Timber.e(e, "检查本地用户信息失败")
                 _authState.value = AuthState.Unauthenticated

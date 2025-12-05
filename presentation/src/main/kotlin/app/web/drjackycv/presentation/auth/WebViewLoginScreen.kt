@@ -12,12 +12,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import app.web.drjackycv.presentation.mainpage.MainPageEntryPoint
+import app.web.drjackycv.presentation.webview.CommandHandlerBuilder
+import app.web.drjackycv.presentation.webview.UniversalJSInterface
+import app.web.drjackycv.presentation.webview.commands.GetDeviceInfoExecutor
+import app.web.drjackycv.presentation.webview.commands.GetTokenExecutor
+import app.web.drjackycv.presentation.webview.commands.SaveTokenExecutor
+import app.web.drjackycv.presentation.webview.commands.ValidateTokenExecutor
+import dagger.hilt.android.EntryPointAccessors
 import timber.log.Timber
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 
 /**
  * 用户数据模型
@@ -55,8 +62,58 @@ fun WebViewLoginScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    // 通过 Hilt EntryPoint 获取 UserDataManager，用于 AndroidBridge 命令执行器
+    val entryPoint = remember(context) {
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            MainPageEntryPoint::class.java
+        )
+    }
+    val userDataManager = remember { entryPoint.userDataManager() }
+    val getDeviceInfoExecutor = remember { GetDeviceInfoExecutor(context) }
+
+    // 为登录页构建精简版命令处理器：主要负责 saveToken / getToken / validateToken 等
+    val commandHandler = remember(userDataManager) {
+        CommandHandlerBuilder()
+            .register("saveToken", SaveTokenExecutor(userDataManager))
+            .register("getToken", GetTokenExecutor(userDataManager))
+            .register("validateToken", ValidateTokenExecutor(userDataManager))
+            .register("getDeviceInfo", getDeviceInfoExecutor)
+            .build()
+    }
+
+    // 监听登录状态变化：当通过 AndroidBridge.saveToken 保存成功后，自动触发 onLoginSuccess
+    var previousLoginState by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(userDataManager) {
+        userDataManager.observeLoginState()
+            .onEach { isLoggedIn ->
+                Timber.d("🔵 WebViewLoginScreen: 登录状态变化: $isLoggedIn (之前: $previousLoginState)")
+                
+                // 当状态从 false/null 变为 true 时，说明刚登录成功（通过 AndroidBridge）
+                if (isLoggedIn && previousLoginState != true) {
+                    Timber.d("🔵 WebViewLoginScreen: 检测到登录成功（通过 AndroidBridge），准备触发 onLoginSuccess")
+                    try {
+                        // 获取保存的用户数据
+                        val user = userDataManager.getUserData()
+                        if (user != null) {
+                            Timber.d("🔵 WebViewLoginScreen: 获取到用户数据，触发 onLoginSuccess: ${user.username}")
+                            onLoginSuccess(user)
+                        } else {
+                            Timber.w("🔵 WebViewLoginScreen: 登录状态为 true，但无法获取用户数据")
+                        }
+                    } catch (e: Exception) {
+                        Timber.e(e, "🔵 WebViewLoginScreen: 获取用户数据失败")
+                        onLoginError("获取用户数据失败: ${e.message}")
+                    }
+                }
+                previousLoginState = isLoggedIn
+            }
+            .launchIn(this)
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // 顶部工具栏
@@ -94,26 +151,56 @@ fun WebViewLoginScreen(
                     WebView(context).apply {
                         setupWebView()
                         webViewClient = AuthWebViewClient(
-                            onPageFinished = { isLoading = false },
+                            onPageFinished = { finishedWebView, _ ->
+                                isLoading = false
+                                finishedWebView?.let { injectLoginBridge(it) }
+                            },
                             onError = { error ->
                                 errorMessage = "页面加载失败: $error"
                                 isLoading = false
                             }
                         )
-                        addJavascriptInterface(
-                            AuthJSInterface(
+
+                        // 登录相关回调接口，既暴露为 AndroidAuth，也暴露为 Android（兼容常见示例）
+                        val authJsInterface = AuthJSInterface(
                                 onLoginSuccess = { userJson ->
                                     try {
+                                        // 解析用户数据
                                         val user = Json.decodeFromString<User>(userJson)
-                                        onLoginSuccess(user)
+                                        // 确保记录当前登录时间（每次登录都更新）
+                                        val userWithLoginTime = user.copy(
+                                            loginTime = System.currentTimeMillis()
+                                        )
+                                        Timber.d("登录成功，记录登录时间: ${userWithLoginTime.loginTime}")
+                                        onLoginSuccess(userWithLoginTime)
                                     } catch (e: Exception) {
                                         Timber.e(e, "解析用户数据失败")
                                         onLoginError("用户数据解析失败")
                                     }
                                 },
                                 onLoginError = onLoginError
-                            ),
+                            )
+
+                        // 1) 原有接口：供自动桥接脚本与部分页面直接调用
+                        addJavascriptInterface(
+                            authJsInterface,
                             "AndroidAuth"
+                        )
+
+                        // 2) 兼容文档示例：window.Android.onLoginSuccess(...)
+                        addJavascriptInterface(
+                            authJsInterface,
+                            "Android"
+                        )
+
+                        // 3) 通用命令式桥接：window.AndroidBridge.executeCommand(JSON.stringify({ cmd, data }))
+                        addJavascriptInterface(
+                            UniversalJSInterface(
+                                commandHandler = commandHandler,
+                                webView = this,
+                                scope = scope
+                            ),
+                            "AndroidBridge"
                         )
                         
                         // 设置WebView的初始缩放
@@ -186,10 +273,68 @@ private fun WebView.setupWebView() {
 }
 
 /**
+ * 注入登录桥接脚本（简化版）
+ * 
+ * 由于实际登录走的是 AndroidBridge.executeCommand 路径，这里只保留必要的统一入口和调试支持
+ */
+private fun injectLoginBridge(webView: WebView) {
+    // 注入 androidFunction(paramJson) 统一入口（符合腾讯文档规范）
+    val androidFunctionScript = """
+        (function() {
+            if (window.__AiRobotBridgeInstalled) {
+                console.log('AiRobot bridge already installed');
+                return;
+            }
+            window.__AiRobotBridgeInstalled = true;
+            
+            // 统一入口：androidFunction(paramJson)
+            window.androidFunction = function(paramJson) {
+                try {
+                    console.log('🔵 androidFunction called:', paramJson);
+                    var obj = (typeof paramJson === 'string') ? JSON.parse(paramJson) : (paramJson || {});
+                    
+                    // 优先使用 AndroidBridge 命令式接口（当前实际使用的路径）
+                    if (window.AndroidBridge && window.AndroidBridge.executeCommand) {
+                        console.log('🔵 androidFunction: routing to AndroidBridge.executeCommand');
+                        window.AndroidBridge.executeCommand(JSON.stringify(obj));
+                    } 
+                    // 兼容 AndroidAuth 回调接口
+                    else if (window.AndroidAuth && window.AndroidAuth.onLoginSuccess) {
+                        console.log('🔵 androidFunction: routing to AndroidAuth.onLoginSuccess');
+                        AndroidAuth.onLoginSuccess(JSON.stringify(obj));
+                    } 
+                    // 兼容 Android 简单回调接口
+                    else if (window.Android && window.Android.onLoginSuccess) {
+                        console.log('🔵 androidFunction: routing to Android.onLoginSuccess');
+                        Android.onLoginSuccess(JSON.stringify(obj));
+                    } 
+                    else {
+                        console.warn('⚠️ androidFunction: no native handler available');
+                    }
+                } catch (e) {
+                    console.error('❌ androidFunction error:', e);
+                }
+            };
+            
+            // 调试：输出可用的桥接接口
+            console.log('✅ AiRobot bridge installed. Available interfaces:');
+            console.log('  - androidFunction(paramJson):', typeof window.androidFunction);
+            console.log('  - AndroidBridge:', typeof window.AndroidBridge);
+            console.log('  - AndroidAuth:', typeof window.AndroidAuth);
+            console.log('  - Android:', typeof window.Android);
+        })();
+    """.trimIndent()
+
+    webView.evaluateJavascript(androidFunctionScript) {
+        Timber.d("✅ 已注入登录桥接脚本（简化版）")
+    }
+}
+
+/**
  * WebView客户端
  */
 private class AuthWebViewClient(
-    private val onPageFinished: () -> Unit,
+    private val onPageFinished: (WebView?, String?) -> Unit,
     private val onError: (String) -> Unit
 ) : WebViewClient() {
 
@@ -234,7 +379,7 @@ private class AuthWebViewClient(
         
         // 等待页面完全渲染
         view?.postDelayed({
-            onPageFinished()
+            onPageFinished(view, url)
         }, 1000)
     }
 
