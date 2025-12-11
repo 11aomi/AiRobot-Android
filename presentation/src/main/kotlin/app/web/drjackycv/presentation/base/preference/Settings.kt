@@ -25,6 +25,7 @@ object Settings {
     val USER_TOKEN = stringPreferencesKey("user_token")
     val USER_REFRESH_TOKEN = stringPreferencesKey("user_refresh_token")
     val USER_LOGIN_TIME = longPreferencesKey("user_login_time")
+    val USER_TOKEN_EXPIRE_TIME = longPreferencesKey("user_token_expire_time")  // JWT token 的过期时间（Unix 时间戳，秒）
     val IS_USER_LOGGED_IN = booleanPreferencesKey("is_user_logged_in")
     
     val ROBOT_VOICE_VOLUME = intPreferencesKey("robot_voice_volume")

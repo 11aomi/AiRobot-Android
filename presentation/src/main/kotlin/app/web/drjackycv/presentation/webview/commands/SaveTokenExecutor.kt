@@ -36,10 +36,12 @@ class SaveTokenExecutor @Inject constructor(
     
     override suspend fun execute(data: JsonObject): WebResponse {
         return try {
+            Timber.d("🔐 saveToken: 开始处理保存token请求")
+            
             // 1. 提取token（必需）
             val token = data["token"]?.jsonPrimitive?.content
             if (token.isNullOrEmpty()) {
-                Timber.w("saveToken: token is required")
+                Timber.w("❌ saveToken: token is required")
                 return WebResponse.error("Token is required")
             }
             
@@ -49,8 +51,12 @@ class SaveTokenExecutor @Inject constructor(
             val username = data["username"]?.jsonPrimitive?.content ?: "User"
             val email = data["email"]?.jsonPrimitive?.content ?: ""
             val avatar = data["avatar"]?.jsonPrimitive?.content
+            // 提取 token 过期时间（如果 Web 端直接提供）
+            val tokenExpireTime = data["tokenExpireTime"]?.jsonPrimitive?.content?.toLongOrNull()
             
-            // 3. 构建用户对象
+            Timber.d("🔐 saveToken: 提取参数完成 - userId=$userId, username=$username, token=${if (token.isNotEmpty()) "已设置" else "空"}, tokenExpireTime=${tokenExpireTime?.let { "$it" } ?: "未提供"}")
+            
+            // 3. 构建用户对象（UserDataManager 会尝试从 JWT token 中提取tokenExpireTime）
             val user = User(
                 id = userId,
                 username = username,
@@ -58,27 +64,35 @@ class SaveTokenExecutor @Inject constructor(
                 avatar = avatar,
                 token = token,
                 refreshToken = refreshToken,
-                loginTime = System.currentTimeMillis()
+                loginTime = System.currentTimeMillis(),
+                tokenExpireTime = tokenExpireTime
             )
             
             // 4. 保存用户数据
-            userDataManager.saveUserData(user)
-            
-            Timber.d("saveToken成功: userId=$userId, username=$username")
+            Timber.d("🔐 saveToken: 开始保存用户数据到本地存储")
+            try {
+                userDataManager.saveUserData(user)
+                Timber.d("✅ saveToken: 用户数据保存成功")
+            } catch (e: Exception) {
+                Timber.e(e, "❌ saveToken: 保存用户数据失败")
+                // 重新抛出异常，让外层 catch 处理
+                throw e
+            }
             
             // 5. 返回成功响应
-            WebResponse.success(
+            val response = WebResponse.success(
                 data = buildJsonObject {
                     put("saved", true)
                     put("userId", userId)
                     put("username", username)
                 }
             )
+            Timber.d("✅ saveToken: 处理完成，返回成功响应")
+            response
         } catch (e: Exception) {
-            Timber.e(e, "saveToken失败")
-            WebResponse.error(
-                message = "Failed to save token: ${e.message}"
-            )
+            Timber.e(e, "❌ saveToken: 处理失败 - ${e.message}")
+            val errorMessage = "保存用户数据失败: ${e.message ?: "未知错误"}"
+            WebResponse.error(message = errorMessage)
         }
     }
 }

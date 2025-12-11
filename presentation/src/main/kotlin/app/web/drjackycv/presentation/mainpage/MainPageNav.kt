@@ -200,7 +200,6 @@ fun MainPageNavHost(navController: NavHostController) {
             
             WebViewLoginScreen(
                 onLoginSuccess = { user ->
-
                     Timber.d("🔵 MainPageNav: onLoginSuccess 被调用, user: ${user.username}")
 //                    authViewModel.handleLoginSuccess(user)
 //                    Timber.d("🔵 MainPageNav: handleLoginSuccess 已调用")
@@ -211,9 +210,11 @@ fun MainPageNavHost(navController: NavHostController) {
                     Timber.d("🔵 MainPageNav: 已导航到 Home，并清空导航栈")
                 },
                 onLoginError = { error ->
+                    Timber.e("🔵 MainPageNav: 登录错误: $error")
                     authViewModel.handleLoginError(error)
                 },
                 onBackClick = {
+                    Timber.d("🔵 MainPageNav: 返回按钮被点击")
                     navController.popBackStack()
                 }
             )

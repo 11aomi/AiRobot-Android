@@ -37,7 +37,8 @@ data class User(
     val avatar: String? = null,
     val token: String? = null,
     val refreshToken: String? = null,
-    val loginTime: Long = System.currentTimeMillis()
+    val loginTime: Long = System.currentTimeMillis(),
+    val tokenExpireTime: Long? = null  // JWT token 的过期时间（Unix 时间戳，秒），如果 token 不是 JWT 或没有 exp 字段则为 null
 )
 
 /**
@@ -88,22 +89,39 @@ fun WebViewLoginScreen(
 
     // 监听登录状态变化：当通过 AndroidBridge.saveToken 保存成功后，自动触发 onLoginSuccess
     var previousLoginState by remember { mutableStateOf<Boolean?>(null) }
+    var hasTriggeredLoginSuccess by remember { mutableStateOf(false) } // 防止重复触发
+    
     LaunchedEffect(userDataManager) {
         userDataManager.observeLoginState()
             .onEach { isLoggedIn ->
-                Timber.d("🔵 WebViewLoginScreen: 登录状态变化: $isLoggedIn (之前: $previousLoginState)")
+                Timber.d("🔵 WebViewLoginScreen: 登录状态变化: $isLoggedIn (之前: $previousLoginState, 已触发: $hasTriggeredLoginSuccess)")
                 
                 // 当状态从 false/null 变为 true 时，说明刚登录成功（通过 AndroidBridge）
-                if (isLoggedIn && previousLoginState != true) {
+                if (isLoggedIn && previousLoginState != true && !hasTriggeredLoginSuccess) {
                     Timber.d("🔵 WebViewLoginScreen: 检测到登录成功（通过 AndroidBridge），准备触发 onLoginSuccess")
                     try {
+                        // 等待一小段时间，确保数据已完全保存
+                        kotlinx.coroutines.delay(100)
+                        
                         // 获取保存的用户数据
                         val user = userDataManager.getUserData()
                         if (user != null) {
                             Timber.d("🔵 WebViewLoginScreen: 获取到用户数据，触发 onLoginSuccess: ${user.username}")
+                            hasTriggeredLoginSuccess = true // 标记已触发，防止重复
                             onLoginSuccess(user)
                         } else {
-                            Timber.w("🔵 WebViewLoginScreen: 登录状态为 true，但无法获取用户数据")
+                            Timber.w("🔵 WebViewLoginScreen: 登录状态为 true，但无法获取用户数据，等待重试...")
+                            // 如果获取失败，等待一段时间后重试
+                            kotlinx.coroutines.delay(500)
+                            val retryUser = userDataManager.getUserData()
+                            if (retryUser != null) {
+                                Timber.d("🔵 WebViewLoginScreen: 重试成功，获取到用户数据，触发 onLoginSuccess: ${retryUser.username}")
+                                hasTriggeredLoginSuccess = true
+                                onLoginSuccess(retryUser)
+                            } else {
+                                Timber.e("🔵 WebViewLoginScreen: 重试后仍无法获取用户数据")
+                                onLoginError("获取用户数据失败，请重试登录")
+                            }
                         }
                     } catch (e: Exception) {
                         Timber.e(e, "🔵 WebViewLoginScreen: 获取用户数据失败")
@@ -187,13 +205,13 @@ fun WebViewLoginScreen(
                             "AndroidAuth"
                         )
 
-                        // 2) 兼容文档示例：window.Android.onLoginSuccess(...)
+                        // 2) window.Android.onLoginSuccess(...)
                         addJavascriptInterface(
                             authJsInterface,
                             "Android"
                         )
 
-                        // 3) 通用命令式桥接：window.AndroidBridge.executeCommand(JSON.stringify({ cmd, data }))
+                        // 3) 通用命令式桥接(默认)：window.AndroidBridge.executeCommand(JSON.stringify({ cmd, data }))
                         addJavascriptInterface(
                             UniversalJSInterface(
                                 commandHandler = commandHandler,
@@ -278,7 +296,7 @@ private fun WebView.setupWebView() {
  * 由于实际登录走的是 AndroidBridge.executeCommand 路径，这里只保留必要的统一入口和调试支持
  */
 private fun injectLoginBridge(webView: WebView) {
-    // 注入 androidFunction(paramJson) 统一入口（符合腾讯文档规范）
+    // 注入 androidFunction(paramJson) 统一入口
     val androidFunctionScript = """
         (function() {
             if (window.__AiRobotBridgeInstalled) {
